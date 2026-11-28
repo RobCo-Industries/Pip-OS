@@ -145,14 +145,16 @@ const char *pipos_tft_pin_refusal(int pin)
 
 void pipos_settings_default(pipos_settings_t *s)
 {
+    pipos_levels_t lv;
     int k;
 
     k_memset(s, 0, sizeof(*s));
     s->scheme = 0;
     s->line_delay_ms = 0;
     s->volume = PIPOS_VOLUME_MAX;
+    pipos_levels_default(&lv);
     for (k = 0; k < PIPOS_SND_KINDS; k++) {
-        s->levels[k] = PIPOS_LEVEL_MAX;
+        s->levels[k] = lv.level[k];
     }
     s->beep = 1;
     s->char_delay_ms = 0;

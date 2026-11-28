@@ -31,7 +31,8 @@ def starts(vm):
 
 
 def test_sfx_level_scales_the_boot_beep(board, kernel_image, tmp_path, need_mtools):
-    sd = make_card(tmp_path / "sd.img", {CFG: config(volume=70, extra="sfx = 50\n")})
+    levels = "radio = 100\nsfx = 50\nrecordings = 100\ngames = 100\n"
+    sd = make_card(tmp_path / "sd.img", {CFG: config(volume=70, extra=levels)})
     with booted(kernel_image, board, sd=sd) as vm:
         wait_markers(vm, "audio", count=2)
         cfg = config_summary(vm)
@@ -56,11 +57,13 @@ def boot_lines(kernel_image, board, path, extra):
 
 
 def test_full_levels_change_no_line(board, kernel_image, tmp_path, need_mtools):
-    """No level key, or every level at 100: each line is the line of volume 70 alone."""
-    for name, extra in (("none", b""),
-                        ("full", b"radio = 100\nsfx = 100\nrecordings = 100\ngames = 100\n")):
+    """No level key, or every level at 100. The boot's sounds are sfx, so in
+    both cases each line is the line of volume 70 alone."""
+    for name, extra, want in (
+            ("none", b"", ["30", "100", "80", "50"]),
+            ("full", b"radio = 100\nsfx = 100\nrecordings = 100\ngames = 100\n", ["100"] * 4)):
         lines, cfg = boot_lines(kernel_image, board, tmp_path / f"{name}.img", extra)
-        assert [cfg[k] for k in ("radio", "sfx", "recordings", "games")] == ["100"] * 4, cfg
+        assert [cfg[k] for k in ("radio", "sfx", "recordings", "games")] == want, cfg
         assert lines, name
         for m in lines:
             assert m["op"] != "gain" and "gain" not in m, (name, m)

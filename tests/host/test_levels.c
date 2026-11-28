@@ -105,10 +105,35 @@ TEST(settings_default_levels)
     pipos_settings_t s;
     int k;
 
+    pipos_levels_t lv;
+
     pipos_settings_default(&s);
+    CHECK_EQ(s.volume, 100);
+    CHECK_EQ(s.levels[PIPOS_SND_RADIO], 30);
+    CHECK_EQ(s.levels[PIPOS_SND_SFX], 100);
+    CHECK_EQ(s.levels[PIPOS_SND_RECORDINGS], 80);
+    CHECK_EQ(s.levels[PIPOS_SND_GAMES], 50);
+    pipos_levels_default(&lv);
+    CHECK_EQ(lv.master, 100);
     for (k = 0; k < PIPOS_SND_KINDS; k++) {
-        CHECK_EQ(s.levels[k], 100);
+        CHECK_EQ(lv.level[k], s.levels[k]);
     }
+}
+
+TEST(gain_at_the_builtin_levels)
+{
+    pipos_levels_t lv;
+
+    pipos_levels_default(&lv);
+    CHECK_EQ(pipos_levels_gain_of(&lv, PIPOS_SND_RADIO, 100), 900);
+    CHECK_EQ(pipos_levels_gain_of(&lv, PIPOS_SND_SFX, 100), 10000);
+    CHECK_EQ(pipos_levels_gain_of(&lv, PIPOS_SND_RECORDINGS, 100), 6400);
+    CHECK_EQ(pipos_levels_gain_of(&lv, PIPOS_SND_GAMES, 100), 2500);
+    lv.master = 80;
+    CHECK_EQ(pipos_levels_gain_of(&lv, PIPOS_SND_RADIO, 100), 720);
+    CHECK_EQ(pipos_levels_gain_of(&lv, PIPOS_SND_SFX, 100), 8000);
+    CHECK_EQ(pipos_levels_gain_of(&lv, PIPOS_SND_RECORDINGS, 100), 5120);
+    CHECK_EQ(pipos_levels_gain_of(&lv, PIPOS_SND_GAMES, 100), 2000);
 }
 
 TEST(settings_good_levels)
@@ -127,7 +152,7 @@ TEST(settings_good_levels)
 
 TEST(settings_bad_levels)
 {
-    pipos_settings_t s;
+    pipos_settings_t s, def;
     issues_t is;
     int k;
 
@@ -138,8 +163,9 @@ TEST(settings_bad_levels)
     CHECK_STR(is.text[1], "badvalue audio.sfx 3");
     CHECK_STR(is.text[2], "badvalue audio.recordings 4");
     CHECK_STR(is.text[3], "badvalue audio.games 5");
+    pipos_settings_default(&def);
     for (k = 0; k < PIPOS_SND_KINDS; k++) {
-        CHECK_EQ(s.levels[k], 100);
+        CHECK_EQ(s.levels[k], def.levels[k]);
     }
     /* A bad value keeps the value before it, as for volume. */
     CHECK_EQ(parse("[audio]\nsfx = 30\nsfx = 200\n", &s, &is), 0);
@@ -149,7 +175,7 @@ TEST(settings_bad_levels)
     CHECK_EQ(parse("[display]\nradio = 40\n", &s, &is), 0);
     CHECK_EQ(is.count, 1);
     CHECK_STR(is.text[0], "unknown display.radio 2");
-    CHECK_EQ(s.levels[PIPOS_SND_RADIO], 100);
+    CHECK_EQ(s.levels[PIPOS_SND_RADIO], def.levels[PIPOS_SND_RADIO]);
 }
 
 /* PIPOS.SET: the reader gives "ok" here for a file that applies. */
