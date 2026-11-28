@@ -102,6 +102,16 @@ uint32_t pipos_rng_boot_step_us(uint64_t start_us, uint64_t now_us)
     return left < PIPOS_RNG_BOOT_STEP_US ? (uint32_t)left : PIPOS_RNG_BOOT_STEP_US;
 }
 
+int pipos_rng_boot_done(int rc, uint32_t step_us, uint64_t before_us,
+                        uint64_t after_us)
+{
+    if (rc != RNG_ERR_TIMEOUT || step_us == 0) {
+        return 1;
+    }
+    /* The read guard ended a step on a stopped timer: no step will end. */
+    return after_us <= before_us;
+}
+
 const char *pipos_fault_reason(unsigned type)
 {
     switch (type) {

@@ -31,7 +31,7 @@ A failed card, file or configuration step never stops the boot. A failure in ste
 
 ## The generator check
 
-After the boot text, and before a ROM runs or `ev=ready` prints, the kernel reads one word from the hardware random generator. A word that is ready costs one status read. That is every boot in QEMU. A real generator gives no word while it warms up, so the boot waits for it, not the ROM's first `rand`. The wait ends `RNG_TIMEOUT_US`, 3 s, after the start of the generator at step 1. It goes in steps of at most 100 ms with a sound poll after each, as the line delay does. Then the kernel prints one line, on every boot:
+After the boot text, and before a ROM runs or `ev=ready` prints, the kernel reads one word from the hardware random generator. A word that is ready costs one status read. That is every boot in QEMU. A real generator gives no word while it warms up, so the boot waits for it, not the ROM's first `rand`. The wait ends `RNG_TIMEOUT_US`, 3 s, after the start of the generator at step 1. It goes in steps of at most 100 ms with a sound poll after each, as the line delay does. A timer that does not advance ends the check at the first step, with the timeout the generator's own read guard returns. Then the kernel prints one line, on every boot:
 
 ```
 @RC stage=pipos ev=rng rc=0 us=29959 wait_us=175

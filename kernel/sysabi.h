@@ -93,6 +93,15 @@ int32_t pipos_rand(pipos_rng_read_t read);
  */
 uint32_t pipos_rng_boot_step_us(uint64_t start_us, uint64_t now_us);
 
+/*
+ * 1 when the boot check ends after a step of step_us that returned rc,
+ * with the clock read at before_us and after_us around it: on any rc but
+ * RNG_ERR_TIMEOUT, on a step of 0, and on a timeout while the clock made
+ * no progress. 0 to take another step.
+ */
+int pipos_rng_boot_done(int rc, uint32_t step_us, uint64_t before_us,
+                        uint64_t after_us);
+
 /* rom_kill reason for a ROBCO_EXC_* fault type. */
 const char *pipos_fault_reason(unsigned type);
 

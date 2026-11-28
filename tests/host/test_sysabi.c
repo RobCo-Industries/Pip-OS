@@ -237,6 +237,22 @@ TEST(rng_boot_step)
     CHECK_EQ(pipos_rng_boot_step_us(1u << 20, (1u << 20) + RNG_TIMEOUT_US), 0u);
 }
 
+TEST(rng_boot_done)
+{
+    /* A timeout on a clock that did not move ends the check. */
+    CHECK_EQ(pipos_rng_boot_done(RNG_ERR_TIMEOUT, 100000u, 5000, 5000), 1);
+    CHECK_EQ(pipos_rng_boot_done(RNG_ERR_TIMEOUT, 100000u, 5000, 4000), 1);
+    /* A timeout with progress and time left goes on. */
+    CHECK_EQ(pipos_rng_boot_done(RNG_ERR_TIMEOUT, 100000u, 5000, 105000), 0);
+    CHECK_EQ(pipos_rng_boot_done(RNG_ERR_TIMEOUT, 1u, 5000, 5001), 0);
+    /* No time left ends it. */
+    CHECK_EQ(pipos_rng_boot_done(RNG_ERR_TIMEOUT, 0u, 5000, 5100), 1);
+    /* A word or another error ends it at once. */
+    CHECK_EQ(pipos_rng_boot_done(0, 100000u, 5000, 5000), 1);
+    CHECK_EQ(pipos_rng_boot_done(0, 100000u, 5000, 6000), 1);
+    CHECK_EQ(pipos_rng_boot_done(-1, 100000u, 5000, 6000), 1);
+}
+
 TEST(exit_status)
 {
     CHECK_EQ(pipos_exit_status(0), 0);

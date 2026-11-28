@@ -389,15 +389,17 @@ static void main_loop(void)
 static void check_rng(uint64_t start_us)
 {
     uint64_t begin = timer_now_us();
+    uint64_t before;
     uint64_t end;
     uint32_t word;
     uint32_t step;
     int rc;
 
     for (;;) {
-        step = pipos_rng_boot_step_us(start_us, timer_now_us());
+        before = timer_now_us();
+        step = pipos_rng_boot_step_us(start_us, before);
         rc = rng_u32_within(&word, step);
-        if (rc != RNG_ERR_TIMEOUT || step == 0) {
+        if (pipos_rng_boot_done(rc, step, before, timer_now_us())) {
             break;
         }
         pipos_dsound_poll();
