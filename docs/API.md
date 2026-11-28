@@ -47,7 +47,7 @@ A holotape's input pointers may also point into the ROM slot. Its output pointer
 | `0x45` | `sys_info` | `pip_sys_info_t *out` | 0 | `EFAULT` |
 | `0x46` | `mem_info` | `pip_mem_info_t *out` | 0 | `EFAULT` |
 | `0x48` | `log` | `const char *text` | 0 | `EFAULT`, `EINVAL` with no NUL in the first 256 bytes |
-| `0x49` | `rand` | none | 0 to 2^31 - 1 from the hardware generator | `EIO` when the generator fails |
+| `0x49` | `rand` | none | 0 to 2^31 - 1 from the hardware generator. Waits at most 10 ms for a word. | `EIO` when no word came in 10 ms or the board has no generator. A later call may work. |
 
 The rules are in the spec's [System information](https://github.com/RobCo-Industries/RobCo-Core/blob/157d496dbf0c742ed6e9fdcfa73cb30374504be5/docs/spec/PIPOS_ABI.md#system-information) section.
 

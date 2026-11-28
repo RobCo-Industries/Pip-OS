@@ -8,7 +8,7 @@ The firmware loads `PIPOS.IMG` at `0x8000` and enters it. RobCo-Core's start-up 
 
 | Step | What runs | Marker |
 |---|---|---|
-| 1 | PL011 UART at 115200 baud | `ev=boot` |
+| 1 | PL011 UART at 115200 baud, then the start of the hardware random generator. It warms up during the rest of the boot. | `ev=boot` |
 | 2 | MMU and caches on, identity map | `ev=mmu` |
 | 3 | Framebuffer at 640x480x32, screen console in green | none |
 | 4 | Heap from the end of the image to `0x003FFFFF` | `ev=heap` |
@@ -23,10 +23,21 @@ The firmware loads `PIPOS.IMG` at `0x8000` and enters it. RobCo-Core's start-up 
 | 11a | The SPI panel when `[display] backend` asks for it, see [The display backend](#the-display-backend) | `ev=display` |
 | 11b | The holotape slot when `[holotape] slot = on`. With `off`, the default, no slot pin is touched and no marker prints. A panel setting that clashes with the slot keeps it off, see [CONFIG.md](CONFIG.md#slot-and-panel). A card in at boot is reported later, from the first slot work. | `ev=holo_slot` |
 | 12 | Boot text, holotape check, ROM check | `ev=holo`, `ev=load` or `ev=error`, `ev=rom` |
+| 12a | The generator check: the kernel reads one word and drops it, see [The generator check](#the-generator-check) | `ev=rng` |
 | 13 | The ROM, if it passed the check, see [Running the ROM](#running-the-rom) | `ev=jump`, then `ev=rom_exit` or `ev=rom_kill` |
 | 14 | Main loop | `ev=ready` |
 
 A failed card, file or configuration step never stops the boot. A failure in steps 2 to 5 calls `pipos_panic()`.
+
+## The generator check
+
+After the boot text, and before a ROM runs or `ev=ready` prints, the kernel reads one word from the hardware random generator. A word that is ready costs one status read. That is every boot in QEMU. A real generator gives no word while it warms up, so the boot waits for it, not the ROM's first `rand`. The wait ends `RNG_TIMEOUT_US`, 3 s, after the start of the generator at step 1. It goes in steps of at most 100 ms with a sound poll after each, as the line delay does. Then the kernel prints one line, on every boot:
+
+```
+@RC stage=pipos ev=rng rc=0 us=29959 wait_us=175
+```
+
+`rc` is `0`, or the library's error: `-1` for no peripheral base, `-2` for no word. `us` is the time from the start of the generator to the end of the check. `wait_us` is the time the check took. When `wait_us` is well above 0, `us` is the time to the first word, the warm-up on a board from power-on. No marker carries a word of the generator. A failed check does not turn `rand` off.
 
 ## The display backend
 
@@ -385,6 +396,7 @@ Every marker is one line on the PL011 that starts with `@RC stage=pipos`. The fo
 | `load` | `path size crc addr name` | The ROM passed every check |
 | `error` | `code path` | The ROM failed. `code` is a `rimg` error name. |
 | `rom` | `rc name version size crc` | ROM result. `rc` is `ok` or a `rimg` error name. `name` and `version` are `-` on failure. |
+| `rng` | `rc us wait_us` | The generator check before any image runs. See [The generator check](#the-generator-check). |
 | `gfx` | `bb size user heap_end` | The back buffer. `user=0` when no image can reach it. |
 | `display` | `backend tft rc hz asked bad` | The SPI panel at boot, `backend = tft` or `both` only. See [The display backend](#the-display-backend). |
 | `display_error` | `op rc` | The first panel call that failed after boot. `op` is `present`, `blank` or `wake`. |
@@ -423,6 +435,7 @@ A boot without a card:
 @RC stage=pipos ev=holo count=0
 @RC stage=pipos ev=error code=io path=/PIPBOY/ROM1.ROM
 @RC stage=pipos ev=rom rc=io name=- version=- size=0 crc=0x00000000
+@RC stage=pipos ev=rng rc=0 us=29959 wait_us=175
 @RC stage=pipos ev=ready rom=0
 ```
 

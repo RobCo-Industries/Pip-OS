@@ -145,7 +145,7 @@ The kernel has one thread. While an image runs, the main loop does not. A blocki
 
 ### system
 
-`sys_system.c`: `ticks_ms`, `sleep_ms`, `exit`, `sys_info`, `mem_info`, `log`, `rand`. No per-image state. `mem_info` gives a holotape its own heap and stack. `log` writes to the PL011 and turns bytes that are not printable into `?`. `rand` uses RobCo-Core's `rng.h`, `sleep_ms` the 1 MHz `timer.h`. Pure parts in `sysabi.c`, tested by `tests/host/test_sysabi.c`.
+`sys_system.c`: `ticks_ms`, `sleep_ms`, `exit`, `sys_info`, `mem_info`, `log`, `rand`. No per-image state. `mem_info` gives a holotape its own heap and stack. `log` writes to the PL011 and turns bytes that are not printable into `?`. `rand` uses RobCo-Core's `rng.h`, `sleep_ms` the 1 MHz `timer.h`. `robco_main()` starts the generator right after `ev=boot` and checks it once after the boot text, before any image runs, with `ev=rng`. `rand` then waits at most one tick period, 10 ms, for a word and does no main-loop work while it waits. Pure parts in `sysabi.c`, tested by `tests/host/test_sysabi.c`.
 
 ### gfx
 
