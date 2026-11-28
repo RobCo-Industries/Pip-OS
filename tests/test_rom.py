@@ -46,7 +46,7 @@ def test_log_and_exit(board, kernel_image, test_rom, tmp_path, need_mtools):
         assert one(vm, "rom_exit")["status"] == "7"
         assert one(vm, "ready")["rom"] == "1"
         serial = vm.serial
-        order = [serial.index(s) for s in ("ev=load", "ev=jump entry=0x00400000",
+        order = [serial.index(s) for s in ("ev=load", "ev=rng ", "ev=jump entry=0x00400000",
                                            "hello from the test rom\n",
                                            "ev=rom_exit status=7", "ev=ready rom=1")]
         assert order == sorted(order), serial

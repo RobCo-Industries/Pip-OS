@@ -1,9 +1,13 @@
+/* First, so its stage name wins over the default of robco/exc.h. */
+#include "robco_config.h"
+
 #include <limits.h>
 #include <stddef.h>
 #include <string.h>
 
 #include <pipos/abi.h>
 #include <robco/exc.h>
+#include <robco/rng.h>
 
 #include "rc_test.h"
 #include "sysabi.h"
@@ -159,6 +163,78 @@ TEST(sleep_deadline)
     /* No 32-bit overflow: the largest sleep is about 24.8 days. */
     CHECK_EQ(pipos_sleep_deadline_us(0, 0x7fffffffu), 0x7fffffffull * 1000u);
     CHECK_EQ(pipos_sleep_deadline_us(0xffffffffull, 2), 0xffffffffull + 2000u);
+}
+
+/* A fake generator read: records each call and returns what the test set. */
+static int fake_rc;
+static uint32_t fake_word;
+static uint32_t fake_limit;
+static int fake_calls;
+
+static int fake_read(uint32_t *out, uint32_t limit_us)
+{
+    fake_calls++;
+    fake_limit = limit_us;
+    if (fake_rc == 0) {
+        *out = fake_word;
+    }
+    return fake_rc;
+}
+
+static void fake_reset(int rc, uint32_t word)
+{
+    fake_rc = rc;
+    fake_word = word;
+    fake_limit = 0;
+    fake_calls = 0;
+}
+
+TEST(rand_limit_is_one_tick)
+{
+    CHECK_EQ(PIPOS_RAND_LIMIT_US, 1000000u / PIPOS_TICK_HZ);
+    CHECK_EQ(PIPOS_RAND_LIMIT_US, 10000u);
+}
+
+TEST(rand_word)
+{
+    fake_reset(0, 0xffffffffu);
+    CHECK_EQ(pipos_rand(fake_read), 0x7fffffff);
+    CHECK_EQ(fake_calls, 1);
+    CHECK_EQ(fake_limit, PIPOS_RAND_LIMIT_US);
+    fake_reset(0, 0x12345678u);
+    CHECK_EQ(pipos_rand(fake_read), 0x12345678);
+}
+
+TEST(rand_errors)
+{
+    fake_reset(RNG_ERR_TIMEOUT, 0);
+    CHECK_EQ(pipos_rand(fake_read), -PIP_EIO);
+    CHECK_EQ(fake_calls, 1);
+    fake_reset(RNG_ERR_BOARD, 0);
+    CHECK_EQ(pipos_rand(fake_read), -PIP_EIO);
+    CHECK_EQ(fake_calls, 1);
+}
+
+TEST(rand_no_latch)
+{
+    fake_reset(RNG_ERR_TIMEOUT, 0);
+    CHECK_EQ(pipos_rand(fake_read), -PIP_EIO);
+    fake_rc = 0;
+    fake_word = 42;
+    CHECK_EQ(pipos_rand(fake_read), 42);
+    CHECK_EQ(fake_calls, 2);
+}
+
+TEST(rng_boot_step)
+{
+    CHECK_EQ(pipos_rng_boot_step_us(1000, 1000), 100000u);
+    CHECK_EQ(pipos_rng_boot_step_us(1000, 1000 + 2000000), 100000u);
+    CHECK_EQ(pipos_rng_boot_step_us(0, RNG_TIMEOUT_US - 100000u), 100000u);
+    CHECK_EQ(pipos_rng_boot_step_us(0, RNG_TIMEOUT_US - 99999u), 99999u);
+    CHECK_EQ(pipos_rng_boot_step_us(0, RNG_TIMEOUT_US - 1u), 1u);
+    CHECK_EQ(pipos_rng_boot_step_us(0, RNG_TIMEOUT_US), 0u);
+    CHECK_EQ(pipos_rng_boot_step_us(0, RNG_TIMEOUT_US + 5000000u), 0u);
+    CHECK_EQ(pipos_rng_boot_step_us(1u << 20, (1u << 20) + RNG_TIMEOUT_US), 0u);
 }
 
 TEST(exit_status)
