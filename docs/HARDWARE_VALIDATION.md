@@ -57,5 +57,5 @@ A sound check answered "no" is a FAIL. A FAIL on a real board is what we want to
 
 - A photo of the summary screen.
 - A photo of each results page that shows a FAIL.
-- The serial log, if you captured it. Every check is one line that starts with `@RC stage=conform ev=check`.
+- The serial log, if you captured it. Every check is one line that starts with `@RC stage=conform ev=check`. Its `ev=rng` line tells whether the generator gave a word and how long the boot waited for it.
 - The board model and which buttons, dial and screen you used.

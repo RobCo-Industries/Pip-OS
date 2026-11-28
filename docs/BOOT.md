@@ -8,7 +8,7 @@ The firmware loads `PIPOS.IMG` at `0x8000` and enters it. RobCo-Core's start-up 
 
 | Step | What runs | Marker |
 |---|---|---|
-| 1 | PL011 UART at 115200 baud | `ev=boot` |
+| 1 | PL011 UART at 115200 baud, then the start of the hardware random generator. It warms up during the rest of the boot. | `ev=boot` |
 | 2 | MMU and caches on, identity map | `ev=mmu` |
 | 3 | Framebuffer at 640x480x32, screen console in green | none |
 | 4 | Heap from the end of the image to `0x003FFFFF` | `ev=heap` |
@@ -23,10 +23,21 @@ The firmware loads `PIPOS.IMG` at `0x8000` and enters it. RobCo-Core's start-up 
 | 11a | The SPI panel when `[display] backend` asks for it, see [The display backend](#the-display-backend) | `ev=display` |
 | 11b | The holotape slot when `[holotape] slot = on`. With `off`, the default, no slot pin is touched and no marker prints. A panel setting that clashes with the slot keeps it off, see [CONFIG.md](CONFIG.md#slot-and-panel). A card in at boot is reported later, from the first slot work. | `ev=holo_slot` |
 | 12 | Boot text, holotape check, ROM check | `ev=holo`, `ev=load` or `ev=error`, `ev=rom` |
+| 12a | The generator check: the kernel reads one word and drops it, see [The generator check](#the-generator-check) | `ev=rng` |
 | 13 | The ROM, if it passed the check, see [Running the ROM](#running-the-rom) | `ev=jump`, then `ev=rom_exit` or `ev=rom_kill` |
 | 14 | Main loop | `ev=ready` |
 
 A failed card, file or configuration step never stops the boot. A failure in steps 2 to 5 calls `pipos_panic()`.
+
+## The generator check
+
+After the boot text, and before a ROM runs or `ev=ready` prints, the kernel reads one word from the hardware random generator. A word that is ready costs one status read. That is every boot in QEMU. A real generator gives no word while it warms up, so the boot waits for it, not the ROM's first `rand`. The wait ends `RNG_TIMEOUT_US`, 3 s, after the start of the generator at step 1. It goes in steps of at most 100 ms with a sound poll after each, as the line delay does. A timer that does not advance ends the check at the first step, with the timeout the generator's own read guard returns. Then the kernel prints one line, on every boot:
+
+```
+@RC stage=pipos ev=rng rc=0 us=29959 wait_us=175
+```
+
+`rc` is `0`, or the library's error: `-1` for no peripheral base, `-2` for no word. `us` is the time from the start of the generator to the end of the check. `wait_us` is the time the check took. When `wait_us` is well above 0, `us` is the time to the first word, the warm-up on a board from power-on. No marker carries a word of the generator. A failed check does not turn `rand` off.
 
 ## The display backend
 
@@ -53,7 +64,7 @@ With the default `backend = hdmi` the kernel prints no `ev=display` marker and d
 
 ## The card
 
-The kernel mounts the card with RobCo-Core's `fs_mount_boot()`. Every RobCo stage uses this rule, see [BOOT_PROTOCOL.md](https://github.com/RobCo-Industries/RobCo-Core/blob/245590ed9c7f3db92ea98c4d66e01d5e7ca98500/docs/spec/BOOT_PROTOCOL.md#finding-loading-and-entering-the-next-stage). It reads the four primary MBR entries and tries them in this order:
+The kernel mounts the card with RobCo-Core's `fs_mount_boot()`. Every RobCo stage uses this rule, see [BOOT_PROTOCOL.md](https://github.com/RobCo-Industries/RobCo-Core/blob/157d496dbf0c742ed6e9fdcfa73cb30374504be5/docs/spec/BOOT_PROTOCOL.md#finding-loading-and-entering-the-next-stage). It reads the four primary MBR entries and tries them in this order:
 
 1. Entries with a FAT type byte (`0x01`, `0x04`, `0x06`, `0x0B`, `0x0C`, `0x0E`), in slot order.
 2. Then the other entries, in slot order. Some tools write a wrong type byte, and the mount reads the boot sector anyway.
@@ -299,11 +310,11 @@ The version numbers, `64K RAM SYSTEM` and `38911 BYTES FREE` are fixed presentat
 
 ## ROM check
 
-The kernel loads `/PIPBOY/ROM1.ROM` with RobCo-Core's stage loader into the ROM slot, `0x00400000` to `0x007FFFFF`. The loader accepts only the `ROM1` magic with ABI major 1, and runs the validation steps of [IMAGE_FORMAT.md](https://github.com/RobCo-Industries/RobCo-Core/blob/245590ed9c7f3db92ea98c4d66e01d5e7ca98500/docs/spec/IMAGE_FORMAT.md#validation): magic, header version, file size, slot bounds, ABI and CRC.
+The kernel loads `/PIPBOY/ROM1.ROM` with RobCo-Core's stage loader into the ROM slot, `0x00400000` to `0x007FFFFF`. The loader accepts only the `ROM1` magic with ABI major 1, and runs the validation steps of [IMAGE_FORMAT.md](https://github.com/RobCo-Industries/RobCo-Core/blob/157d496dbf0c742ed6e9fdcfa73cb30374504be5/docs/spec/IMAGE_FORMAT.md#validation): magic, header version, file size, slot bounds, ABI and CRC.
 
 ## Running the ROM
 
-After the boot text, the kernel runs a ROM that passed the check. It uses RobCo-Core's [`umode.h`](https://github.com/RobCo-Industries/RobCo-Core/blob/245590ed9c7f3db92ea98c4d66e01d5e7ca98500/docs/guide/api/umode.md) with the MMU on.
+After the boot text, the kernel runs a ROM that passed the check. It uses RobCo-Core's [`umode.h`](https://github.com/RobCo-Industries/RobCo-Core/blob/157d496dbf0c742ed6e9fdcfa73cb30374504be5/docs/guide/api/umode.md) with the MMU on.
 
 1. It writes the startup block, `pipos_startup_t`, at `0x017F0000`, the bottom of the ROM stack. The umode return stub goes right after it, at `0x017F0080`. The heap is not zeroed.
 2. It prints `ev=jump entry=0x00400000` and enters the ROM in USR mode with IRQs on.
@@ -363,7 +374,7 @@ Test builds add `tftdump`, see [TESTING.md](TESTING.md#spi-panel), and `holo`, s
 
 ## Markers
 
-Every marker is one line on the PL011 that starts with `@RC stage=pipos`. The format is in [BOOT_PROTOCOL.md](https://github.com/RobCo-Industries/RobCo-Core/blob/245590ed9c7f3db92ea98c4d66e01d5e7ca98500/docs/spec/BOOT_PROTOCOL.md#serial-markers).
+Every marker is one line on the PL011 that starts with `@RC stage=pipos`. The format is in [BOOT_PROTOCOL.md](https://github.com/RobCo-Industries/RobCo-Core/blob/157d496dbf0c742ed6e9fdcfa73cb30374504be5/docs/spec/BOOT_PROTOCOL.md#serial-markers).
 
 | Event | Keys | Meaning |
 |---|---|---|
@@ -376,7 +387,7 @@ Every marker is one line on the PL011 that starts with `@RC stage=pipos`. The fo
 | `clock` | `rtc time` | `rtc=present` or `absent`. `time` in ISO form, or `unset`. |
 | `card` | `rc`, then `sd`, `part` or `fs why` | `ok`, `nocard`, `nopart` or `nomount`. See [The card](#the-card). |
 | `mount` | `part type lba blocks marker` | The mounted volume. `part` is the MBR slot `0` to `3`, or `whole` for a card without a table. `marker` is `1` when it holds a Pip-OS file. |
-| `config` | `rc key line` or `rc path line scheme line_delay_ms volume beep char_delay_ms key_click` | A configuration problem, or the summary. `key_click` holds the resolved `system_sound`. See [CONFIG.md](CONFIG.md). |
+| `config` | `rc key line` or `rc path line scheme line_delay_ms volume beep char_delay_ms key_click radio sfx recordings games` | A configuration problem, or the summary. `key_click` holds the resolved `system_sound`. See [CONFIG.md](CONFIG.md). |
 | `levels` | `result reason` | `PIPOS.SET` is not valid, so its levels do not apply. `result` is `bad`, `reason` is `read`, `size`, `syntax`, `key` or `value`. See [CONFIG.md](CONFIG.md#stored-levels). |
 | `disk` | `at calls blocks owed`, or `rc=tickfull` | With the system sound on, what a boot stage added to the click debt. `tickfull`: no tick slot was free, so no click plays. See [The disk click](#the-disk-click). |
 | `sound` | `rc` | The rest ramp of the system sound failed with this library error. The boot goes on as with the system sound off. See [The system sound](#the-system-sound). |
@@ -385,6 +396,7 @@ Every marker is one line on the PL011 that starts with `@RC stage=pipos`. The fo
 | `load` | `path size crc addr name` | The ROM passed every check |
 | `error` | `code path` | The ROM failed. `code` is a `rimg` error name. |
 | `rom` | `rc name version size crc` | ROM result. `rc` is `ok` or a `rimg` error name. `name` and `version` are `-` on failure. |
+| `rng` | `rc us wait_us` | The generator check before any image runs. See [The generator check](#the-generator-check). |
 | `gfx` | `bb size user heap_end` | The back buffer. `user=0` when no image can reach it. |
 | `display` | `backend tft rc hz asked bad` | The SPI panel at boot, `backend = tft` or `both` only. See [The display backend](#the-display-backend). |
 | `display_error` | `op rc` | The first panel call that failed after boot. `op` is `present`, `blank` or `wake`. |
@@ -419,16 +431,17 @@ A boot without a card:
 
 ```
 @RC stage=pipos ev=card rc=nocard sd=-13
-@RC stage=pipos ev=config rc=nocard path=/PIPBOY/PIPOS.CFG line=0 scheme=green line_delay_ms=0 volume=100 beep=1 char_delay_ms=0 key_click=0
+@RC stage=pipos ev=config rc=nocard path=/PIPBOY/PIPOS.CFG line=0 scheme=green line_delay_ms=0 volume=100 beep=1 char_delay_ms=0 key_click=0 radio=30 sfx=100 recordings=80 games=50
 @RC stage=pipos ev=holo count=0
 @RC stage=pipos ev=error code=io path=/PIPBOY/ROM1.ROM
 @RC stage=pipos ev=rom rc=io name=- version=- size=0 crc=0x00000000
+@RC stage=pipos ev=rng rc=0 us=29959 wait_us=175
 @RC stage=pipos ev=ready rom=0
 ```
 
 ## Memory map
 
-The kernel follows the Pip-Boy chain map of RobCo-Core's [MEMORY_MAP.md](https://github.com/RobCo-Industries/RobCo-Core/blob/245590ed9c7f3db92ea98c4d66e01d5e7ca98500/docs/spec/MEMORY_MAP.md#pip-boy-chain).
+The kernel follows the Pip-Boy chain map of RobCo-Core's [MEMORY_MAP.md](https://github.com/RobCo-Industries/RobCo-Core/blob/157d496dbf0c742ed6e9fdcfa73cb30374504be5/docs/spec/MEMORY_MAP.md#pip-boy-chain).
 
 | Range | Owner | Use today |
 |---|---|---|

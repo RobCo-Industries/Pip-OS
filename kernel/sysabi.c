@@ -1,5 +1,9 @@
+/* First, so its stage name wins over the default of robco/exc.h. */
+#include "robco_config.h"
+
 #include <robco/exc.h>
 #include <robco/klibc.h>
+#include <robco/rng.h>
 
 #include "sysabi.h"
 
@@ -74,6 +78,38 @@ int32_t pipos_sleep_check(uint32_t ms)
 uint64_t pipos_sleep_deadline_us(uint64_t now_us, uint32_t ms)
 {
     return now_us + (uint64_t)ms * 1000u;
+}
+
+int32_t pipos_rand(pipos_rng_read_t read)
+{
+    uint32_t v;
+
+    if (read(&v, PIPOS_RAND_LIMIT_US) != 0) {
+        return -PIP_EIO;
+    }
+    return (int32_t)(v & 0x7fffffffu);
+}
+
+uint32_t pipos_rng_boot_step_us(uint64_t start_us, uint64_t now_us)
+{
+    uint64_t used = now_us > start_us ? now_us - start_us : 0;
+    uint64_t left;
+
+    if (used >= RNG_TIMEOUT_US) {
+        return 0;
+    }
+    left = RNG_TIMEOUT_US - used;
+    return left < PIPOS_RNG_BOOT_STEP_US ? (uint32_t)left : PIPOS_RNG_BOOT_STEP_US;
+}
+
+int pipos_rng_boot_done(int rc, uint32_t step_us, uint64_t before_us,
+                        uint64_t after_us)
+{
+    if (rc != RNG_ERR_TIMEOUT || step_us == 0) {
+        return 1;
+    }
+    /* The read guard ended a step on a stopped timer: no step will end. */
+    return after_us <= before_us;
 }
 
 const char *pipos_fault_reason(unsigned type)

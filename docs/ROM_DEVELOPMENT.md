@@ -2,7 +2,7 @@
 
 A ROM is the program Pip-OS runs after boot. It is one file, `/PIPBOY/ROM1.ROM` on the SD card. Pip-OS loads it at `0x00400000`, checks it and runs it in user mode. The ROM talks to the kernel only through system calls.
 
-The file uses the `rimg` format with the `ROM1` magic and a META block for the title and icon. RobCo-Core specifies it in [IMAGE_FORMAT.md](https://github.com/RobCo-Industries/RobCo-Core/blob/245590ed9c7f3db92ea98c4d66e01d5e7ca98500/docs/spec/IMAGE_FORMAT.md). The SDK in `sdk/` builds and seals it for you.
+The file uses the `rimg` format with the `ROM1` magic and a META block for the title and icon. RobCo-Core specifies it in [IMAGE_FORMAT.md](https://github.com/RobCo-Industries/RobCo-Core/blob/157d496dbf0c742ed6e9fdcfa73cb30374504be5/docs/spec/IMAGE_FORMAT.md). The SDK in `sdk/` builds and seals it for you.
 
 ## A first ROM
 
@@ -104,11 +104,12 @@ What differs from a ROM:
 - It can read the ROM slot but not write it. The ROM's heap, stack and file handles are out of reach.
 - `holo_launch`, `power`, `set_time` and `sound_store` return `-PIP_EPERM`. So do `sound_level` when it sets a level and `sound_kind` with radio or sfx.
 - `pip_volume()` sets a trim for the tape's own sounds. It starts at 100 at each launch and ends with the tape.
+- A holotape's sounds are games. That level is 50 unless the user changed it, so they play at a quarter of full height.
 - Its arguments are the string the ROM passed to `holo_launch`, at most 99 bytes, in `startup->args`.
 - The return value of `pip_main`, or the value given to `pip_exit()`, is the exit status, 0 to 255. The ROM gets it back from `pip_holo_launch()`. A fault ends the tape and the ROM gets `-PIP_EFAULT`.
 - Pip-OS stops the sound, empties the event queue and resets the drawing state before and after the tape. The ROM redraws its screen when the tape ends.
 
-To put a tape on the card, copy it to `/PIPBOY/HOLO/` under an 8.3 name ending in `.HTP`. `make sdimage` already puts the example there as `/PIPBOY/HOLO/BEACON.HTP`. The rules are in RobCo-Core's [PIPOS_ABI.md](https://github.com/RobCo-Industries/RobCo-Core/blob/245590ed9c7f3db92ea98c4d66e01d5e7ca98500/docs/spec/PIPOS_ABI.md#holotapes).
+To put a tape on the card, copy it to `/PIPBOY/HOLO/` under an 8.3 name ending in `.HTP`. `make sdimage` already puts the example there as `/PIPBOY/HOLO/BEACON.HTP`. The rules are in RobCo-Core's [PIPOS_ABI.md](https://github.com/RobCo-Industries/RobCo-Core/blob/157d496dbf0c742ed6e9fdcfa73cb30374504be5/docs/spec/PIPOS_ABI.md#holotapes).
 
 ### The holotape slot
 
@@ -135,7 +136,7 @@ The event is a hint: the queue is emptied around `holo_launch` and can drop even
 
 `crt0.S` puts the branch, the `rimg` header and an empty META block at the start of the image. On entry it saves r0 to r3, sp and lr in `pip_entry_regs`, clears BSS and calls `int pip_main(const pipos_startup_t *startup)`. The return value of `pip_main` goes to `exit`.
 
-The ROM starts in user mode with sp at `0x01800000` and r0 pointing at the startup block. The block names the heap: `0x007F0000` bytes from `0x01000000`. The details are in [PIPOS_ABI.md](https://github.com/RobCo-Industries/RobCo-Core/blob/245590ed9c7f3db92ea98c4d66e01d5e7ca98500/docs/spec/PIPOS_ABI.md#entry-state).
+The ROM starts in user mode with sp at `0x01800000` and r0 pointing at the startup block. The block names the heap: `0x007F0000` bytes from `0x01000000`. The details are in [PIPOS_ABI.md](https://github.com/RobCo-Industries/RobCo-Core/blob/157d496dbf0c742ed6e9fdcfa73cb30374504be5/docs/spec/PIPOS_ABI.md#entry-state).
 
 ## System calls
 
@@ -255,7 +256,7 @@ Data made for 37500 Hz played at 8000 Hz lasts 4.6875 times longer and sounds th
 
 ### Sound kinds and levels
 
-The user sets five levels: the master and one for each kind of sound. Tell the kernel which kind a sound is before you start it, and it plays the sound at the level the user chose for that kind. A ROM starts as `PIP_SND_SFX`. A play keeps the kind it started with, so the ROM can set the old kind back right after the start:
+The user sets five levels: the master and one for each kind of sound. Tell the kernel which kind a sound is before you start it, and it plays the sound at the level the user chose for that kind. A ROM starts as `PIP_SND_SFX`. The built-in levels are 30 for radio, 100 for sfx, 80 for recordings and 50 for games, so a tune a ROM marks as radio plays at 30 unless the user changed it. A play keeps the kind it started with, so the ROM can set the old kind back right after the start:
 
 ```c
 static int has_levels;   /* set once in pip_main: startup->abi_version >= 0x00010006 */

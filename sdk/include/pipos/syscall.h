@@ -140,7 +140,7 @@ int32_t pip_mem_info(pip_mem_info_t *out);
 int32_t pip_power(uint32_t op);
 /* Prints text on the serial console, at most 255 bytes. No newline is added. */
 int32_t pip_log(const char *text);
-/* 0 to 2^31 - 1, or -PIP_EIO when the generator fails. */
+/* 0 to 2^31 - 1. Waits at most 10 ms; -PIP_EIO when no word came or no generator, a later call may work. */
 int32_t pip_rand(void);
 /* Sets the software clock. 0. ROM only. */
 int32_t pip_set_time(uint32_t unix_seconds);

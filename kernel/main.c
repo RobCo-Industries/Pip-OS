@@ -18,8 +18,10 @@
 #include <robco/klibc.h>
 #include <robco/mmu.h>
 #include <robco/rimg.h>
+#include <robco/rng.h>
 #include <robco/rtc.h>
 #include <robco/tick.h>
+#include <robco/timer.h>
 #include <robco/uart.h>
 #include <robco/uart_mini.h>
 #include <robco/umode.h>
@@ -31,6 +33,7 @@
 #include "sound_table.h"
 #include "storage.h"
 #include "sys.h"
+#include "sysabi.h"
 
 /* State the script command "state" reports. */
 static int ready_flag;
@@ -377,6 +380,35 @@ static void main_loop(void)
     }
 }
 
+/*
+ * Reads one word before any image runs, so a generator that still warms
+ * up delays the boot, not the ROM. Waits at most RNG_TIMEOUT_US from the
+ * start of the generator, in steps of at most 100 ms with a sound poll
+ * after each. The word is dropped: no marker carries it.
+ */
+static void check_rng(uint64_t start_us)
+{
+    uint64_t begin = timer_now_us();
+    uint64_t before;
+    uint64_t end;
+    uint32_t word;
+    uint32_t step;
+    int rc;
+
+    for (;;) {
+        before = timer_now_us();
+        step = pipos_rng_boot_step_us(start_us, before);
+        rc = rng_u32_within(&word, step);
+        if (pipos_rng_boot_done(rc, step, before, timer_now_us())) {
+            break;
+        }
+        pipos_dsound_poll();
+    }
+    end = timer_now_us();
+    k_printf("@RC stage=" PIPOS_STAGE " ev=rng rc=%d us=%u wait_us=%u\n", rc,
+             (unsigned)(end - start_us), (unsigned)(end - begin));
+}
+
 void robco_main(void)
 {
     const robco_board_t *b = board_get();
@@ -385,6 +417,7 @@ void robco_main(void)
     int card;
     int rom;
     int sound;
+    uint64_t rng_start;
 
     uart_init(115200);
     k_printf("\n@RC stage=" PIPOS_STAGE " ev=boot midr=0x%08x soc=%s base=0x%08x "
@@ -392,6 +425,9 @@ void robco_main(void)
              (unsigned)b->midr, b->soc_name, (unsigned)b->periph_base,
              (unsigned)b->board_rev, (unsigned)b->mem_size,
              mode_name(robco_boot_args()->entry_mode));
+    /* The generator warms up during the rest of the boot. */
+    rng_init();
+    rng_start = timer_now_us();
 
     start_display();
     start_heap();
@@ -412,6 +448,7 @@ void robco_main(void)
 
     rom = boot_screen(card, &res);
     pipos_screen_end(rom);
+    check_rng(rng_start);
     pipos_screen_typing(0); /* later lines, a fault for one, appear at once */
     rom_loaded = rom;
     if (rom) {

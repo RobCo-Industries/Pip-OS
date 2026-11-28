@@ -11,10 +11,12 @@ import pytest
 from pipos_helpers import (booted, config, config_summary, make_card, no_exception,
                            pipos_markers, wait_markers)
 
+from test_levels import levels_of, run_kinds
 from test_storage import card_read
 
 CFG = "PIPBOY/PIPOS.CFG"
 SET = "PIPBOY/PIPOS.SET"
+ROM = "PIPBOY/ROM1.ROM"
 STARTS = ("tone", "pcm", "voice")
 # The rest ramp plays at full scale whatever the levels.
 RAMP_LEN = "882"
@@ -126,3 +128,33 @@ def test_a_store_cut_by_a_power_loss(board, kernel_image, tmp_path, need_mtools,
     for name, text in files.items():
         assert card_read(sd, name) == text, name
     assert card_read(sd, SET) is None
+
+
+KINDS_CFG = config(volume=70, beep="no")
+
+
+def stored_levels(kernel_image, board, test_rom, path, stored):
+    """The config line's levels, the ROM's marker and the ev=levels lines."""
+    files = {ROM: test_rom("levels_kinds"), CFG: KINDS_CFG, SET: stored}
+    cfg, marker, _, vm = run_kinds(kernel_image, board, files, path)
+    return levels_of(cfg), marker, pipos_markers(vm, "levels")
+
+
+def test_stored_levels_win_over_the_builtin_levels(board, kernel_image, test_rom, tmp_path,
+                                                    need_mtools):
+    stored = b"[audio]\nvolume = 60\nradio = 45\nsfx = 90\nrecordings = 65\ngames = 35\n"
+    cfg, marker, levels = stored_levels(kernel_image, board, test_rom, tmp_path / "sd.img",
+                                        stored)
+    # The config line shows PIPOS.CFG alone, the ROM reads the stored file.
+    assert cfg == (70, 30, 100, 80, 50), cfg
+    assert marker == (60, 45, 90, 65, 35), marker
+    assert levels == [], levels
+
+
+def test_a_key_the_stored_file_lacks_keeps_its_builtin_level(board, kernel_image, test_rom,
+                                                             tmp_path, need_mtools):
+    cfg, marker, levels = stored_levels(kernel_image, board, test_rom, tmp_path / "sd.img",
+                                        b"[audio]\ngames = 35\n")
+    assert cfg == (70, 30, 100, 80, 50), cfg
+    assert marker == (70, 30, 100, 80, 35), marker
+    assert levels == [], levels

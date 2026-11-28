@@ -26,7 +26,10 @@ typedef struct {
     unsigned level[PIPOS_SND_KINDS];    /* by PIPOS_SND_* */
 } pipos_levels_t;
 
-/* The master and every level at PIPOS_LEVEL_MAX. */
+/*
+ * The built-in levels: the master at PIPOS_LEVEL_MAX, radio 30, sfx 100,
+ * recordings 80 and games 50. The kernel's one place for these numbers.
+ */
 void pipos_levels_default(pipos_levels_t *lv);
 
 /*

@@ -61,6 +61,47 @@ int32_t pipos_sleep_check(uint32_t ms);
  */
 uint64_t pipos_sleep_deadline_us(uint64_t now_us, uint32_t ms);
 
+/*
+ * How long one rand call may wait for a word: one tick period, 10000 us
+ * at 100 Hz. The main-loop work is paced by the tick, so a call that
+ * holds it for one tick period adds no more than the pacing it already
+ * has. After the boot check a healthy generator only makes a call wait
+ * for its next word, far less than a tick. Limit 0 would be wrong: a ROM
+ * that calls rand in a loop can take words faster than the generator
+ * makes them, and would get -PIP_EIO from a healthy generator.
+ * PIPOS_TICK_HZ comes from robco_config.h.
+ */
+#define PIPOS_RAND_LIMIT_US (1000000u / PIPOS_TICK_HZ)
+
+/* The step of the boot check of the generator: at most 100 ms between polls. */
+#define PIPOS_RNG_BOOT_STEP_US 100000u
+
+/* A generator read: rng_u32_within() on the target, a fake on the host. */
+typedef int (*pipos_rng_read_t)(uint32_t *out, uint32_t limit_us);
+
+/*
+ * rand: one read with the limit PIPOS_RAND_LIMIT_US. The low 31 bits of
+ * the word, or -PIP_EIO for any error. No retry and no latch: the next
+ * call reads again.
+ */
+int32_t pipos_rand(pipos_rng_read_t read);
+
+/*
+ * The next wait of the boot check, for a generator started at start_us:
+ * at most PIPOS_RNG_BOOT_STEP_US, the rest of RNG_TIMEOUT_US when less
+ * is left, and 0 once RNG_TIMEOUT_US has passed since the start.
+ */
+uint32_t pipos_rng_boot_step_us(uint64_t start_us, uint64_t now_us);
+
+/*
+ * 1 when the boot check ends after a step of step_us that returned rc,
+ * with the clock read at before_us and after_us around it: on any rc but
+ * RNG_ERR_TIMEOUT, on a step of 0, and on a timeout while the clock made
+ * no progress. 0 to take another step.
+ */
+int pipos_rng_boot_done(int rc, uint32_t step_us, uint64_t before_us,
+                        uint64_t after_us);
+
 /* rom_kill reason for a ROBCO_EXC_* fault type. */
 const char *pipos_fault_reason(unsigned type);
 

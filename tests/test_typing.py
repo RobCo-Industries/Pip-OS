@@ -145,6 +145,12 @@ def test_bad_values(board, kernel_image, tmp_path, need_mtools):
 
 
 SUMMARY = re.compile(r"^@RC stage=pipos ev=config rc=ok path=\S+ line=0 scheme=.*$", re.M)
+# The boot times of the generator check change from one boot to the next.
+RNG_TIMES = re.compile(r"^(@RC stage=pipos ev=rng rc=-?\d+) us=\d+ wait_us=\d+$", re.M)
+
+
+def no_times(log):
+    return RNG_TIMES.sub(r"\1 us=TIME wait_us=TIME", log)
 
 
 def test_keys_off_change_nothing_on_the_uart(board, kernel_image, tmp_path, need_mtools):
@@ -158,4 +164,5 @@ def test_keys_off_change_nothing_on_the_uart(board, kernel_image, tmp_path, need
     summaries = [SUMMARY.findall(log) for log in logs]
     assert [len(s) for s in summaries] == [1, 1], logs
     assert summaries[0] == summaries[1]
-    assert SUMMARY.sub("", logs[0]) == SUMMARY.sub("", logs[1])
+    assert [len(RNG_TIMES.findall(log)) for log in logs] == [1, 1], logs
+    assert no_times(SUMMARY.sub("", logs[0])) == no_times(SUMMARY.sub("", logs[1]))

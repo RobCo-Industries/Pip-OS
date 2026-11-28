@@ -7,7 +7,7 @@ The kernel's own sounds and a ROM's are sfx, a holotape's are games.
 """
 
 from pipos_helpers import (assert_rom_checks, booted, config, config_summary, make_card,
-                           no_exception, one, pipos_markers, wait_markers)
+                           no_exception, one, pipos_markers, rom_one, wait_markers)
 
 ROM = "PIPBOY/ROM1.ROM"
 CFG = "PIPBOY/PIPOS.CFG"
@@ -31,7 +31,8 @@ def starts(vm):
 
 
 def test_sfx_level_scales_the_boot_beep(board, kernel_image, tmp_path, need_mtools):
-    sd = make_card(tmp_path / "sd.img", {CFG: config(volume=70, extra="sfx = 50\n")})
+    levels = "radio = 100\nsfx = 50\nrecordings = 100\ngames = 100\n"
+    sd = make_card(tmp_path / "sd.img", {CFG: config(volume=70, extra=levels)})
     with booted(kernel_image, board, sd=sd) as vm:
         wait_markers(vm, "audio", count=2)
         cfg = config_summary(vm)
@@ -56,16 +57,88 @@ def boot_lines(kernel_image, board, path, extra):
 
 
 def test_full_levels_change_no_line(board, kernel_image, tmp_path, need_mtools):
-    """No level key, or every level at 100: each line is the line of volume 70 alone."""
-    for name, extra in (("none", b""),
-                        ("full", b"radio = 100\nsfx = 100\nrecordings = 100\ngames = 100\n")):
+    """No level key, or every level at 100. The boot's sounds are sfx, so in
+    both cases each line is the line of volume 70 alone."""
+    for name, extra, want in (
+            ("none", b"", ["30", "100", "80", "50"]),
+            ("full", b"radio = 100\nsfx = 100\nrecordings = 100\ngames = 100\n", ["100"] * 4)):
         lines, cfg = boot_lines(kernel_image, board, tmp_path / f"{name}.img", extra)
-        assert [cfg[k] for k in ("radio", "sfx", "recordings", "games")] == ["100"] * 4, cfg
+        assert [cfg[k] for k in ("radio", "sfx", "recordings", "games")] == want, cfg
         assert lines, name
         for m in lines:
             assert m["op"] != "gain" and "gain" not in m, (name, m)
             if m["op"] in STARTS + ("pcm_mix",) and m.get("len") != RAMP_LEN:
                 assert m["vol"] == "70", (name, m)
+
+
+LEVEL_KEYS = ("radio", "sfx", "recordings", "games")
+BUILTIN = {"radio": 30, "sfx": 100, "recordings": 80, "games": 50}
+KINDS_CHECKS = [f"{c}_{k}" for k in LEVEL_KEYS for c in ("kind", "tone", "wait")]
+KINDS_HZ = ("400", "500", "600", "700")
+
+
+def levels_of(m, keys=("volume",) + LEVEL_KEYS):
+    return tuple(int(m[k]) for k in keys)
+
+
+def run_kinds(kernel_image, board, files, path):
+    """Boots the levels_kinds ROM. Gives the config line, the ROM's marker,
+    its tone lines as (hz, vol, gain or None) and the VM."""
+    with booted(kernel_image, board, sd=make_card(path, files)) as vm:
+        assert_rom_checks(vm, KINDS_CHECKS)
+        assert one(vm, "rom_exit")["status"] == "0"
+        wait_markers(vm, "audio", count=4, op="tone")
+        cfg = config_summary(vm)
+        read = rom_one(vm, "levels_read")
+        tones = [(m["hz"], m["vol"], m.get("gain"))
+                 for m in pipos_markers(vm, "audio") if m["op"] == "tone"]
+        no_exception(vm)
+    marker = levels_of(read, ("master",) + LEVEL_KEYS)
+    return cfg, marker, tones, vm
+
+
+def kinds_want(master, levels):
+    return [(hz, *shown(gain(master, levels[k]))) for hz, k in zip(KINDS_HZ, LEVEL_KEYS)]
+
+
+def test_no_card_takes_the_builtin_levels(board, kernel_image):
+    with booted(kernel_image, board) as vm:
+        wait_markers(vm, "ready")
+        no_exception(vm)
+    cfg = config_summary(vm)
+    assert cfg["rc"] == "nocard", vm.serial
+    assert levels_of(cfg) == (100, 30, 100, 80, 50), vm.serial
+
+
+def test_each_kind_plays_at_its_builtin_level(board, kernel_image, test_rom, tmp_path,
+                                              need_mtools):
+    files = {ROM: test_rom("levels_kinds"), CFG: b"[audio]\nbeep = no\n"}
+    cfg, marker, tones, _ = run_kinds(kernel_image, board, files, tmp_path / "sd.img")
+    assert levels_of(cfg) == (100, 30, 100, 80, 50), cfg
+    assert marker == (100, 30, 100, 80, 50), marker
+    want = kinds_want(100, BUILTIN)
+    assert want == [("400", "9", None), ("500", "100", None),
+                    ("600", "64", None), ("700", "25", None)]
+    assert tones == want, tones
+
+
+def test_each_kind_at_master_80(board, kernel_image, test_rom, tmp_path, need_mtools):
+    files = {ROM: test_rom("levels_kinds"), CFG: config(volume=80, beep="no")}
+    cfg, marker, tones, _ = run_kinds(kernel_image, board, files, tmp_path / "sd.img")
+    assert marker == (80, 30, 100, 80, 50), marker
+    want = kinds_want(80, BUILTIN)
+    assert want == [("400", "7", "720"), ("500", "80", None),
+                    ("600", "51", "5120"), ("700", "20", None)]
+    assert tones == want, tones
+
+
+def test_a_config_key_wins_over_its_builtin_level(board, kernel_image, test_rom, tmp_path,
+                                                 need_mtools):
+    files = {ROM: test_rom("levels_kinds"),
+             CFG: config(volume=80, beep="no", extra="radio = 55\n")}
+    cfg, marker, _, _ = run_kinds(kernel_image, board, files, tmp_path / "sd.img")
+    assert levels_of(cfg) == (80, 55, 100, 80, 50), cfg
+    assert marker == (80, 55, 100, 80, 50), marker
 
 
 AUDIO_RATE_CHECKS = [

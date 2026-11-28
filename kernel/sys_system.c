@@ -103,13 +103,8 @@ static int32_t sys_log(const pipos_sys_ctx_t *ctx, uint32_t text, uint32_t a1, u
 static int32_t sys_rand(const pipos_sys_ctx_t *ctx, uint32_t a0, uint32_t a1, uint32_t a2,
                         uint32_t a3)
 {
-    uint32_t v;
-
     (void)ctx, (void)a0, (void)a1, (void)a2, (void)a3;
-    if (rng_u32(&v) != 0) {
-        return -PIP_EIO;
-    }
-    return (int32_t)(v & 0x7fffffffu);
+    return pipos_rand(rng_u32_within);
 }
 
 static const pipos_sys_entry_t system_calls[] = {
@@ -126,7 +121,7 @@ const pipos_sys_table_t pipos_system_table = PIPOS_SYS_TABLE(SYSTEM, "system", s
 
 void pipos_system_init(void)
 {
-    rng_init(); /* on failure rand returns -PIP_EIO */
+    /* robco_main() starts the generator at the first boot step. */
 }
 
 void pipos_system_image_start(int kind)

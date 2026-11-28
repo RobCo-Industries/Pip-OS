@@ -51,6 +51,11 @@ def test_no_card(board, kernel_image):
         assert one(vm, "holo")["count"] == "0"
         assert one(vm, "ready")["rom"] == "0"
         assert not pipos_markers(vm, "jump")
+        rng = one(vm, "rng")
+        assert rng["rc"] == "0", vm.serial
+        assert rng["us"].isdigit() and rng["wait_us"].isdigit(), vm.serial
+        assert int(rng["wait_us"]) <= int(rng["us"]), vm.serial
+        assert vm.serial.index(" ev=rng ") < vm.serial.index(" ev=ready "), vm.serial
 
         lines = dump_reply(vm)
         rows = [line[1:] for line in lines if line.startswith("|")]

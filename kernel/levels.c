@@ -23,9 +23,20 @@ void pipos_levels_default(pipos_levels_t *lv)
 {
     int k;
 
+    /*
+     * A long tune at full level is far louder than the short interface
+     * sounds, so the kinds that play for seconds start lower.
+     */
+    static const unsigned builtin[PIPOS_SND_KINDS] = {
+        [PIPOS_SND_RADIO] = 30,
+        [PIPOS_SND_SFX] = 100,
+        [PIPOS_SND_RECORDINGS] = 80,
+        [PIPOS_SND_GAMES] = 50,
+    };
+
     lv->master = PIPOS_LEVEL_MAX;
     for (k = 0; k < PIPOS_SND_KINDS; k++) {
-        lv->level[k] = PIPOS_LEVEL_MAX;
+        lv->level[k] = builtin[k];
     }
 }
 
