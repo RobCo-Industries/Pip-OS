@@ -27,10 +27,10 @@ beep = yes
 | `display` | `char_delay_ms` | 0 to 100 | `0` | Pause after each character of the boot text, in milliseconds. See [BOOT.md](BOOT.md#boot-text). |
 | `display` | `backend` | `hdmi`, `tft`, `both`, any case | `hdmi` | Where frames go, see [SPI panel](#spi-panel) |
 | `audio` | `volume` | 0 to 100 | `100` | Audio volume in percent. It is the master level: every sound follows it. |
-| `audio` | `radio` | 0 to 100 | `100` | Level of the radio sounds a ROM marks as such, see [Sound levels](#sound-levels) |
-| `audio` | `sfx` | 0 to 100 | `100` | Level of the effects: every sound Pip-OS plays itself and every sound of a ROM |
-| `audio` | `recordings` | 0 to 100 | `100` | Level of the recordings a ROM marks as such |
-| `audio` | `games` | 0 to 100 | `100` | Level of every sound a holotape plays |
+| `audio` | `radio` | 0 to 100 | `30` | Level of the radio tunes a ROM marks as such, see [Sound levels](#sound-levels) |
+| `audio` | `sfx` | 0 to 100 | `100` | Level of the effects: every sound Pip-OS plays itself and every sound a ROM does not mark as another kind |
+| `audio` | `recordings` | 0 to 100 | `80` | Level of the recordings a ROM or a holotape marks as such |
+| `audio` | `games` | 0 to 100 | `50` | Level of every sound a holotape does not mark as a recording |
 | `holotape` | `slot` | `on`, `off`, any case | `off` | The holotape slot of ABI 1.4. `off` touches no slot pin. See [API.md](API.md#the-holotape-slot) and [Slot and panel](#slot-and-panel). |
 | `audio` | `beep` | `yes`, `no`, `true`, `false`, `on`, `off`, `1`, `0`, any case | `yes` | Beep once at power-on |
 | `audio` | `system_sound` | A boolean, as `beep` | `no` | The system sound. At power-on the kernel moves the audio rest level to the midpoint with the library's ramp, then plays the soft beep instead of the square beep if `beep` is on. Card work and typed boot lines then make disk clicks. See [BOOT.md](BOOT.md#the-system-sound) and [the disk click](BOOT.md#the-disk-click). |
@@ -47,10 +47,20 @@ For a real device we suggest `char_delay_ms = 20`, `line_delay_ms = 200` and `sy
 Each sound has a kind, and each kind has a level. The four keys `radio`, `sfx`, `recordings` and `games` set them. `volume` stays the master and scales every kind.
 
 - The power-on beep, the boot note, the line blip and the disk clicks are `sfx`.
-- A ROM's sounds are `sfx` in this version. A ROM cannot mark a sound as radio or a recording yet, so `radio` and `recordings` change nothing today.
-- A holotape's sounds are `games`. When the holotape ends, the ROM's sounds are `sfx` again.
+- A ROM's sounds are `sfx` unless the ROM marks them as radio or a recording with `sound_kind`.
+- A holotape's sounds are `games` unless it marks them as a recording. When the holotape ends, the ROM's kind is back.
 
-A level is squared, the master is not. So `sfx = 50` plays the effects at a quarter of their height, 12 dB lower. The gain of a sound is `volume * level * level / 10000` percent, rounded. At 100 a level changes nothing, so a card without these keys sounds as before.
+A level is squared, the master is not. So `sfx = 50` plays the effects at a quarter of their height, 12 dB lower. The gain of a sound is `volume * level * level / 10000` percent, rounded. At 100 a level changes nothing.
+
+The built-in levels are 30 for `radio`, 100 for `sfx`, 80 for `recordings` and 50 for `games`. A long tune at full level is far louder than the short interface sounds, so the kinds that play for seconds start lower. Nobody has heard these levels on a board yet.
+
+A card with no level key and no `PIPOS.SET` gets these values after an update. On such a card:
+
+- Every holotape sound plays at a quarter of its height, 12 dB lower.
+- A tune a ROM marks as radio plays at 9 percent of its height, about 21 dB lower. A recording plays at 64 percent, about 4 dB lower.
+- The effects do not change: the kernel's own sounds and every sound a ROM does not mark.
+
+To get the old loudness back, set the four keys to 100. A card with a `PIPOS.SET` keeps the levels stored there, see [Stored levels](#stored-levels).
 
 A sound keeps the level of its kind from its start to its end. A `volume` change moves the sound that plays to its new height within 20 ms. The rest ramp of the system sound has no level.
 
@@ -68,9 +78,10 @@ games = 55
 ```
 
 - It holds one section, `[audio]`, and up to five keys: `volume`, `radio`, `sfx`, `recordings` and `games`. Each is a whole number from 0 to 100 in decimal digits. Leading zeros are fine. Comments and blank lines are fine.
-- The kernel reads it right after `PIPOS.CFG` and before its first sound. The values come in this order: the built-in 100 for each, then `PIPOS.CFG`, then `PIPOS.SET`. A key in `PIPOS.SET` wins. A key it lacks keeps the value of `PIPOS.CFG`.
+- The kernel reads it right after `PIPOS.CFG` and before its first sound. The values come in this order: the built-in values, 100 for the master, 30 for `radio`, 100 for `sfx`, 80 for `recordings` and 50 for `games`, then `PIPOS.CFG`, then `PIPOS.SET`. A key in `PIPOS.SET` wins. A key it lacks keeps the value of `PIPOS.CFG`.
 - The `ev=config` summary shows the values of `PIPOS.CFG` alone. The gain on the next `ev=audio` start line shows the stored levels.
-- Delete the file to get the values of `PIPOS.CFG` back at the next boot.
+- A stored file keeps its five numbers after an update, so the built-in levels of a new version do not reach that card.
+- Delete the file to get the values of `PIPOS.CFG` and the built-in values back at the next boot.
 - A missing file is not an error and prints nothing.
 - `sound_store` writes the six lines of the example above with RobCo-Core's atomic write. A power cut in the middle leaves the work files `~PIPOS.SET` and `#PIPOS.SET` beside it. The boot then reads, and writes nothing, the file the next store would keep: the new content when both work files exist, else the old one.
 
@@ -90,7 +101,7 @@ The file counts only as a whole. When it is not valid, the kernel keeps every va
 
 When several apply, the line names the first one in the table.
 
-
+## SPI panel
 
 These `[display]` keys set up the ILI9341 panel. The kernel reads them only when `backend` is `tft` or `both`. The defaults are RobCo-Core's `TFT_CONFIG_DEFAULT`. [HARDWARE.md](HARDWARE.md#spi-panel) has the wiring.
 
@@ -156,7 +167,7 @@ No configuration problem stops the boot. The kernel prints one marker per proble
 The summary marker:
 
 ```
-@RC stage=pipos ev=config rc=ok path=/PIPBOY/PIPOS.CFG line=0 scheme=amber line_delay_ms=150 volume=80 beep=1 char_delay_ms=0 key_click=0 radio=100 sfx=100 recordings=100 games=100
+@RC stage=pipos ev=config rc=ok path=/PIPBOY/PIPOS.CFG line=0 scheme=amber line_delay_ms=150 volume=80 beep=1 char_delay_ms=0 key_click=0 radio=30 sfx=100 recordings=80 games=50
 ```
 
 The last four fields are the four sound levels.

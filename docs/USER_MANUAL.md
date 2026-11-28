@@ -206,6 +206,8 @@ With an RTC module that holds a valid time, Pip-OS starts its clock from it at b
 
 Pip-OS plays one sound at a time: tones, short tunes and short recorded clips. `volume` in the configuration sets the start level, and a ROM can change it. On a real board, sound goes out through the PWM output. In QEMU there is no sound: the serial log shows each tone instead.
 
+Each sound also has a kind with its own level: radio tunes 30, effects 100, recordings 80 and games 50, unless you set them. A long tune at full level is far louder than the short interface sounds, so the kinds that play for seconds start lower. After an update, a card with no level key and no `PIPOS.SET` plays holotapes, radio tunes and recordings quieter than before. Effects do not change. Nobody has heard these levels on a board yet. [CONFIG.md](CONFIG.md#sound-levels) says how to set them, and how to get the old loudness back.
+
 ## Turning it off
 
 A ROM can halt the system. The screen then shows `PIP-OS HALTED. SAFE TO POWER OFF.` Pip-OS has no shutdown key of its own. Avoid pulling the power while a ROM writes a save.
