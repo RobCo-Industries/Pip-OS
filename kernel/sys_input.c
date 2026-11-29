@@ -105,8 +105,8 @@ static int push_up_in_library(void)
  * Called when no event waits in the library's queue. A push the library
  * shows up lost its release: it ends with a release and no click. A
  * library switch position the kernel has not seen lost its event: it is
- * taken as if the event had come. A position set by a development key is
- * in no library state, so the library's older position never replaces it.
+ * taken as if the event had come. A mode key marks the library's position
+ * as seen, so the older position never replaces the key's mode.
  */
 static void sync_with_library(void)
 {
@@ -152,6 +152,11 @@ void pipos_input_event(const input_event_t *ev)
         }
         take(INPUT_EV_DIAL, a.code, a.value, t);
     } else if (a.type == INPUT_EV_SWITCH) {
+        /*
+         * The queue drops its oldest events first, so a switch event it
+         * dropped is older than this key: the library's position is seen.
+         */
+        (void)pipos_ctl_switch_seen(&ctl.seen_switch, input_switch_pos(0));
         take(INPUT_EV_SWITCH, 0, a.value, t);
     } else if (a.code == INPUT_KEY_DIAL_PUSH && a.gesture == PIPOS_CTL_TAP) {
         take(INPUT_EV_KEY, INPUT_KEY_DIAL_PUSH, INPUT_PRESS, t);

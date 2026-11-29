@@ -181,6 +181,20 @@ def test_lost_input(board, kernel_image, test_rom, tmp_path, need_mtools):
     runs rounds until one drops each event. A round that kept the switch
     event must give the same mode, and one that kept the release a click.
     """
+    lost_rounds(board, kernel_image, test_rom, tmp_path, mode_key=None)
+
+
+def test_mode_key_after_lost_switch(board, kernel_image, test_rom, tmp_path, need_mtools):
+    """A mode key after a switch event that RobCo-Core's queue drops.
+
+    The rounds of test_lost_input, with "char 4" after the second long
+    line. The key comes after the switch event, so its mode 3 must stay
+    whether the switch event was dropped or not.
+    """
+    lost_rounds(board, kernel_image, test_rom, tmp_path, mode_key=4)
+
+
+def lost_rounds(board, kernel_image, test_rom, tmp_path, mode_key):
     sd = make_card(tmp_path / "sd.img", {
         "PIPBOY/ROM1.ROM": test_rom("lost_input"),
         "PIPBOY/PIPOS.CFG": config(beep="no", extra="[input]\nlong_push_ms = 2000\n")})
@@ -193,8 +207,10 @@ def test_lost_input(board, kernel_image, test_rom, tmp_path, need_mtools):
             wait_count(vm, "@RC stage=testrom ev=ph_flood\n", n + 1)
             start = vm.serial.rindex("@RC stage=testrom ev=ph_flood")
             before = replies(vm)
-            vm.send("\n".join([FLOOD, f"switch 0 {pos}", "key dial_push 0", FLOOD]) + "\n",
-                    port=SCRIPT_PORT)
+            lines = [FLOOD, f"switch 0 {pos}", "key dial_push 0", FLOOD]
+            if mode_key is not None:
+                lines.append(f"char {mode_key}")
+            vm.send("\n".join(lines) + "\n", port=SCRIPT_PORT)
             wait_count(vm, "@RC stage=testrom ev=ph_fresh\n", n + 1)
             marks = [m for m in parse_markers(vm.serial[start:])
                      if m.get("stage") in ("pipos", "testrom")]
@@ -208,10 +224,13 @@ def test_lost_input(board, kernel_image, test_rom, tmp_path, need_mtools):
             state = (got["mode"], got["mode_events"], got["mode_last"], got["press"],
                      got["long"], got["release"], got["click"], got["buttons"])
             want = (str(pos), "1", str(pos), "0", "0", "1", "1" if release_kept else "0", "0")
+            if mode_key is not None:
+                mode = str(mode_key - 1)
+                want = (mode, "2" if switch_kept else "1", mode) + want[3:]
             assert state == want, (n, switch_kept, release_kept, got, marks)
 
-            vm.wait_for(re.compile(r"(?:.*?^ok[^\n]*\n){%d}" % (before + 4), re.S | re.M),
-                        timeout=TIMEOUT, port=SCRIPT_PORT)
+            all_ok = re.compile(r"(?:.*?^ok[^\n]*\n){%d}" % (before + len(lines)), re.S | re.M)
+            vm.wait_for(all_ok, timeout=TIMEOUT, port=SCRIPT_PORT)
             script_ok(vm, "key dial_push")
             wait_count(vm, "@RC stage=testrom ev=ph_next\n", n + 1)
             fresh = rom_markers(vm, "fresh")[n]

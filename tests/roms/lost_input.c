@@ -1,10 +1,12 @@
 /*
  * Input that RobCo-Core's queue drops while an image runs, driven by
- * test_lost_input in tests/test_input_calls.py. Each round: the test
- * holds the push down. While the ROM spins with no input call, the test
- * sends a long "text" line, a switch position, the release of the push
- * and a second long "text" line. When the second line comes before the
- * kernel took the two events, the library's queue drops them. The ROM
+ * test_lost_input and test_mode_key_after_lost_switch in
+ * tests/test_input_calls.py. Each round: the test holds the push down.
+ * While the ROM spins with no input call, the test sends a long "text"
+ * line, a switch position, the release of the push and a second long
+ * "text" line, then in the second test a mode key. When the second line
+ * comes before the kernel took the two events, the library's queue
+ * drops them. The ROM
  * then lets the kernel poll, reads what it got and prints it. A tap of
  * the push follows, which must make a fresh click. A turn of the list
  * knob starts the next round, a turn back ends the ROM.
