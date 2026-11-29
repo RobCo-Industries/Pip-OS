@@ -428,6 +428,7 @@ Every marker is one line on the PL011 that starts with `@RC stage=pipos`. The fo
 | `ready` | `rom` | The kernel is in its main loop. `rom=1` when the ROM passed the check. |
 | `key` | `type src code value` | One input event, also while an image runs. `type` is `key`, `dial`, `switch` or `char`. A `switch` event has the switch index as `code` and its position as `value`, and reaches no image. `src` is `gpio`, `gpiox`, `serial` or `script`. |
 | `control` | `what=mode value` | The kept mode changed. `value` is the new position, 0 to 4. |
+| `control` | `what=master value` | The volume wheel moved the master, with or without an image. `value` is the master after it, 0 to 100, also at a limit. |
 | `screen`, `screen_end` | `cols rows cx cy scheme` | Screen dump |
 | `panic` | `msg` | Fatal kernel error |
 | `exception` | `type pc lr spsr ...` | A CPU exception in the kernel. Printed by RobCo-Core. |

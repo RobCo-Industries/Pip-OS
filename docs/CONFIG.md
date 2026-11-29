@@ -37,7 +37,7 @@ beep = yes
 | `audio` | `key_click` | A boolean, as `beep` | `no` | The old name of `system_sound`, still read. When both are in the file, a valid `system_sound` line wins, in either order. |
 | `input` | `long_push_ms` | 300 to 2000 | `600` | In ABI 2.0, the hold time of a long push, in milliseconds. See [Control settings](https://github.com/RobCo-Industries/RobCo-Core/blob/7df15b2058ec19673319b2dd9fcf83c879fee31d/docs/spec/PIPOS_ABI.md#control-settings). The kernel times the long push of the list push with it. |
 | `input` | `power_hold_ms` | 0, or 1000 to 10000 | `3000` | In ABI 2.0, the time the power button stays down before Pip-OS halts, in milliseconds. 0 means the button never halts. This version of Pip-OS reads it, checks it and shows it in `ev=config`. Nothing uses it yet, since the power button is not read yet. |
-| `input` | `volume_step` | 1 to 25 | `5` | In ABI 2.0, the change of the master for one detent of the volume wheel. This version of Pip-OS reads it, checks it and shows it in `ev=config`. Nothing uses it yet. |
+| `input` | `volume_step` | 1 to 25 | `5` | The change of the master for one detent of the volume wheel. See [API.md](API.md#the-volume-wheel). |
 
 Numbers are unsigned decimal. A `+` sign is accepted.
 

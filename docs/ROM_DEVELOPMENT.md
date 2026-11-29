@@ -269,6 +269,12 @@ void play_tune(const pip_note_t *notes, uint32_t count)
 
 `pip_sound_level(which, PIP_LEVEL_ASK)` reads a level and changes nothing. `which` is a kind or `PIP_LEVEL_MASTER`. `pip_sound_level(which, v)` sets it and returns the level before. A sound that plays follows the new level within 20 ms. Levels last until power-off. `pip_sound_store()` writes them to the card, so the device starts at them next time. Call it when you save your own state, not on every step.
 
+The volume wheel moves the master without your ROM. Each turn sends `PIP_EV_SYSTEM` with `PIP_SYSEV_MASTER` and the new master as `value`. A ROM that keeps the master its user set does three things:
+
+1. At start it reads the master with `pip_sound_level(PIP_LEVEL_MASTER, PIP_LEVEL_ASK)`. It does not set the master from a save of its own, since that would undo a turn of the wheel made before it started.
+2. On `PIP_SYSEV_MASTER` it shows the new level if it wants. It calls `pip_sound_store()` once the events have stopped for a moment, so that a long turn makes one write and not one for each detent.
+3. After each `pip_holo_launch()` returns, it reads the master again, and stores it if it changed. The events of that time went to the holotape.
+
 The three calls are new in ABI 1.6. On an older Pip-OS numbers `0x28` to `0x2A` return `-PIP_ENOSYS` and `volume` is the only level. A holotape may set only `PIP_SND_GAMES` and `PIP_SND_RECORDINGS`, may only read levels, and its `pip_volume()` sets a trim of its own that ends with it.
 
 Play short sample effects only when `PIP_HW_AUDIO_MID` is set in `sys_info`'s `hw_flags`. With the bit clear the output rests at its low level, so every sample play starts and ends with a step that a speaker turns into a thump. A short effect would then sound like two clicks. Check `abi_version` first: before ABI 1.5 the bit reads 0. See [API.md](API.md#system).

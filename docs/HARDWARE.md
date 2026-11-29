@@ -37,7 +37,7 @@ Nothing here is tested on hardware.
 | Power button | Press | Expander bit 6. Pip-OS does not read the expander yet. |
 | Spare | | Expander bit 7 |
 
-The list knob, the submenu wheel and the tuner reach the ROM. Pip-OS counts the volume wheel and does nothing with the count yet. The mode selector comes from the serial console and the script channel only.
+The list knob, the submenu wheel and the tuner reach the ROM. The volume wheel moves the master volume, see [API.md](API.md#the-volume-wheel). The mode selector comes from the serial console and the script channel only.
 
 The GPIO backend samples the pins at 100 Hz with a 20 ms debounce. Each encoder counts 4 A/B transitions per detent: `PIPOS_LIST_PER_DETENT`, `PIPOS_SUB_PER_DETENT`, `PIPOS_TUNE_PER_DETENT` and `PIPOS_VOL_PER_DETENT`, each `PIPOS_DIAL_PER_DETENT` by default. The parts are not chosen, and a wheel may count 2.
 

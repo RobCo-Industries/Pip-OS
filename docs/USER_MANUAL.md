@@ -22,7 +22,7 @@ Pip-OS has run on one real board so far: commit `2d10c2c` on a Pi Zero W 1.1, wi
 | List knob A, B, push | 23, 24, 16 |
 | Submenu wheel A, B | 17, 27 |
 | Radio tuner A, B | 5, 6 |
-| Volume wheel A, B | 22, 26. Counted, not used yet. |
+| Volume wheel A, B | 22, 26 |
 
 Each line connects its pin to ground. Nothing here is tested on hardware. [BUILD.md](BUILD.md#control-pins) shows how to build with other pins.
 
@@ -109,7 +109,7 @@ The device has seven controls. A ROM handles three of them, and Pip-OS handles t
 | List knob | An endless knob with a push | Works, on GPIO and from the serial console. A push is a click, a hold of 600 ms is a long push. |
 | Submenu wheel | An endless wheel | From the serial console and the script channel only |
 | Radio tuner | An endless knob | From the serial console and the script channel only |
-| Volume wheel | An endless wheel | Not yet |
+| Volume wheel | An endless wheel | Works, on GPIO and from the serial console. Each detent moves the master volume by 5, or by `[input] volume_step`, with or without a ROM. The new level is not saved to the card. |
 | Flashlight button | A button | Not yet |
 | Power button | A button | Not yet |
 
@@ -122,6 +122,7 @@ Each knob reports 15 degrees per detent. A ROM reads the controls only while it 
 | List knob, long push | Backspace, or Escape alone |
 | Submenu wheel | Left and Right arrows |
 | Radio tuner | `[` and `]` |
+| Volume wheel | `-` and `=` |
 | Mode selector | `1` to `5` |
 
 The example ROM ends on a long push.

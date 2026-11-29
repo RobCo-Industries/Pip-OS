@@ -101,11 +101,10 @@ The drawing rules, the pixel rules of lines, rectangles, arcs and text, and the 
 | `0x13` | `wait_event` | `pip_event_t *out`, `uint32 timeout_ms` | 1 with the oldest event in `*out` | `ETIMEDOUT`, `ERANGE` for a timeout above `0x7FFFFFFF` other than `PIP_WAIT_FOREVER`, `EFAULT` |
 | `0x14` | `read_mode` | none | The kept position of the mode selector, 0 to 4 | `ENODEV` while no position was set since boot |
 
-Pip-OS implements the input of ABI 2.0 in part. What works: the list push with its press, release, click and long push, timed by the kernel; the list knob, the submenu wheel and the tuner, each with its events and its position; the kept mode with `read_mode` and `PIP_EV_MODE`; and the development keys of the serial console and the script channel, see [TESTING.md](TESTING.md#development-keys).
+Pip-OS implements the input of ABI 2.0 in part. What works: the list push with its press, release, click and long push, timed by the kernel; the list knob, the submenu wheel and the tuner, each with its events and its position; the kept mode with `read_mode` and `PIP_EV_MODE`; the volume wheel, which moves the master and sends `PIP_EV_SYSTEM`; and the development keys of the serial console and the script channel, see [TESTING.md](TESTING.md#development-keys).
 
 What Pip-OS does not do yet:
 
-- The volume wheel. The kernel counts its detents on its pins, but nothing uses the count and no `PIP_EV_SYSTEM` comes from it.
 - The flashlight button and the power button.
 - The control expander, so `PIP_HW_CONTROLS` stays clear.
 - The end of a holotape by the mode selector.
@@ -119,7 +118,8 @@ The queue, the event layout and the time stamps are in the spec's [Input](https:
 | One turn of a knob | `PIP_EV_DIAL`, `code` the dial, 0 to 2, the signed detent count |
 | A new position of the mode selector | `PIP_EV_MODE`, `code` 0, `value` the position, 0 to 4 |
 | One holotape slot change | `PIP_EV_TAPE`, `code` 0, `value` the `PIP_HOLO_EV_*` bits of that change. The ROM's queue only. New in ABI 1.4. |
-| The volume wheel, F1 to F4, characters | Nothing. Only the kernel sees them. |
+| The volume wheel | `PIP_EV_SYSTEM`, `code` `PIP_SYSEV_MASTER`, `value` the master after the turn, 0 to 100. See [The volume wheel](#the-volume-wheel). |
+| F1 to F4, characters | Nothing. Only the kernel sees them. |
 
 - Events come from the GPIO encoders and push, the serial console and the script channel alike.
 - Each event carries a stamp in ms on the clock of `ticks_ms`: the time the library got its input. A click has the stamp of its release. A long push has the stamp of the poll that found it. Stamps never go backwards.
@@ -138,6 +138,17 @@ The queue, the event layout and the time stamps are in the spec's [Input](https:
 - Each dial starts at 0 at boot. Its position counts the turns of the development keys too.
 - The kernel keeps the mode across image starts and ends. At an image start it reads the switch position from the library the same way, so a switch event that the start dropped still sets the mode. It prints `ev=control what=mode value=<position>` for each new mode.
 - The kernel prints an `ev=key` marker for every input event, also while an image runs.
+
+
+### The volume wheel
+
+Pip-OS turns the volume wheel into the master itself, as the spec's [The volume wheel](https://github.com/RobCo-Industries/RobCo-Core/blob/7df15b2058ec19673319b2dd9fcf83c879fee31d/docs/spec/PIPOS_ABI.md#the-volume-wheel) says. No image reads the wheel.
+
+- On each pass of its input poll the kernel looks at the wheel's net count since the last look: RobCo-Core's total of dial 3, from the pins and from `dial 3 <n>`, plus the turns of the console keys `-` and `=`. For a net count other than 0 it moves the master by the count times `[input] volume_step`, keeps it in 0 to 100, gives a sound that plays its gain again and prints `ev=control what=master value=<n>`.
+- While an image runs, that image gets one `PIP_EV_SYSTEM` event with `PIP_SYSEV_MASTER` and the master after the change, also at a limit. A ROM and a holotape get it alike.
+- With no image the master moves and no event goes out. A turn that waits when an image starts or ends moves the master in that pass and sends no event. A ROM reads the master after `holo_launch` returns.
+- The library's total holds the turns whose events wait or were dropped, so a full queue never loses a turn on the pins or by `dial 3`. A `-` or `=` that the library's queue drops is lost, as every development key is.
+- The wheel never changes a holotape's trim or one of the four levels, and never writes the card. `volume`, `sound_level` and `sound_store` still send no event.
 
 ## Audio
 
