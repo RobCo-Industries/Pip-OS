@@ -88,64 +88,45 @@ static void take(unsigned type, unsigned code, int32_t value, uint32_t t_ms)
     }
 }
 
-/* A release of the push, fed where no event of the library brings one. */
-static void release_push(void)
+/* The library's held state of the push. */
+static int push_lib_down(void)
 {
-    pipos_ctl_ev_t out[PIPOS_CTL_PUSH_OUT_MAX];
-
-    (void)pipos_ctl_push_key(&ctl.push, INPUT_RELEASE, stamp_now(), ctl.long_push_ms, out);
-}
-
-/* The push is down in the kernel, held by no development key, and up in the library. */
-static int push_up_in_library(void)
-{
-    return ctl.push.down && !ctl.push.key_hold && input_key_down(INPUT_KEY_DIAL_PUSH) == 0;
-}
-
-/* The push is up in the kernel and down in the library. */
-static int push_down_in_library(void)
-{
-    return !ctl.push.down && input_key_down(INPUT_KEY_DIAL_PUSH) != 0;
-}
-
-/* A press the library's queue dropped: taken now, stamped now. */
-static void find_press(void)
-{
-    pipos_ctl_ev_t out;
-
-    if (push_down_in_library() && pipos_ctl_push_found(&ctl.push, stamp_now(), &out)) {
-        queue_event(PIP_EV_BUTTON, PIP_BTN_PUSH, out.value, out.time_ms);
-    }
+    return input_key_down(INPUT_KEY_DIAL_PUSH) != 0;
 }
 
 /*
- * Called when no event waits in the library's queue. A push the library
- * shows up lost its release: it ends with a release and no click. A push
- * the library shows down lost its press: it starts with a press. A
- * library switch position the kernel has not seen lost its event: it is
+ * A library switch position the kernel has not seen lost its event: it is
  * taken as if the event had come. A mode key marks the library's position
  * as seen, so the older position never replaces the key's mode.
  */
-static void sync_with_library(void)
+static void sync_switch(void)
 {
-    pipos_ctl_ev_t out;
-    int pos;
+    int pos = input_switch_pos(0);
 
-    if (push_up_in_library() && pipos_ctl_push_gone(&ctl.push, stamp_now(), &out)) {
-        queue_event(PIP_EV_BUTTON, PIP_BTN_PUSH, out.value, out.time_ms);
-    }
-    find_press();
-    pos = input_switch_pos(0);
     if (pipos_ctl_switch_seen(&ctl.seen_switch, pos)) {
         take(INPUT_EV_SWITCH, 0, pos, stamp_now());
     }
 }
 
-static void release_key_hold(void)
+/*
+ * Called when no event waits in the library's queue: the push repairs of
+ * pipos_ctl_push_repair(), then the switch.
+ */
+static void sync_with_library(void)
 {
-    if (ctl.push.key_hold) {
-        release_push();
+    pipos_ctl_ev_t out;
+
+    if (pipos_ctl_push_repair(&ctl.push, push_lib_down(), stamp_now(), &out)) {
+        queue_event(PIP_EV_BUTTON, PIP_BTN_PUSH, out.value, out.time_ms);
     }
+    sync_switch();
+}
+
+/* An image start or end, after the waiting input: see pipos_ctl_push_image_change(). */
+static void image_change(void)
+{
+    pipos_ctl_push_image_change(&ctl.push, push_lib_down(), stamp_now(), ctl.long_push_ms);
+    sync_switch();
 }
 
 void pipos_input_event(const input_event_t *ev)
@@ -321,9 +302,7 @@ void pipos_input_image_start(int kind)
     pipos_poll();
     input_flush();
     pipos_input_flush();
-    release_key_hold();
-    sync_with_library();
-    pipos_ctl_push_image(&ctl.push);
+    image_change();
     image_running = 1;
 }
 
@@ -343,9 +322,7 @@ void pipos_input_image_end(int kind)
     pipos_input_flush();
     pipos_poll();
     input_flush();
-    release_key_hold();
-    sync_with_library();
-    pipos_ctl_push_image(&ctl.push);
+    image_change();
     tape_to_rom = 0;
     image_running = kind == PIP_KIND_HOLOTAPE;
 }
@@ -359,17 +336,15 @@ void pipos_input_image_end(int kind)
  */
 void pipos_input_poll(void)
 {
-    pipos_ctl_ev_t ev;
-    uint32_t now;
+    pipos_ctl_ev_t out[PIPOS_CTL_PUSH_OUT_MAX];
+    unsigned n;
+    unsigned i;
 
     if (input_pending() == 0) {
         sync_with_library();
     }
-    now = stamp_now();
-    if (!push_up_in_library() && pipos_ctl_push_poll(&ctl.push, now, ctl.long_push_ms, &ev)) {
-        queue_event(PIP_EV_BUTTON, PIP_BTN_PUSH, ev.value, ev.time_ms);
-        if (ctl.push.key_hold) {
-            take(INPUT_EV_KEY, INPUT_KEY_DIAL_PUSH, INPUT_RELEASE, now);
-        }
+    n = pipos_ctl_push_tick(&ctl.push, push_lib_down(), stamp_now(), ctl.long_push_ms, out);
+    for (i = 0; i < n; i++) {
+        queue_event(PIP_EV_BUTTON, PIP_BTN_PUSH, out[i].value, out[i].time_ms);
     }
 }

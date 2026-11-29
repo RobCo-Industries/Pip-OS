@@ -262,6 +262,180 @@ TEST(push_tap_while_down)
     CHECK_EQ(o[0].value, PIP_EV_LONG);
 }
 
+/*
+ * The push state machine as one table: each state crossed with each
+ * input, the events the image gets and the state after. The press of a
+ * state is at T0, an input comes at T1, less than the hold time later,
+ * and time passing comes at T0 plus the hold time. The library shows the
+ * push down while the physical key or a dead press holds it.
+ */
+#define T0      1000u
+#define T1      1100u
+#define HOLD    500u
+
+enum { S_UP, S_DOWN, S_HOLD, S_DEAD, S_DEAD_UP, S_COUNT };
+enum { I_PRESS, I_RELEASE, I_LOST, I_TAP, I_HOLD, I_TIME, I_GONE, I_FOUND, I_START, I_END,
+       I_COUNT };
+
+static const int state_lib_down[S_COUNT] = { 0, 1, 0, 1, 0 };
+
+static pipos_ctl_push_t make_state(int s)
+{
+    pipos_ctl_push_t p = push();
+    pipos_ctl_ev_t o[N];
+
+    if (s == S_HOLD) {
+        pipos_ctl_push_hold(&p, T0, HOLD, o);
+    } else if (s != S_UP) {
+        pipos_ctl_push_key(&p, INPUT_PRESS, T0, HOLD, o);
+    }
+    if (s == S_DEAD || s == S_DEAD_UP) {
+        pipos_ctl_push_image_change(&p, 1, T0, HOLD);
+    }
+    if (s == S_DEAD_UP) {
+        pipos_ctl_push_key(&p, INPUT_RELEASE, T0 + 50, HOLD, o);
+    }
+    return p;
+}
+
+/* Feeds one input. Returns the events for the image; image hooks send none. */
+static unsigned feed(pipos_ctl_push_t *p, int s, int in, pipos_ctl_ev_t o[PIPOS_CTL_TAP_OUT_MAX])
+{
+    switch (in) {
+    case I_PRESS:
+        return pipos_ctl_push_key(p, INPUT_PRESS, T1, HOLD, o);
+    case I_RELEASE:
+        return pipos_ctl_push_key(p, INPUT_RELEASE, T1, HOLD, o);
+    case I_LOST:
+        return pipos_ctl_push_key(p, INPUT_LOST, T1, HOLD, o);
+    case I_TAP:
+        return pipos_ctl_push_tap(p, T1, HOLD, o);
+    case I_HOLD:
+        return pipos_ctl_push_hold(p, T1, HOLD, o);
+    case I_TIME:
+        return pipos_ctl_push_tick(p, state_lib_down[s], T0 + HOLD, HOLD, o);
+    case I_GONE:
+        return pipos_ctl_push_repair(p, 0, T1, o);
+    case I_FOUND:
+        return pipos_ctl_push_repair(p, 1, T1, o);
+    default:
+        pipos_ctl_push_image_change(p, state_lib_down[s], T1, HOLD);
+        return 0;
+    }
+}
+
+/* Events as digits, value plus 1, in order: 231 is press, long, release. */
+#define E_PRESS     2
+#define E_RELEASE   1
+#define E_LONG      3
+#define E_CLICK     4
+
+/* The state after, as down, long_sent, dead, key_hold. */
+#define UP          { 0, 0, 0, 0 }
+#define DOWN        { 1, 0, 0, 0 }
+#define LONG_SENT   { 1, 1, 0, 0 }
+#define HELD        { 1, 0, 0, 1 }
+#define DEAD        { 1, 0, 1, 0 }
+
+typedef struct cell {
+    unsigned events;
+    uint8_t next[4];
+} cell_t;
+
+static const cell_t push_table[S_COUNT][I_COUNT] = {
+    [S_UP] = {
+        [I_PRESS] = { 2, DOWN },
+        [I_RELEASE] = { 0, UP },
+        [I_LOST] = { 0, UP },
+        [I_TAP] = { 214, UP },
+        [I_HOLD] = { 2, HELD },
+        [I_TIME] = { 0, UP },
+        [I_GONE] = { 0, UP },
+        [I_FOUND] = { 2, DOWN },
+        [I_START] = { 0, UP },
+        [I_END] = { 0, UP },
+    },
+    [S_DOWN] = {
+        [I_PRESS] = { 0, DOWN },
+        [I_RELEASE] = { 14, UP },
+        [I_LOST] = { 0, UP },
+        [I_TAP] = { 0, DOWN },
+        [I_HOLD] = { 0, DOWN },
+        [I_TIME] = { 3, LONG_SENT },
+        [I_GONE] = { 1, UP },
+        [I_FOUND] = { 0, DOWN },
+        [I_START] = { 0, DEAD },
+        [I_END] = { 0, DEAD },
+    },
+    [S_HOLD] = {
+        [I_PRESS] = { 0, HELD },
+        [I_RELEASE] = { 14, UP },
+        [I_LOST] = { 0, UP },
+        [I_TAP] = { 0, HELD },
+        [I_HOLD] = { 0, HELD },
+        [I_TIME] = { 31, UP },
+        [I_GONE] = { 0, HELD },
+        [I_FOUND] = { 0, HELD },
+        [I_START] = { 0, UP },
+        [I_END] = { 0, UP },
+    },
+    [S_DEAD] = {
+        [I_PRESS] = { 0, DEAD },
+        [I_RELEASE] = { 0, UP },
+        [I_LOST] = { 0, UP },
+        [I_TAP] = { 0, DEAD },
+        [I_HOLD] = { 0, DEAD },
+        [I_TIME] = { 0, DEAD },
+        [I_GONE] = { 0, UP },
+        [I_FOUND] = { 0, DEAD },
+        [I_START] = { 0, DEAD },
+        [I_END] = { 0, DEAD },
+    },
+    [S_DEAD_UP] = {
+        [I_PRESS] = { 2, DOWN },
+        [I_RELEASE] = { 0, UP },
+        [I_LOST] = { 0, UP },
+        [I_TAP] = { 214, UP },
+        [I_HOLD] = { 2, HELD },
+        [I_TIME] = { 0, UP },
+        [I_GONE] = { 0, UP },
+        [I_FOUND] = { 2, DOWN },
+        [I_START] = { 0, UP },
+        [I_END] = { 0, UP },
+    },
+};
+
+TEST(push_table)
+{
+    int s;
+    int in;
+
+    for (s = 0; s < S_COUNT; s++) {
+        for (in = 0; in < I_COUNT; in++) {
+            const cell_t *c = &push_table[s][in];
+            pipos_ctl_push_t p = make_state(s);
+            pipos_ctl_ev_t o[PIPOS_CTL_TAP_OUT_MAX];
+            unsigned n = feed(&p, s, in, o);
+            unsigned got = 0;
+            unsigned i;
+
+            for (i = 0; i < n; i++) {
+                got = got * 10 + (unsigned)o[i].value + 1;
+            }
+            /* The cell number leads each value, so a failure names its cell. */
+            unsigned id = (unsigned)(s * 100 + in) * 100000u;
+            /* long_sent means nothing once the push is up. */
+            unsigned st = p.down * 1000u + (p.down ? p.long_sent : 0) * 100u + p.dead * 10u +
+                          p.key_hold;
+            unsigned want = c->next[0] * 1000u + c->next[1] * 100u + c->next[2] * 10u +
+                            c->next[3];
+
+            CHECK_EQ(id + got, id + c->events);
+            CHECK_EQ(id + st, id + want);
+        }
+    }
+}
+
 TEST(push_gone)
 {
     pipos_ctl_push_t p = push();

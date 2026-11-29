@@ -95,6 +95,33 @@ unsigned pipos_ctl_push_found(pipos_ctl_push_t *p, uint32_t t_ms, pipos_ctl_ev_t
 /* An image start or end: a push that is down sends nothing more. */
 void pipos_ctl_push_image(pipos_ctl_push_t *p);
 
+/*
+ * The repairs, run when no event waits in the library's queue. lib_down
+ * is the library's held state of the push. A push down in the kernel, held
+ * by no development key and up in the library ends as pipos_ctl_push_gone()
+ * says. A push up in the kernel and down in the library starts as
+ * pipos_ctl_push_found() says. Writes at most one event.
+ */
+unsigned pipos_ctl_push_repair(pipos_ctl_push_t *p, int lib_down, uint32_t t_ms,
+                               pipos_ctl_ev_t *out);
+
+/*
+ * Time passed, after the waiting events and the repairs. A push up in the
+ * library and held by no development key gets no long push by time: its
+ * release waits in the queue or was dropped. A synthetic hold releases
+ * right after its long push. Writes at most two events.
+ */
+unsigned pipos_ctl_push_tick(pipos_ctl_push_t *p, int lib_down, uint32_t now_ms,
+                             uint32_t long_push_ms, pipos_ctl_ev_t out[PIPOS_CTL_PUSH_OUT_MAX]);
+
+/*
+ * An image start or end, with no image running, after the waiting input
+ * was taken. A synthetic hold ends, the repairs run, then a push still
+ * down is dead for the next image. The events go to no image.
+ */
+void pipos_ctl_push_image_change(pipos_ctl_push_t *p, int lib_down, uint32_t t_ms,
+                                 uint32_t long_push_ms);
+
 /* The three screen states. */
 enum {
     PIPOS_CTL_BY_LIGHT,         /* a press of the flashlight button */

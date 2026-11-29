@@ -140,6 +140,49 @@ void pipos_ctl_push_image(pipos_ctl_push_t *p)
     }
 }
 
+unsigned pipos_ctl_push_repair(pipos_ctl_push_t *p, int lib_down, uint32_t t_ms,
+                               pipos_ctl_ev_t *out)
+{
+    if (p->down && !p->key_hold && !lib_down) {
+        return pipos_ctl_push_gone(p, t_ms, out);
+    }
+    if (!p->down && lib_down) {
+        return pipos_ctl_push_found(p, t_ms, out);
+    }
+    return 0;
+}
+
+unsigned pipos_ctl_push_tick(pipos_ctl_push_t *p, int lib_down, uint32_t now_ms,
+                             uint32_t long_push_ms, pipos_ctl_ev_t out[PIPOS_CTL_PUSH_OUT_MAX])
+{
+    pipos_ctl_ev_t rel[PIPOS_CTL_PUSH_OUT_MAX];
+
+    if (p->down && !p->key_hold && !lib_down) {
+        return 0;
+    }
+    if (pipos_ctl_push_poll(p, now_ms, long_push_ms, out) == 0) {
+        return 0;
+    }
+    /* After a long push the release makes one event. */
+    if (p->key_hold && pipos_ctl_push_key(p, INPUT_RELEASE, now_ms, long_push_ms, rel) != 0) {
+        out[1] = rel[0];
+        return 2;
+    }
+    return 1;
+}
+
+void pipos_ctl_push_image_change(pipos_ctl_push_t *p, int lib_down, uint32_t t_ms,
+                                 uint32_t long_push_ms)
+{
+    pipos_ctl_ev_t out[PIPOS_CTL_PUSH_OUT_MAX];
+
+    if (p->key_hold) {
+        (void)pipos_ctl_push_key(p, INPUT_RELEASE, t_ms, long_push_ms, out);
+    }
+    (void)pipos_ctl_push_repair(p, lib_down, t_ms, out);
+    pipos_ctl_push_image(p);
+}
+
 unsigned pipos_ctl_screen_next(unsigned state, unsigned cause)
 {
     if (state > PIP_SCREEN_LIGHT) {

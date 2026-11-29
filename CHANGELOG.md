@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- The decisions of the push repairs, the long push by time and the image hooks move from `kernel/sys_input.c` to `kernel/controls.c`, with no change of behaviour. `push_table` in `tests/host/test_controls.c` checks every state of the push against every input.
 - A development key for a tap does nothing while the push is down, as the key for a long push already did. Before, its release ended a held physical push and could send a click. `push_tap_while_down` in `tests/host/test_controls.c` checks it.
 - An image end takes the input that waits, the way an image start does. A press of the push that waited in the library's queue when a holotape ended reached the ROM as a new press and later a click. Now the push is dead for the ROM. `test_press_waiting_at_tape_end` checks it.
 - A press of the push that the library's queue dropped while the push stays held is read from the library's state: the kernel takes a press when it notices, and the long push and release follow as for any press. A push held across an image start or end stays the image before's. `test_lost_press` and `test_controls.c` check it.
