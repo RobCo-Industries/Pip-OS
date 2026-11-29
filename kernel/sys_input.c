@@ -343,7 +343,17 @@ void pipos_input_poll(void)
     if (input_pending() == 0) {
         sync_with_library();
     }
-    n = pipos_ctl_push_tick(&ctl.push, push_lib_down(), stamp_now(), ctl.long_push_ms, out);
+    /*
+     * Looking at the time must not move the last stamp: an older release
+     * that still waits in the library's queue would be held to this later
+     * time, and a click would turn into a long push. The stamp moves only
+     * when this pass sends an event.
+     */
+    n = pipos_ctl_push_tick(&ctl.push, push_lib_down(),
+                            pipos_input_stamp_peek(&state, tick_ms()), ctl.long_push_ms, out);
+    if (n > 0) {
+        (void)stamp_now();
+    }
     for (i = 0; i < n; i++) {
         queue_event(PIP_EV_BUTTON, PIP_BTN_PUSH, out[i].value, out[i].time_ms);
     }

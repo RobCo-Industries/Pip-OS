@@ -36,6 +36,14 @@ uint32_t pipos_input_stamp(pipos_input_state_t *s, uint32_t ev_ms, uint32_t time
     return t;
 }
 
+uint32_t pipos_input_stamp_peek(const pipos_input_state_t *s, uint32_t tick_now)
+{
+    if (s->stamped && (int32_t)(tick_now - s->last_ms) < 0) {
+        return s->last_ms;
+    }
+    return tick_now;
+}
+
 void pipos_input_queue_push(pipos_input_state_t *s, uint32_t type, uint32_t code, int32_t value,
                             uint32_t time_ms)
 {

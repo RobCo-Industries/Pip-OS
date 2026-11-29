@@ -176,6 +176,21 @@ TEST(stamp_never_goes_back)
     CHECK_EQ(pipos_input_stamp(&s, 50, 120, 120), 110u);
 }
 
+TEST(stamp_peek_moves_nothing)
+{
+    pipos_input_state_t s;
+
+    pipos_input_state_init(&s);
+    /* Before any stamp, the tick as it is. */
+    CHECK_EQ(pipos_input_stamp_peek(&s, 5), 5u);
+    CHECK_EQ(pipos_input_stamp(&s, 1000, 1000, 1000), 1000u);
+    /* A poll looks at the time while an event from 1300 still waits. */
+    CHECK_EQ(pipos_input_stamp_peek(&s, 1700), 1700u);
+    CHECK_EQ(pipos_input_stamp(&s, 1300, 1700, 1700), 1300u);
+    /* Never earlier than the last stamp. */
+    CHECK_EQ(pipos_input_stamp_peek(&s, 1200), 1300u);
+}
+
 TEST(stamp_clock_wraps)
 {
     pipos_input_state_t s;

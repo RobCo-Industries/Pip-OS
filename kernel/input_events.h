@@ -35,6 +35,13 @@ uint32_t pipos_input_stamp(pipos_input_state_t *s, uint32_t ev_ms, uint32_t time
                            uint32_t tick_now);
 
 /*
+ * The stamp an event made now would get, without giving it: the last
+ * result stays as it is. A poll that only looks at the time uses this, so
+ * an older event that still waits keeps its own, earlier stamp.
+ */
+uint32_t pipos_input_stamp_peek(const pipos_input_state_t *s, uint32_t tick_now);
+
+/*
  * Queues one event, with time_ms masked to 31 bits. A full queue drops its
  * oldest event.
  */
