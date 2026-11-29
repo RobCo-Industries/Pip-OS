@@ -30,7 +30,7 @@ TEST(map_every_key_code)
 {
     static const int want[INPUT_KEY_COUNT + 2] = {
         -1, PIP_BTN_UP, PIP_BTN_DOWN, PIP_BTN_LEFT, PIP_BTN_RIGHT, PIP_BTN_SELECT,
-        PIP_BTN_BACK, -1, -1, -1, -1, PIP_BTN_DIAL, -1, -1,
+        PIP_BTN_BACK, -1, -1, -1, -1, PIP_BTN_DIAL, -1, -1, -1, -1,
     };
     unsigned code;
     int32_t v;
