@@ -35,7 +35,7 @@ The firmware loads `PIPOS.IMG` at `0x8000` and enters it. RobCo-Core's start-up 
 3. `start_heap()`: `k_heap_init()` on the region `robco_heap_slot()` returns.
 4. `start_tick()`: `irq_init()`, `tick_init(PIPOS_TICK_HZ)` at 100 Hz, interrupts on.
 5. `start_i2c()`: `i2c_init()`. The bus belongs to more than the clock, so it starts on its own.
-6. `start_input()`: mini UART, the six GPIO buttons and the dial, the serial console, the script channel with `script_command()` as handler.
+6. `start_input()`: mini UART, the six GPIO buttons of the old layout, which reach no image, the list knob with its push, the serial console, the script channel with `script_command()` as handler.
 7. `start_audio()`: `audio_init()`, PWM or the trace backend.
 8. `start_clock()`: `rtc_init()` when the bus started.
 9. `pipos_card_mount()` in `card.c`: `sd_init()`, then `fs_mount_boot()`.
@@ -84,7 +84,7 @@ The startup block of each image sits at the bottom of its stack, `stack_top - 0x
 
 ## How an image runs
 
-`kernel/card.c` loads the ROM with RobCo-Core's `loader_load()` into the ROM slot. It expects the `ROM1` magic and ABI major 2. The loader runs the [IMAGE_FORMAT.md](https://github.com/RobCo-Industries/RobCo-Core/blob/ece6d5b5716e9ba6a63eb42bb65c1dc1abcad760/docs/spec/IMAGE_FORMAT.md#validation) checks: magic, header version, size, slot bounds, ABI and CRC. `pipos_rom_error_line()` in `bootlines.c` turns each `rimg` error into the screen text.
+`kernel/card.c` loads the ROM with RobCo-Core's `loader_load()` into the ROM slot. It expects the `ROM1` magic and the major of `PIP_ABI_VERSION`, 2. The loader runs the [IMAGE_FORMAT.md](https://github.com/RobCo-Industries/RobCo-Core/blob/ece6d5b5716e9ba6a63eb42bb65c1dc1abcad760/docs/spec/IMAGE_FORMAT.md#validation) checks: magic, header version, size, slot bounds, ABI and CRC. `pipos_rom_error_line()` in `bootlines.c` turns each `rimg` error into the screen text.
 
 `pipos_image_run()` in `kernel/rom.c` runs both kinds of image:
 
@@ -123,7 +123,7 @@ Each group file defines one table with `PIPOS_SYS_ENTRY(GROUP, NAME, handler)` l
 |---|---|---|
 | system | `sys_system.c` | `0x42`-`0x46`, `0x48`, `0x49` |
 | gfx | `sys_gfx.c` | `0x01`-`0x0F` |
-| input | `sys_input.c` | `0x10`-`0x13` |
+| input | `sys_input.c` | `0x10`-`0x14` |
 | audio | `sys_audio.c` | `0x20`-`0x25` |
 | time | `sys_time.c` | `0x30`, `0x31`, `0x40`, `0x41`, `0x47`, `0x4A` |
 | storage | `sys_storage.c` | `0x50`-`0x57` |
@@ -179,9 +179,9 @@ A panel call that fails after boot is counted. The first prints `ev=display_erro
 
 ### input
 
-`sys_input.c`: `read_buttons`, `read_dial`, `poll_event`, `wait_event`. `main.c` hands every RobCo-Core input event to `pipos_input_event()`. The group keeps a 32-event queue and drops the oldest event when full. Events reach the queue only while an image runs. `image_start` and `image_end` empty the queue, so a holotape and the ROM never see each other's events. `read_buttons` reads RobCo-Core's held-key state and `read_dial` its dial total, 15 degrees per detent. Pure code in `input_events.c`, tested by `tests/host/test_input_events.c`.
+`sys_input.c`: `read_buttons`, `read_dial`, `poll_event`, `wait_event`, `read_mode`. `take_events()` in `main.c` takes at most 32 RobCo-Core events in one pass of `pipos_poll()` or of the main loop and hands each to `pipos_input_event()`. That function passes the development keys through `pipos_ctl_alias()`, which turns each into the control it stands for, and hands every control event to `take()`. `take()` applies the rules of the push, the dials and the mode, and puts what the image gets in the image's queue. Then the group polls run, `pipos_input_poll()` among them: it finds a long push by time and reads the library's state when its queue dropped events. The group keeps a 32-event queue and drops the oldest event when full. Events reach the queue only while an image runs. `image_start` and `image_end` empty the queue, so a holotape and the ROM never see each other's events. `read_buttons` reads RobCo-Core's held-key state and `read_dial` its dial total plus the turns of the development keys, 15 degrees per detent. Pure code in `input_events.c`, tested by `tests/host/test_input_events.c`.
 
-`controls.c` holds the rules of the control layout of ABI 2.0 as pure functions: the list push with its click and long push, the three screen states, the flashlight and power buttons, the volume wheel, the mode selector with its holotape timer, and the development keys of the serial console and the script channel. `tests/host/test_controls.c` tests them. No kernel code calls them yet, and Pip-OS still implements the input of ABI 1.6.
+`controls.c` holds the rules of the control layout of ABI 2.0 as pure functions: the list push with its click and long push, the three screen states, the flashlight and power buttons, the volume wheel, the mode selector with its holotape timer, and the development keys of the serial console and the script channel. `tests/host/test_controls.c` tests them. `sys_input.c` calls the rules of the push, the mode and the development keys. The screen states, the flashlight and power buttons, the volume wheel and the holotape timer are not wired yet.
 
 ### audio
 

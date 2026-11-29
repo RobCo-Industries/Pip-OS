@@ -13,7 +13,7 @@ The firmware loads `PIPOS.IMG` at `0x8000` and enters it. RobCo-Core's start-up 
 | 3 | Framebuffer at 640x480x32, screen console in green | none |
 | 4 | Heap from the end of the image to `0x003FFFFF` | `ev=heap` |
 | 5 | Interrupts and a 100 Hz tick | `ev=tick` |
-| 6 | Input: GPIO buttons and dial, serial console, script channel on the mini UART | `ev=input` |
+| 6 | Input: the list knob and its push, the six old GPIO buttons that reach no image, serial console, script channel on the mini UART | `ev=input` |
 | 7 | Audio. QEMU has no PWM, so the trace backend is picked there. | `ev=audio_init` |
 | 8 | I2C and the RTC. A chip that answers sets the software clock. | `ev=clock` |
 | 9 | SD card and its boot volume, see [The card](#the-card) | `ev=card`, `ev=mount` |
@@ -328,7 +328,7 @@ After the boot text, the kernel runs a ROM that passed the check. It uses RobCo-
 | r0 | `0x017F0000`, the startup block |
 | r1 to r3 | 0 |
 | lr | `0x017F0080`, the return stub. Returning acts like `exit(r0)`. |
-| `abi_version`, `size` | `0x00020000`, 128 |
+| `abi_version`, `size` | `0x00020000`, 128. `sys_info` reports the same `abi_version`. |
 | `heap_base`, `heap_size` | `0x01000000`, `0x007F0000` |
 | `stack_top`, `kind`, `flags`, `args` | `0x01800000`, 0, 0, empty |
 
@@ -399,7 +399,7 @@ Every marker is one line on the PL011 that starts with `@RC stage=pipos`. The fo
 | `holo` | `count` | `.HTP` files in `/PIPBOY/HOLO/`, without dot names and hidden or system files |
 | `load` | `path size crc addr name` | The ROM passed every check |
 | `error` | `code path` | The ROM failed. `code` is a `rimg` error name. |
-| `rom` | `rc name version size crc` | ROM result. `rc` is `ok` or a `rimg` error name. `name` and `version` are `-` on failure. |
+| `rom` | `rc name version size crc` | ROM result. `rc` is `ok` or a `rimg` error name. `name` and `version` are `-` on failure. A ROM sealed for ABI major 1 gives `rc=abi`. |
 | `rng` | `rc us wait_us` | The generator check before any image runs. See [The generator check](#the-generator-check). |
 | `gfx` | `bb size user heap_end` | The back buffer. `user=0` when no image can reach it. |
 | `display` | `backend tft rc hz asked bad` | The SPI panel at boot, `backend = tft` or `both` only. See [The display backend](#the-display-backend). |
@@ -427,6 +427,7 @@ Every marker is one line on the PL011 that starts with `@RC stage=pipos`. The fo
 | `error` | `code=umode rc` | `umode_run()` refused the ROM or holotape task |
 | `ready` | `rom` | The kernel is in its main loop. `rom=1` when the ROM passed the check. |
 | `key` | `type src code value` | One input event, also while an image runs. `type` is `key`, `dial`, `switch` or `char`. A `switch` event has the switch index as `code` and its position as `value`, and reaches no image. `src` is `gpio`, `gpiox`, `serial` or `script`. |
+| `control` | `what=mode value` | The kept mode changed. `value` is the new position, 0 to 4. |
 | `screen`, `screen_end` | `cols rows cx cy scheme` | Screen dump |
 | `panic` | `msg` | Fatal kernel error |
 | `exception` | `type pc lr spsr ...` | A CPU exception in the kernel. Printed by RobCo-Core. |

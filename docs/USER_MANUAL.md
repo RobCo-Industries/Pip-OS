@@ -10,7 +10,7 @@ Pip-OS has run on one real board so far: commit `2d10c2c` on a Pi Zero W 1.1, wi
 - A micro SD card, or a full-size one for the Pi 1.
 - An HDMI display. Pip-OS draws at 640 by 480.
 - Optional: a 320 by 240 ILI9341 SPI panel instead of HDMI, or next to it. See [Choosing the display](#choosing-the-display).
-- Optional: six buttons and a rotary dial with a push button, on GPIO pins.
+- Optional: a rotary encoder with a push button, the list knob, on GPIO pins.
 - Optional: a speaker or amplifier on the PWM audio output.
 - Optional: an RTC module on I2C, address `0x68`, to keep the time.
 - Optional: a 3.3 V USB serial adapter on GPIO 14 and 15, to see the boot log.
@@ -19,12 +19,10 @@ Pip-OS has run on one real board so far: commit `2d10c2c` on a Pi Zero W 1.1, wi
 
 | Control | GPIO (BCM) |
 |---|---|
-| UP, DOWN | 5, 6 |
-| LEFT, RIGHT | 17, 22 |
-| SELECT, BACK | 26, 27 |
-| Dial A, B, push | 23, 24, 16 |
+| List knob A, B, push | 23, 24, 16 |
+| Six old buttons | 5, 6, 17, 22, 26, 27. Still read, but they reach no ROM. |
 
-Each button connects its pin to ground. [BUILD.md](BUILD.md#button-pins) shows how to build with other pins.
+The push connects its pin to ground. [BUILD.md](BUILD.md#control-pins) shows how to build with other pins.
 
 ## Get a card
 
@@ -101,14 +99,30 @@ When the ROM starts, it owns the screen. When it ends, the boot text comes back.
 
 ## Controls
 
+The device has seven controls. A ROM handles three of them, and Pip-OS handles the others.
+
+| Control | Part | What works today |
+|---|---|---|
+| Mode selector | A switch with five positions | Pip-OS keeps the position and tells the ROM. From the serial console and the script channel only: no pin is read yet. |
+| List knob | An endless knob with a push | Works, on GPIO and from the serial console. A push is a click, a hold of 600 ms is a long push. |
+| Submenu wheel | An endless wheel | From the serial console and the script channel only |
+| Radio tuner | An endless knob | From the serial console and the script channel only |
+| Volume wheel | An endless wheel | Not yet |
+| Flashlight button | A button | Not yet |
+| Power button | A button | Not yet |
+
+Each knob reports 15 degrees per detent. A ROM reads the controls only while it runs.
+
 | Control | Key in the serial console |
 |---|---|
-| UP, DOWN, LEFT, RIGHT | Arrow keys |
-| SELECT | Enter |
-| BACK | Backspace, or Escape alone |
-| Dial | None |
+| List knob, turn | Up and Down arrows |
+| List knob, push | Enter |
+| List knob, long push | Backspace, or Escape alone |
+| Submenu wheel | Left and Right arrows |
+| Radio tuner | `[` and `]` |
+| Mode selector | `1` to `5` |
 
-The dial reports 15 degrees per detent. A ROM reads the controls only while it runs. BACK reaches the ROM like the other buttons. The example ROM ends on LEFT or BACK.
+The example ROM ends on a long push.
 
 ## The example ROM and holotape
 
@@ -116,11 +130,11 @@ The default card runs the SDK's hello example. It prints system and memory infor
 
 | Key | Effect |
 |---|---|
-| UP, DOWN or the dial | Pick a holotape |
-| SELECT | Run it |
-| LEFT | End the ROM |
+| Turn the list knob | Pick a holotape |
+| Push | Run it |
+| Long push | End the ROM |
 
-The sample holotape, `BEACON.HTP`, shows its title, draws rings and plays a short tune. UP and DOWN change its exit status, SELECT leaves. Back in the ROM, the screen shows `Last run: exit status <n>`.
+The sample holotape, `BEACON.HTP`, shows its title, draws rings and plays a short tune. A turn of the list knob changes its exit status, a push leaves. Back in the ROM, the screen shows `Last run: exit status <n>`.
 
 ## Your own ROM and holotapes
 
@@ -228,7 +242,7 @@ A ROM can halt the system. The screen then shows `PIP-OS HALTED. SAFE TO POWER O
 | Panel stays dark | Wiring, or `backend` left at `hdmi` | Check the wiring in [HARDWARE.md](HARDWARE.md#spi-panel). The serial log has an `ev=display` line when `backend` asks for the panel. |
 | Colours or delay not applied | A bad value or a syntax error in `PIPOS.CFG` | Check the file against [CONFIG.md](CONFIG.md). The serial log names the bad line. |
 | The time is unset or wrong | No RTC module, or its time is not valid | Fit an RTC module and set it |
-| The buttons do nothing | Wrong pins, or the button does not connect the pin to ground | Check the pins above |
+| The push does nothing | Wrong pins, or the push does not connect the pin to ground | Check the pins above |
 
 To check that your Pi runs every system call right, run the conformance ROM. [HARDWARE_VALIDATION.md](HARDWARE_VALIDATION.md) gives the steps.
 

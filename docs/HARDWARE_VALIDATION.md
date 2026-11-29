@@ -32,15 +32,15 @@ The `set_time` check writes the real-time clock chip. If the chip held a valid t
 1. If you use the serial adapter, open a terminal on it at 115200 baud and start logging to a file.
 2. Put the card in the Pi and power it on.
 3. The automatic checks run first. The screen shows which call runs. This takes a few seconds.
-4. A screen then says what comes next. Press SELECT to start the checks by hand, or LEFT to skip them all. With no answer in 10 minutes, they are all SKIP.
+4. A screen then says what comes next. Push the list knob to start the checks by hand, or hold it for a long push to skip them all. With no answer in 10 minutes, they are all SKIP.
 5. Answer the prompts. Each one waits 30 s, then moves on and marks its check SKIP.
-   - "Press and hold UP" and the other buttons, BACK last: press that button and keep it down until the screen says "Now let go", then let go. Other buttons are ignored. A tap that ends too soon shows "Too quick" and asks again.
-   - "Turn the dial clockwise" and "counter-clockwise": turn it a few clicks that way.
-   - "Did you hear it?" for a tone, a tune, a buzz and a buzz in two halves with no click between: the sound starts once the prompt shows. UP plays it again. SELECT for yes, LEFT for no.
-   - "Is the picture right?": SELECT for yes, LEFT for no. You should see a frame around the screen, a circle on the left, a filled square in the middle, a triangle on the right, and a line under them.
-   - The serial terminal works as buttons too: arrow keys for UP, DOWN, LEFT and RIGHT, Enter for SELECT, Backspace for BACK. It has no dial. Its keys cannot be held, so the hold checks of the buttons stay SKIP with it.
-6. Read the results pages. If a check failed, the pages open on the first page with a FAIL. DOWN or RIGHT turns the page, UP or LEFT goes back, SELECT jumps to the summary. A page waits for a button, at most 10 minutes.
-7. The summary shows four counts and, after a FAIL, the pages that hold one. UP or LEFT goes back to the last page. DOWN and RIGHT do nothing. SELECT ends the run. With no button pressed, the run ends after 10 minutes.
+   - "Press and hold the list knob in": push it and keep it down until the screen says "Now let go", then let go. A tap that ends too soon shows "Too quick" and asks again.
+   - "Turn the list knob clockwise" and "counter-clockwise", then the same for the submenu wheel and the tuner: turn it a few clicks that way. Only the list knob has pins today, so the other two answer from the serial terminal only.
+   - "Did you hear it?" for a tone, a tune, a buzz and a buzz in two halves with no click between: the sound starts once the prompt shows. A turn of the list knob plays it again. A push for yes, a long push for no.
+   - "Is the picture right?": a push for yes, a long push for no. You should see a frame around the screen, a circle on the left, a filled square in the middle, a triangle on the right, and a line under them.
+   - The serial terminal works as the controls too: Up and Down turn the list knob, Left and Right the submenu wheel, `[` and `]` the tuner, Enter is a push and Backspace a long push. Its keys cannot be held, so the hold check of the push stays SKIP with it.
+6. Read the results pages. If a check failed, the pages open on the first page with a FAIL. A clockwise turn of the list knob turns the page, a turn back or a long push goes back, a push jumps to the summary. A page waits for an answer, at most 10 minutes.
+7. The summary shows four counts and, after a FAIL, the pages that hold one. A turn back or a long push goes back to the last page. A clockwise turn does nothing. A push ends the run. With no answer, the run ends after 10 minutes.
 
 ## What the results mean
 
