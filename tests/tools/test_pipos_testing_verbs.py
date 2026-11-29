@@ -1,0 +1,54 @@
+"""Tests of click(), turn() and abi_version() in sdk/testing/pipos_testing.
+
+A fake VM records the script commands, so no QEMU runs.
+"""
+
+import os
+import re
+import sys
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.join(ROOT, "sdk", "testing"))
+
+import pipos_testing  # noqa: E402
+
+
+class _Reply:
+    status = "ok"
+
+
+class FakeVM:
+    def __init__(self):
+        self.sent = []
+
+    def script(self, command, timeout=None):
+        self.sent.append(command)
+        return _Reply()
+
+
+class VerbsTest(unittest.TestCase):
+    def test_click_sends_one_push(self):
+        vm = FakeVM()
+        pipos_testing.click(vm)
+        self.assertEqual(vm.sent, ["key dial_push"])
+
+    def test_turn_sends_one_dial_event(self):
+        vm = FakeVM()
+        pipos_testing.turn(vm, -3)
+        self.assertEqual(vm.sent, ["dial -3"])
+
+    def test_turn_zero_raises_and_sends_nothing(self):
+        vm = FakeVM()
+        with self.assertRaises(ValueError):
+            pipos_testing.turn(vm, 0)
+        self.assertEqual(vm.sent, [])
+
+    def test_abi_version_matches_the_header(self):
+        with open(os.path.join(ROOT, "sdk", "include", "pipos", "abi.h")) as f:
+            want = int(re.search(r"#define\s+PIP_ABI_VERSION\s+(\w+)", f.read())[1], 0)
+        self.assertEqual(pipos_testing.abi_version(), want)
+
+
+if __name__ == "__main__":
+    unittest.main()
