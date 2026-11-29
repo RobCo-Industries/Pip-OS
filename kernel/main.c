@@ -386,24 +386,35 @@ uint32_t pipos_poll_passes(void)
 }
 
 /*
- * First every waiting event, then the group polls: a poll that acts on time
+ * Reports the events that wait now, at most one full queue of them. Events
+ * that arrive while these are taken wait for the next pass, so a steady
+ * stream of input cannot keep the group polls from running.
+ */
+static void take_events(void)
+{
+    input_event_t ev;
+    unsigned n;
+
+    for (n = 0; n < INPUT_QUEUE_LEN && input_poll(&ev); n++) {
+        report_event(&ev);
+    }
+}
+
+/*
+ * First the waiting events, then the group polls: a poll that acts on time
  * must not run while an older event still waits. main_loop() keeps the
  * same order.
  */
 void pipos_poll(void)
 {
-    input_event_t ev;
-
     poll_passes++;
     audio_poll();
-    while (input_poll(&ev)) {
-        report_event(&ev);
-    }
+    take_events();
     pipos_sys_poll();
 }
 
 /*
- * First every waiting event, then the group polls: a poll that acts on time
+ * First the waiting events, then the group polls: a poll that acts on time
  * must not run while an older event still waits. pipos_poll() keeps the
  * same order.
  */
@@ -414,9 +425,7 @@ static void main_loop(void)
     for (;;) {
         if (input_wait(&ev, 20)) {
             report_event(&ev);
-            while (input_poll(&ev)) {
-                report_event(&ev);
-            }
+            take_events();
         }
         audio_poll();
         pipos_sys_poll();

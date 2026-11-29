@@ -352,7 +352,7 @@ Limits:
 
 ## Main loop
 
-The main loop waits for input events with `wfi` between ticks. It prints one `ev=key` marker per event and prints queued audio trace records. Each pass takes every waiting event first, then runs the audio and group polls, so a poll that acts on time never runs while an older event still waits. The same work runs inside the blocking calls listed in [Running the ROM](#running-the-rom). Every byte on the serial console is input, control characters included.
+The main loop waits for input events with `wfi` between ticks. It prints one `ev=key` marker per event and prints queued audio trace records. Each pass first takes the events that wait, at most one full queue of 32, then runs the group polls. So a poll that acts on time does not run while an older event still waits, and a steady stream of input cannot stop the polls. The same work runs inside the blocking calls listed in [Running the ROM](#running-the-rom). Every byte on the serial console is input, control characters included.
 
 ## Maintenance commands
 

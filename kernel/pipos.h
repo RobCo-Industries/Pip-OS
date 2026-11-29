@@ -46,7 +46,7 @@ void pipos_rom_run(const loader_result_t *res);
  */
 void pipos_halt(void) __attribute__((noreturn));
 
-/* main.c: one pass of the main loop's work: input, script commands, audio, group polls. */
+/* main.c: one pass of the main loop's work: audio, input, script commands, group polls. */
 void pipos_poll(void);
 /* main.c: the pipos_poll() passes since boot. The test slot backend reports it. */
 uint32_t pipos_poll_passes(void);
