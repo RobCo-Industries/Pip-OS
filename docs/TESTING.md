@@ -44,7 +44,7 @@ The plugin removes a passing test's `tmp_path` when the test ends. A failing tes
 | `tests/test_input.py` | Events from the script channel and the serial console, control characters included |
 | `tests/test_syscalls.py` | The served numbers in the `ev=syscalls` marker, and `-PIP_ENOSYS` from every call of `abi.h` the kernel does not serve |
 | `tests/test_gfx.py` | The graphics calls: results, errors, limits, the screen goldens `gfx_*.png`, and who owns the screen before, during and after a ROM |
-| `tests/test_input_calls.py` | The input calls with events injected on the script channel and the console, and a switch event and a release of the push that RobCo-Core's queue drops while a ROM runs. That test runs rounds, at most 8, until one drops each event, since the host decides when the bytes come. |
+| `tests/test_input_calls.py` | The input calls with events injected on the script channel and the console, and a switch event and a release of the push that RobCo-Core's queue drops while a ROM runs, once alone and once with a mode key after them. Those two tests run rounds, at most 8, until one drops each event, since the host decides when the bytes come. |
 | `tests/test_input_gpio.py` | The GPIO buttons and the dial through pin levels set over qtest, on every board. Each button's press and release, two detents clockwise and three back through 0 to 345 degrees, then the dial push. The test holds each line until the ROM prints the event, so a slow host only makes it slower. The kernel's `ev=key` markers show the same events with `src=gpio`. It does not show real contacts: QEMU has no pulls, no edges and no contact bounce, and the test drives every line high before the boot. Those stay on the hardware checklist. |
 | `tests/test_audio.py`, `tests/test_audio_sample.py` | The audio calls and `sample` through the trace backend |
 | `tests/test_audio_rate.py` | `sample_rate` with the `audio_rate` ROM and the test tape: one buffer at 8000 Hz then at 37500 Hz, each `op=pcm_end` on time for its rate, a queued buffer that keeps its play's 8000 Hz after a change, the next new play at 37500 Hz, bad values, a tape that starts at 8000 Hz and the ROM's 37500 Hz back after it |
@@ -212,6 +212,8 @@ ABI 2.0 has no up, down, left, right, select or back. The old test lines and con
 
 So `key <name> 1` no longer holds a button for the six old names. Only `key dial_push 1` holds the push. The library stamps the press and the release of `key dial_push` one right after the other, so their times are the same millisecond or one apart.
 
+A development key reaches the kernel only as an event in RobCo-Core's queue of 32, and the library keeps no state for it. When more than 32 events arrive between two polls, the queue drops the oldest, and a dropped development key is lost: its turn moves no dial position and its mode key sets no mode. The real dials and the real switch do not have this limit, since the library keeps their totals and position. A mode key that comes after a dropped switch event keeps its mode.
+
 | ROM | Does |
 |---|---|
 | `hello` | Logs a line, then `exit(7)` |
@@ -225,7 +227,7 @@ So `key <name> 1` no longer holds a button for the six old names. Only `key dial
 | `sdkcheck` | A ROM project of its own in `tests/roms/sdkcheck/`, built only with `pipos-app.mk` and `libpip.a`. It checks printf through `log`, the string functions, and heap exhaustion and recovery, and prints one `ev=check name=<name> ok=<0\|1>` line per check. |
 | `gfx_*` | The graphics calls, the scenes of the screen goldens, a ROM that never presents, and exit and fault after drawing |
 | `input` | The input calls, driven step by step from `test_input_calls.py` |
-| `lost_input` | Reads the mode and the push after the test made RobCo-Core's queue drop a switch event and a release of the push, driven by `test_lost_input` in `test_input_calls.py` |
+| `lost_input` | Reads the mode and the push after the test made RobCo-Core's queue drop a switch event and a release of the push, driven by `test_lost_input` and `test_mode_key_after_lost_switch` in `test_input_calls.py` |
 | `input_gpio` | Prints each input event with the held push and the list dial angle, skips the long push and the click, and ends at a `PIP_EV_MODE` event, for `test_input_gpio.py` |
 | `blank_end` | Blanks the screen with `power`, then exits with status 7 on a press of the push or faults on a dial event, for `test_boot_scroll.py` |
 | `audio_*` | The audio calls and `sample`, and sounds the kernel must stop at exit |
