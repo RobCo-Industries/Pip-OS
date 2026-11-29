@@ -84,28 +84,10 @@ static void show(int what)
     }
 }
 
-void pipos_gfx_blank(int on)
-{
-    int what = gfx_screen_blank(&screen, on);
-
-    /* Wake first, so the frame or the console reaches a lit panel. */
-    if (!on) {
-        pipos_display_blank(0);
-    }
-    show(what);
-    if (on) {
-        pipos_display_blank(1);
-    }
-}
-
 /* After an image ends: a blank or the light ends, and no ROM runs, so the console shows. */
 void pipos_gfx_wake(void)
 {
-    if (screen.blanked) {
-        pipos_gfx_blank(0);
-    } else if (screen.light) {
-        pipos_gfx_screen_set(PIP_SCREEN_ON);
-    }
+    pipos_gfx_screen_set(PIP_SCREEN_ON);
 }
 
 int pipos_gfx_screen(void)

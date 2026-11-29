@@ -73,8 +73,6 @@ int gfx_screen_state(const gfx_screen_t *sc);
  * GFX_SHOW_NONE and changes nothing.
  */
 int gfx_screen_set(gfx_screen_t *sc, int state);
-/* gfx_screen_set() with off for on, else with on. */
-int gfx_screen_blank(gfx_screen_t *sc, int on);
 
 /* The calls. Each returns what the system call returns. */
 void gfx_set_color(gfx_surface_t *s, uint32_t fg, uint32_t bg);

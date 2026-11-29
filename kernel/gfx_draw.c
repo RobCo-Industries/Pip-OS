@@ -115,11 +115,6 @@ int gfx_screen_set(gfx_screen_t *sc, int state)
     }
 }
 
-int gfx_screen_blank(gfx_screen_t *sc, int on)
-{
-    return gfx_screen_set(sc, on ? PIP_SCREEN_OFF : PIP_SCREEN_ON);
-}
-
 void gfx_set_color(gfx_surface_t *s, uint32_t fg, uint32_t bg)
 {
     s->st.fg = rgb(fg);

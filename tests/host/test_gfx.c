@@ -1004,38 +1004,6 @@ TEST(image_state)
     done(&c);
 }
 
-TEST(screen_ownership_and_blank)
-{
-    gfx_screen_t sc;
-
-    memset(&sc, 0, sizeof(sc));
-    /* No image: blank off brings the console back. */
-    CHECK_EQ(gfx_screen_blank(&sc, 1), GFX_SHOW_BLACK);
-    CHECK_EQ(gfx_screen_blank(&sc, 0), GFX_SHOW_CONSOLE);
-    gfx_screen_start(&sc, PIP_KIND_ROM);
-    /* Before the first present the console stays: blank off redraws it. */
-    CHECK_EQ(gfx_screen_blank(&sc, 1), GFX_SHOW_BLACK);
-    CHECK_EQ(gfx_screen_blank(&sc, 0), GFX_SHOW_CONSOLE);
-    CHECK_EQ(gfx_screen_present(&sc), GFX_SHOW_BACK);
-    /* Blanked: present only updates the back buffer, blank off shows it. */
-    CHECK_EQ(gfx_screen_blank(&sc, 1), GFX_SHOW_BLACK);
-    CHECK_EQ(gfx_screen_present(&sc), GFX_SHOW_NONE);
-    CHECK_EQ(gfx_screen_blank(&sc, 0), GFX_SHOW_BACK);
-    /* A holotape ending leaves the screen to the ROM. */
-    gfx_screen_start(&sc, PIP_KIND_HOLOTAPE);
-    CHECK_EQ(gfx_screen_end(&sc, PIP_KIND_HOLOTAPE), GFX_SHOW_NONE);
-    CHECK_EQ(gfx_screen_blank(&sc, 0), GFX_SHOW_BACK);
-    /* The ROM ending gives the screen back to the console. */
-    CHECK_EQ(gfx_screen_end(&sc, PIP_KIND_ROM), GFX_SHOW_CONSOLE);
-    CHECK_EQ(sc.depth, 0);
-    /* While blanked the console waits for blank off. */
-    gfx_screen_start(&sc, PIP_KIND_ROM);
-    CHECK_EQ(gfx_screen_present(&sc), GFX_SHOW_BACK);
-    CHECK_EQ(gfx_screen_blank(&sc, 1), GFX_SHOW_BLACK);
-    CHECK_EQ(gfx_screen_end(&sc, PIP_KIND_ROM), GFX_SHOW_NONE);
-    CHECK_EQ(gfx_screen_blank(&sc, 0), GFX_SHOW_CONSOLE);
-}
-
 /* A ROM that started and, if presented, called present once. */
 static void screen_rom(gfx_screen_t *sc, int presented)
 {
@@ -1045,6 +1013,88 @@ static void screen_rom(gfx_screen_t *sc, int presented)
         (void)gfx_screen_present(sc);
     }
 }
+
+/* The inputs of screen_show_table. */
+enum { I_SET_OFF, I_SET_ON, I_SET_LIGHT, I_ROM_END, I_HOLO_END, I_COUNT };
+
+/* The state after, then what shows without a ROM frame and with one. */
+typedef struct show_cell {
+    int after;
+    int show[2];
+} show_cell_t;
+
+#define OFF   PIP_SCREEN_OFF
+#define ON    PIP_SCREEN_ON
+#define LIGHT PIP_SCREEN_LIGHT
+
+static const show_cell_t screen_show_table[3][I_COUNT] = {
+    [OFF] = {
+        [I_SET_OFF] = { OFF, { GFX_SHOW_BLACK, GFX_SHOW_BLACK } },
+        [I_SET_ON] = { ON, { GFX_SHOW_CONSOLE, GFX_SHOW_BACK } },
+        [I_SET_LIGHT] = { LIGHT, { GFX_SHOW_WHITE, GFX_SHOW_WHITE } },
+        [I_ROM_END] = { OFF, { GFX_SHOW_NONE, GFX_SHOW_NONE } },
+        [I_HOLO_END] = { OFF, { GFX_SHOW_NONE, GFX_SHOW_NONE } },
+    },
+    [ON] = {
+        [I_SET_OFF] = { OFF, { GFX_SHOW_BLACK, GFX_SHOW_BLACK } },
+        [I_SET_ON] = { ON, { GFX_SHOW_CONSOLE, GFX_SHOW_BACK } },
+        [I_SET_LIGHT] = { LIGHT, { GFX_SHOW_WHITE, GFX_SHOW_WHITE } },
+        [I_ROM_END] = { ON, { GFX_SHOW_CONSOLE, GFX_SHOW_CONSOLE } },
+        [I_HOLO_END] = { ON, { GFX_SHOW_NONE, GFX_SHOW_NONE } },
+    },
+    [LIGHT] = {
+        [I_SET_OFF] = { OFF, { GFX_SHOW_BLACK, GFX_SHOW_BLACK } },
+        [I_SET_ON] = { ON, { GFX_SHOW_CONSOLE, GFX_SHOW_BACK } },
+        [I_SET_LIGHT] = { LIGHT, { GFX_SHOW_WHITE, GFX_SHOW_WHITE } },
+        [I_ROM_END] = { LIGHT, { GFX_SHOW_NONE, GFX_SHOW_NONE } },
+        [I_HOLO_END] = { LIGHT, { GFX_SHOW_NONE, GFX_SHOW_NONE } },
+    },
+};
+
+static int screen_input(gfx_screen_t *sc, int in)
+{
+    switch (in) {
+    case I_SET_OFF:
+        return gfx_screen_set(sc, PIP_SCREEN_OFF);
+    case I_SET_ON:
+        return gfx_screen_set(sc, PIP_SCREEN_ON);
+    case I_SET_LIGHT:
+        return gfx_screen_set(sc, PIP_SCREEN_LIGHT);
+    case I_ROM_END:
+        return gfx_screen_end(sc, PIP_KIND_ROM);
+    default:
+        gfx_screen_start(sc, PIP_KIND_HOLOTAPE);
+        return gfx_screen_end(sc, PIP_KIND_HOLOTAPE);
+    }
+}
+
+/* Every state with every input, in a ROM before and after its first present. */
+TEST(screen_show_table)
+{
+    int st, in, frame;
+
+    for (st = 0; st < 3; st++) {
+        for (in = 0; in < I_COUNT; in++) {
+            for (frame = 0; frame < 2; frame++) {
+                const show_cell_t *c = &screen_show_table[st][in];
+                gfx_screen_t sc;
+                int show;
+                /* The cell leads each value, so a failure names its cell. */
+                int id = (st * 100 + in * 10 + frame) * 1000;
+
+                screen_rom(&sc, frame);
+                (void)gfx_screen_set(&sc, st);
+                show = screen_input(&sc, in);
+                CHECK_EQ(id + gfx_screen_state(&sc), id + c->after);
+                CHECK_EQ(id + show, id + c->show[frame]);
+            }
+        }
+    }
+}
+
+#undef OFF
+#undef ON
+#undef LIGHT
 
 TEST(screen_state_results)
 {
@@ -1118,29 +1168,6 @@ TEST(screen_light_present_and_end)
     gfx_screen_start(&sc, PIP_KIND_HOLOTAPE);
     CHECK_EQ(gfx_screen_end(&sc, PIP_KIND_HOLOTAPE), GFX_SHOW_NONE);
     CHECK_EQ(gfx_screen_state(&sc), PIP_SCREEN_OFF);
-}
-
-/* power with op 2 and 3 follows the state table of controls.c. */
-TEST(screen_blank_follows_controls)
-{
-    static const int states[] = { PIP_SCREEN_OFF, PIP_SCREEN_ON, PIP_SCREEN_LIGHT };
-    gfx_screen_t sc;
-    unsigned i;
-
-    for (i = 0; i < sizeof(states) / sizeof(states[0]); i++) {
-        screen_rom(&sc, 1);
-        (void)gfx_screen_set(&sc, states[i]);
-        (void)gfx_screen_blank(&sc, 1);
-        CHECK_EQ(gfx_screen_state(&sc),
-                 (int)pipos_ctl_screen_next((unsigned)states[i], PIPOS_CTL_BY_POWER_OFF));
-        CHECK(!(sc.blanked && sc.light));
-        screen_rom(&sc, 1);
-        (void)gfx_screen_set(&sc, states[i]);
-        (void)gfx_screen_blank(&sc, 0);
-        CHECK_EQ(gfx_screen_state(&sc),
-                 (int)pipos_ctl_screen_next((unsigned)states[i], PIPOS_CTL_BY_POWER_ON));
-        CHECK(!(sc.blanked && sc.light));
-    }
 }
 
 /* ---- dirty rectangle ---------------------------------------------------- */

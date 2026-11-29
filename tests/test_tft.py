@@ -30,7 +30,7 @@ from panelsends import (FULL_BYTES, H, W, Sends, both_sends, end_sends, judged_s
 
 from pipos_helpers import (TIMEOUT, assert_rom_checks, booted, click, config, config_issues,
                            dump, make_card, no_exception, one, pipos_markers, rom_markers,
-                           screenshot, script, wait_markers)
+                           screenshot, script, turn, wait_markers)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROM = "PIPBOY/ROM1.ROM"
@@ -455,6 +455,59 @@ def test_screen_light_fills_the_whole_panel(board, tft_build, test_rom, tmp_path
             assert not bad, f"{len(bad)} pixels not white, first {bad[:5]}"
             assert script(vm, "screen on").lines == ["state=on"]
             assert panel_view(vm, model, rotation=rotation) == before
+            no_exception(vm)
+        return Sends(vm.markers())
+
+    judged_sends(strict)
+
+
+def transcript(vm):
+    """The panel transcript as one string, and its byte count from the end line."""
+    lines = script(vm, "tftdump").lines
+    assert lines[-1].startswith("end "), lines[-1]
+    return "".join(lines[:-1]), int(lines[-1].split()[1][len("bytes="):])
+
+
+def power_call(vm, op, count):
+    """Turns the list knob by op for tests/roms/screen_power.c and waits for its count-th
+    return of power with that op. Returns the kernel's sends during the call."""
+    turn(vm, op)
+    wait_until(lambda: len([m for m in rom_markers(vm, "power_rc") if m["op"] == str(op)])
+               >= count, vm)
+    seq, inside = [], False
+    seen = 0
+    for m in Sends(vm.markers()).markers:
+        if m.get("stage") == "testrom" and m.get("ev") == "power" and m["op"] == str(op):
+            seen += 1
+            inside = seen == count
+        elif m.get("stage") == "testrom" and m.get("ev") == "power_rc":
+            if inside:
+                assert m["rc"] == "0", m
+            inside = False
+        elif inside and m.get("stage") == "pipos" and m.get("ev") == "tft_send":
+            seq.append(m)
+    return seq
+
+
+def test_power_same_state_does_nothing(board, tft_build, test_rom, tmp_path, need_mtools):
+    """power with op 3 on a screen that is on, then op 2 twice: no send, one blank, no send."""
+    def strict():
+        image, _ = tft_build
+        sd = card(tmp_path, display_cfg("backend = both"), {ROM: test_rom("screen_power")})
+        with boot(image, board, sd=sd, serial2=True, timeout=TIMEOUT) as vm:
+            wait_rom(vm, "drawn", 1)
+            text, n = transcript(vm)
+            assert power_call(vm, 3, 1) == []
+            assert transcript(vm) == (text, n)
+            assert power_call(vm, 2, 1) == []
+            after, m = transcript(vm)
+            # DISPOFF, then SLPIN: two command bytes.
+            assert after.startswith(text) and after[len(text):].lstrip("C") == "2810", \
+                after[len(text):]
+            assert m == n + 2, (n, m)
+            assert power_call(vm, 2, 2) == []
+            assert transcript(vm) == (after, m)
+            assert script(vm, "screen").lines == ["state=off"]
             no_exception(vm)
         return Sends(vm.markers())
 

@@ -179,11 +179,7 @@ void pipos_dsound_poll(void);
 /* Waits ms in steps of at most 100 ms, with a pipos_dsound_poll() after each. */
 void pipos_dsound_delay(uint32_t ms);
 
-/*
- * sys_gfx.c: on, the display shows black and present only updates the
- * back buffer; off, the last presented frame (or the console) comes back.
- */
-void pipos_gfx_blank(int on);
+/* sys_gfx.c */
 /* Ends a blank or the light: the screen goes on and shows the console. Does nothing when on. */
 void pipos_gfx_wake(void);
 /* The screen state: PIP_SCREEN_OFF, PIP_SCREEN_ON or PIP_SCREEN_LIGHT. */

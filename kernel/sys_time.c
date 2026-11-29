@@ -14,6 +14,7 @@
 #include <robco/timer.h>
 #include <robco/uart.h>
 
+#include "controls.h"
 #include "pipos.h"
 #include "sys.h"
 #include "time_clock.h"
@@ -73,10 +74,12 @@ static int32_t sys_power(const pipos_sys_ctx_t *ctx, uint32_t op, uint32_t a1, u
     case PIPOS_POWER_HALT:
         pipos_halt();
     case PIPOS_POWER_SCREEN_OFF:
-        pipos_gfx_blank(1);
+        pipos_gfx_screen_set((int)pipos_ctl_screen_next((unsigned)pipos_gfx_screen(),
+                                                        PIPOS_CTL_BY_POWER_OFF));
         return 0;
     case PIPOS_POWER_SCREEN_ON:
-        pipos_gfx_blank(0);
+        pipos_gfx_screen_set((int)pipos_ctl_screen_next((unsigned)pipos_gfx_screen(),
+                                                        PIPOS_CTL_BY_POWER_ON));
         return 0;
     default:
         return action;
