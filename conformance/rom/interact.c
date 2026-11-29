@@ -36,17 +36,54 @@ static int next_event(pip_event_t *ev, int32_t start, uint32_t ms)
     return pip_wait_event(ev, (uint32_t)left) == 1;
 }
 
-int wait_press(uint32_t ms)
+/* The meaning of each button press. Any other event is no answer: -1. */
+static int answer_of(const pip_event_t *ev)
+{
+    if (ev->type != PIP_EV_BUTTON || ev->value != PIP_EV_PRESS) {
+        return -1;
+    }
+    switch (ev->code) {
+    case PIP_BTN_SELECT:
+        return ANS_YES;
+    case PIP_BTN_LEFT:
+        return ANS_NO;
+    case PIP_BTN_UP:
+        return ANS_PREV;
+    case PIP_BTN_DOWN:
+    case PIP_BTN_RIGHT:
+        return ANS_NEXT;
+    default:
+        return ANS_OTHER;
+    }
+}
+
+int wait_answer(uint32_t ms)
 {
     pip_event_t ev;
     int32_t start = pip_ticks_ms();
+    int a;
 
     while (next_event(&ev, start, ms)) {
-        if (ev.type == PIP_EV_BUTTON && ev.value == PIP_EV_PRESS) {
-            return (int)ev.code;
+        a = answer_of(&ev);
+        if (a >= 0) {
+            return a;
         }
     }
-    return -1;
+    return ANS_TIMEOUT;
+}
+
+/* The position of a dial. There is one dial, so dial is not read. */
+static int32_t rd_dial(int dial)
+{
+    (void)dial;
+    return pip_read_dial();
+}
+
+/* 1 when ev is a turn of the dial. There is one dial, so dial is not read. */
+static int is_dial(const pip_event_t *ev, int dial)
+{
+    (void)dial;
+    return ev->type == PIP_EV_DIAL;
 }
 
 /*
@@ -54,7 +91,7 @@ int wait_press(uint32_t ms)
  * queue after the read means no turn is both in the result and queued. An
  * event means a turn came in around the read: start again.
  */
-static int32_t dial_baseline(void)
+static int32_t dial_baseline(int dial)
 {
     pip_event_t ev;
     int32_t d;
@@ -62,7 +99,7 @@ static int32_t dial_baseline(void)
 
     for (i = 0; i < 64; i++) {
         drain_events();
-        d = pip_read_dial();
+        d = rd_dial(dial);
         if (pip_poll_event(&ev) != 1) {
             return d;
         }
@@ -102,11 +139,11 @@ static void prompt_draw(const char *l1, const char *l2, const char *l3, const ch
  * drain.
  */
 static void prompt_full(const char *name, const char *l1, const char *l2, const char *l3,
-                        const char *hint, int32_t *d0, void (*play)(void))
+                        const char *hint, int dial, int32_t *d0, void (*play)(void))
 {
     prompt_draw(l1, l2, l3, hint);
     if (d0 != NULL) {
-        *d0 = dial_baseline();
+        *d0 = dial_baseline(dial);
     } else {
         drain_events();
     }
@@ -118,14 +155,14 @@ static void prompt_full(const char *name, const char *l1, const char *l2, const 
 }
 
 static void prompt_dial(const char *name, const char *l1, const char *l2, const char *hint,
-                        int32_t *d0)
+                        int dial, int32_t *d0)
 {
-    prompt_full(name, l1, l2, NULL, hint, d0, NULL);
+    prompt_full(name, l1, l2, NULL, hint, dial, d0, NULL);
 }
 
 static void prompt(const char *name, const char *l1, const char *l2, const char *hint)
 {
-    prompt_full(name, l1, l2, NULL, hint, NULL, NULL);
+    prompt_full(name, l1, l2, NULL, hint, 0, NULL, NULL);
 }
 
 static void skip(const char *name)
@@ -268,24 +305,41 @@ static int32_t dial_add(int32_t pos, int32_t detents)
     return ((pos + detents % 24 * PIP_DIAL_DETENT_DEG) % 360 + 360) % 360;
 }
 
+/* Each dial: its number, its four checks and the words that name it. */
+static const struct {
+    int dial;
+    const char *cw;
+    const char *cw_pos;
+    const char *ccw;
+    const char *ccw_pos;
+    const char *words;
+} dials[] = {
+    { 0, "dial_clockwise", "dial_cw_position", "dial_counter", "dial_ccw_position", "the dial" },
+};
+
 /*
- * One turn of the dial in direction dir (1 or -1). Sums the detents until
+ * One turn of dial row i in direction dir (1 or -1). Sums the detents until
  * the dial is still, then compares the change of read_dial.
  */
-static void ask_dial(const char *name, const char *pos_name, const char *label, int dir)
+static void ask_dial(int i, int dir)
 {
     pip_event_t ev;
     int32_t start, d0, d1, sum = 0, want;
-    int got = 0;
+    int got = 0, dial = dials[i].dial;
+    const char *name = dir > 0 ? dials[i].cw : dials[i].ccw;
+    const char *pos_name = dir > 0 ? dials[i].cw_pos : dials[i].ccw_pos;
+    char label[48];
 
+    pip_snprintf(label, sizeof(label), "Turn %s %s", dials[i].words,
+                 dir > 0 ? "clockwise" : "counter-clockwise");
     /* The baseline comes before the screen: a turn after it is a queued event. */
-    prompt_dial(name, label, "by a few clicks.", "Turning the other way is ignored.", &d0);
+    prompt_dial(name, label, "by a few clicks.", "Turning the other way is ignored.", dial, &d0);
     start = pip_ticks_ms();
     while (!got && next_event(&ev, start, PROMPT_MS)) {
-        if (ev.type == PIP_EV_DIAL && ev.value * dir > 0) {
+        if (is_dial(&ev, dial) && ev.value * dir > 0) {
             got = 1;
             sum = ev.value;
-        } else if (ev.type == PIP_EV_DIAL) {
+        } else if (is_dial(&ev, dial)) {
             d0 = dial_add(d0, ev.value);   /* the wrong way: ignored, but read_dial counts it */
         }
     }
@@ -296,38 +350,36 @@ static void ask_dial(const char *name, const char *pos_name, const char *label, 
     }
     ck(name, 1);
     while (pip_wait_event(&ev, DIAL_QUIET) == 1) {
-        if (ev.type == PIP_EV_DIAL) {
+        if (is_dial(&ev, dial)) {
             sum += ev.value;
         }
     }
-    d1 = pip_read_dial();
+    d1 = rd_dial(dial);
     want = dial_add(d0, sum);
     ck_eq(pos_name, d1, want);
 }
 
 /*
  * A yes or no question about a sound. The prompt shows first, then the
- * sound starts. SELECT is yes, LEFT is no. UP plays the sound again and
- * starts the wait over; it is not an answer.
+ * sound starts. A yes or a no answers; a step back plays the sound again
+ * and starts the wait over.
  */
 static void ask_heard(const char *name, const char *l1, void (*play)(void))
 {
     int32_t start;
     pip_event_t ev;
+    int a;
 
-    prompt_full(name, l1, "Did you hear it?", "UP: play again", "SELECT = yes    LEFT = no",
-                NULL, play);
+    prompt_full(name, l1, "Did you hear it?", HINT_AGAIN, HINT_YES_NO, 0, NULL, play);
     start = pip_ticks_ms();
     while (next_event(&ev, start, PROMPT_MS)) {
-        if (ev.type != PIP_EV_BUTTON || ev.value != PIP_EV_PRESS) {
-            continue;
-        }
-        if (ev.code == PIP_BTN_UP) {
+        a = answer_of(&ev);
+        if (a == ANS_PREV) {
             play();
             start = pip_ticks_ms();
-        } else if (ev.code == PIP_BTN_SELECT || ev.code == PIP_BTN_LEFT) {
+        } else if (a == ANS_YES || a == ANS_NO) {
             pip_audio_stop();
-            ck(name, ev.code == PIP_BTN_SELECT);
+            ck(name, a == ANS_YES);
             return;
         }
     }
@@ -351,28 +403,25 @@ void draw_scene(void)
     pip_set_color(dim, PIP_COLOR_NONE);
     pip_draw_text(8, 156, "A frame, a circle, a filled square", 1);
     pip_draw_text(8, 172, "and a triangle above one line.", 1);
-    pip_draw_text(8, 196, "SELECT = yes    LEFT = no", 1);
+    pip_draw_text(8, 196, HINT_YES_NO, 1);
     pip_draw_text(8, 214, "No answer in 30 s: SKIP", 1);
 }
 
 static void ask_picture(void)
 {
-    int b;
+    int a;
 
     draw_scene();
     drain_events();
     pip_present();
     pip_printf("@RC stage=conform ev=prompt name=picture_right\n");
-    for (;;) {
-        b = wait_press(PROMPT_MS);
-        if (b == PIP_BTN_SELECT || b == PIP_BTN_LEFT || b < 0) {
-            break;
-        }
-    }
-    if (b < 0) {
+    do {
+        a = wait_answer(PROMPT_MS);
+    } while (a != ANS_YES && a != ANS_NO && a != ANS_TIMEOUT);
+    if (a == ANS_TIMEOUT) {
         skip("picture_right");
     } else {
-        ck("picture_right", b == PIP_BTN_SELECT);
+        ck("picture_right", a == ANS_YES);
     }
 }
 
@@ -408,41 +457,72 @@ static void play_chain(void)
 #define INTRO_MS 600000u   /* the intro waits 10 minutes, then the part is SKIP */
 
 /*
- * Says what comes next and waits. Returns 1 for SELECT, 0 for LEFT or no
- * answer: the whole interactive part is then SKIP. Other buttons are
+ * Says what comes next and waits. Returns 1 for a yes, 0 for a no or no
+ * answer: the whole interactive part is then SKIP. Other answers are
  * ignored.
  */
 static int intro(void)
 {
-    int b;
+    int a;
 
     prompt_draw("Next: press buttons, turn the dial,",
                 "hear four sounds, judge a picture.",
                 "Each step waits 30 s, then is SKIP.", NULL);
     pip_set_color(fg, PIP_COLOR_NONE);
-    pip_draw_text(8, 160, "SELECT: start   LEFT: skip this part", 1);
+    pip_draw_text(8, 160, HINT_START, 1);
     pip_set_color(dim, PIP_COLOR_NONE);
     pip_draw_text(8, 204, "No answer in 10 min: all SKIP", 1);
     drain_events();
     pip_present();
     pip_printf("@RC stage=conform ev=intro\n");
     do {
-        b = wait_press(INTRO_MS);
-    } while (b >= 0 && b != PIP_BTN_SELECT && b != PIP_BTN_LEFT);
-    pip_printf("@RC stage=conform ev=intro_answer start=%d\n", b == PIP_BTN_SELECT);
-    return b == PIP_BTN_SELECT;
+        a = wait_answer(INTRO_MS);
+    } while (a != ANS_TIMEOUT && a != ANS_YES && a != ANS_NO);
+    pip_printf("@RC stage=conform ev=intro_answer start=%d\n", a == ANS_YES);
+    return a == ANS_YES;
+}
+
+/* The fixed checks after the buttons and the dials, with their calls. */
+static const struct {
+    const char *name;
+    const char *call;
+} fixed[] = {
+    { "heard_tone", "tone" },
+    { "heard_tune", "play_seq" },
+    { "heard_sample", "sample" },
+    { "heard_chain", "sample_queue" },
+    { "picture_right", "present" },
+};
+
+#define COUNT(a) (sizeof(a) / sizeof((a)[0]))
+
+/* Every interactive check is SKIP, in the order the prompts would ask. */
+static void skip_all(void)
+{
+    unsigned i;
+
+    for (i = 0; i < COUNT(buttons); i++) {
+        cur_call = "wait_event";
+        skip(buttons[i].name);
+        cur_call = "read_buttons";
+        skip(buttons[i].state);
+        skip(buttons[i].clear);
+    }
+    cur_call = "read_dial";
+    for (i = 0; i < COUNT(dials); i++) {
+        skip(dials[i].cw);
+        skip(dials[i].cw_pos);
+        skip(dials[i].ccw);
+        skip(dials[i].ccw_pos);
+    }
+    for (i = 0; i < COUNT(fixed); i++) {
+        cur_call = fixed[i].call;
+        skip(fixed[i].name);
+    }
 }
 
 void run_interactive(void)
 {
-    static const char *const names[] = {
-        "btn_up", "btn_up_state", "btn_up_clear", "btn_down", "btn_down_state",
-        "btn_down_clear", "btn_left", "btn_left_state", "btn_left_clear", "btn_right",
-        "btn_right_state", "btn_right_clear", "btn_select", "btn_select_state",
-        "btn_select_clear", "btn_dial_press", "btn_dial_state", "btn_dial_clear",
-        "btn_back", "btn_back_state", "btn_back_clear", "dial_clockwise", "dial_cw_position", "dial_counter", "dial_ccw_position",
-        "heard_tone", "heard_tune", "heard_sample", "heard_chain", "picture_right",
-    };
     pip_gfx_info_t gi;
     unsigned i;
 
@@ -451,39 +531,35 @@ void run_interactive(void)
     }
     dim = (fg >> 1) & 0x7F7F7Fu;
     if (auto_mode || !intro()) {
-        for (i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
-            cur_call = i < 21 ? (i % 3 ? "read_buttons" : "wait_event") :
-                       i < 25 ? "read_dial" : i == 25 ? "tone" :
-                       i == 26 ? "play_seq" : i == 27 ? "sample" :
-                       i == 28 ? "sample_queue" : "present";
-            skip(names[i]);
-        }
+        skip_all();
         return;
     }
     cur_call = "wait_event";
-    for (i = 0; i < sizeof(buttons) / sizeof(buttons[0]); i++) {
+    for (i = 0; i < COUNT(buttons); i++) {
         ask_button((int)i);
     }
     cur_call = "read_dial";
-    ask_dial("dial_clockwise", "dial_cw_position", "Turn the dial clockwise", 1);
-    ask_dial("dial_counter", "dial_ccw_position", "Turn the dial counter-clockwise", -1);
+    for (i = 0; i < COUNT(dials); i++) {
+        ask_dial((int)i, 1);
+        ask_dial((int)i, -1);
+    }
 
-    cur_call = "tone";
-    ask_heard("heard_tone", "A 440 Hz tone plays for 3 s.", play_tone);
-    cur_call = "play_seq";
-    ask_heard("heard_tune", "A short rising tune plays twice.", play_tune);
-    cur_call = "sample";
+    cur_call = fixed[0].call;
+    ask_heard(fixed[0].name, "A 440 Hz tone plays for 3 s.", play_tone);
+    cur_call = fixed[1].call;
+    ask_heard(fixed[1].name, "A short rising tune plays twice.", play_tune);
+    cur_call = fixed[2].call;
     for (i = 0; i < sizeof(pcm); i++) {
         /* A 250 Hz square wave for 1 s, then the same at 500 Hz below. */
         pcm[i] = (uint8_t)(((i / (i < 4000 ? 16u : 8u)) & 1) ? 176 : 80);
     }
-    ask_heard("heard_sample", "A low buzz, then a higher one, plays.", play_sample);
-    cur_call = "sample_queue";
+    ask_heard(fixed[2].name, "A low buzz, then a higher one, plays.", play_sample);
+    cur_call = fixed[3].call;
     for (i = 0; i < sizeof(chain); i++) {
         /* A 250 Hz square wave for 1 s: 32 bytes a period, so the halves meet on an edge. */
         chain[i] = (uint8_t)(((i / 16u) & 1) ? 176 : 80);
     }
-    ask_heard("heard_chain", "One buzz in two halves, no click.", play_chain);
-    cur_call = "present";
+    ask_heard(fixed[3].name, "One buzz in two halves, no click.", play_chain);
+    cur_call = fixed[4].call;
     ask_picture();
 }

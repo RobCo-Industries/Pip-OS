@@ -50,8 +50,18 @@ static inline int32_t elapsed_ms(int32_t a, int32_t b)
 void run_interactive(void);
 /* Empties the event queue. */
 void drain_events(void);
-/* Waits up to ms for a button press. Returns the button number, or -1. */
-int wait_press(uint32_t ms);
+/* What a person answered. wait_answer() ignores every event that is no answer. */
+enum { ANS_TIMEOUT = -1, ANS_YES, ANS_NO, ANS_PREV, ANS_NEXT, ANS_OTHER };
+/* Waits up to ms for an answer. answer_of() in interact.c maps the buttons. */
+int wait_answer(uint32_t ms);
+
+/* Every hint that names a button. */
+#define HINT_YES_NO     "SELECT = yes    LEFT = no"
+#define HINT_AGAIN      "UP: play again"
+#define HINT_START      "SELECT: start   LEFT: skip this part"
+#define HINT_PAGE       "DOWN next  UP back  SELECT summary"
+#define HINT_SUMMARY    "UP or LEFT: back   SELECT: end"
+#define HINT_SUMMARY_2  "DOWN and RIGHT do nothing"
 /* Draws the scene of the "is the picture right" prompt. */
 void draw_scene(void);
 
