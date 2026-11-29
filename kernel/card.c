@@ -249,7 +249,7 @@ unsigned pipos_holo_count(int card)
 int pipos_rom_load(int card, loader_result_t *res)
 {
     static const loader_slot_t slot = { PIPOS_ROM_BASE, PIPOS_ROM_SIZE, NULL };
-    static const rimg_expect_t expect = { .magic = RIMG_MAGIC_ROM1, .abi_major = 1 };
+    static const rimg_expect_t expect = { .magic = RIMG_MAGIC_ROM1, .abi_major = PIP_ABI_VERSION >> 16 };
     char name[PIPOS_ROM_NAME_MAX + 1];
     char version[24];
     int rc;

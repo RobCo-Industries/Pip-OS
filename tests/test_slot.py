@@ -18,11 +18,25 @@ import pytest
 
 from hosttiming import TICK_MS, CannotJudge, gap_too_long, judged
 
-from pipos_helpers import (TIMEOUT, booted, config, corrupt, make_card, no_exception, one,
-                           pipos_markers, rom_markers)
+from pipos_helpers import (TIMEOUT, abi_version, booted, config, corrupt, make_card,
+                           no_exception, one, pipos_markers, rom_markers)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROM = "PIPBOY/ROM1.ROM"
+
+# The input that picks each action of tests/roms/holo_slot.c. The ROM reads
+# one dial event by its value, so the test does not depend on which buttons
+# a Pip-OS has.
+KEYS = {
+    "dial": "dial 1",
+    "up": "dial 2",
+    "select": "dial 3",
+    "right": "dial 4",
+    "left": "dial 5",
+    "down": "dial 6",
+    "back": "dial 7",
+    "dial_push": "key dial_push",
+}
 CFG = "PIPBOY/PIPOS.CFG"
 HOLO = "PIPBOY/HOLO/"
 # kernel/slot_test.c
@@ -96,9 +110,8 @@ def holo_at(vm, *words):
 
 
 def key(vm, name):
-    """A button press, or "dial" for one detent."""
-    command = "dial 1" if name == "dial" else f"key {name}"
-    assert vm.script(command, timeout=TIMEOUT).status == "ok"
+    """The command of KEYS for `name`. An unknown name raises KeyError."""
+    assert vm.script(KEYS[name], timeout=TIMEOUT).status == "ok"
 
 
 def wait_rom(vm, ev, count=1, **match):
@@ -181,7 +194,7 @@ def test_shipped_slot_on_starts_real_driver(board, kernel_image, tmp_path, test_
         m = one(vm, "holo_slot")
         assert (m["backend"], m["rc"]) == ("holo", "0"), m
         flags, abi = hw(vm)
-        assert (flags & HW_TAPE, abi) == (HW_TAPE, 0x00010006), vm.serial
+        assert (flags & HW_TAPE, abi) == (HW_TAPE, abi_version()), vm.serial
         no_exception(vm)
 
 
@@ -196,7 +209,7 @@ def test_slot_off(board, kernel_image, holo_build, test_rom, test_holo, tmp_path
     for image in (kernel_image, holo_build):
         with run(image, board, sd, {0: card}) as vm:
             flags, abi = hw(vm)
-            assert (flags & HW_TAPE, abi) == (0, 0x00010006)
+            assert (flags & HW_TAPE, abi) == (0, abi_version())
             assert not pipos_markers(vm, "holo_slot"), vm.serial
             if image == holo_build:
                 holo(vm, "insert", "0", str(CARD_BLOCKS))

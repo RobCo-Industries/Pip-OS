@@ -278,7 +278,7 @@ static void draw_page(int page, int pages)
     }
     pip_draw_line(0, PIP_SCREEN_H - 19, PIP_SCREEN_W - 1, PIP_SCREEN_H - 19);
     text(0, PIP_SCREEN_H - PIP_FONT_H, dim,
-         auto_mode ? "Automatic run" : "DOWN next  UP back  SELECT summary", 1);
+         auto_mode ? "Automatic run" : HINT_PAGE, 1);
     /* Drop stale presses before the page shows: a press after this is an answer. */
     drain_events();
     pip_present();
@@ -330,7 +330,7 @@ static void fail_line(char *line, size_t size)
     }
 }
 
-/* Shows the summary. Returns the button pressed, or -1. */
+/* Shows the summary. Returns the answer: yes, a step back, or the timeout. */
 static int show_summary(int pages)
 {
     char line[48];
@@ -354,8 +354,8 @@ static int show_summary(int pages)
     if (auto_mode) {
         centered(PIP_SCREEN_H - PIP_FONT_H, dim, "Automatic run", 1);
     } else {
-        centered(204, dim, "UP or LEFT: back   SELECT: end", 1);
-        centered(PIP_SCREEN_H - PIP_FONT_H, dim, "DOWN and RIGHT do nothing", 1);
+        centered(204, dim, HINT_SUMMARY, 1);
+        centered(PIP_SCREEN_H - PIP_FONT_H, dim, HINT_SUMMARY_2, 1);
     }
     drain_events();
     pip_present();
@@ -364,13 +364,13 @@ static int show_summary(int pages)
                counts[R_ABSENT], auto_mode ? "auto" : "interactive", pages, nstored);
     if (auto_mode) {
         pip_sleep_ms(AUTO_SUMMARY_MS);
-        return -1;
+        return ANS_TIMEOUT;
     }
     for (;;) {
-        int b = wait_press(SUMMARY_MS);
+        int a = wait_answer(SUMMARY_MS);
 
-        if (b < 0 || b == PIP_BTN_SELECT || b == PIP_BTN_UP || b == PIP_BTN_LEFT) {
-            return b;
+        if (a == ANS_TIMEOUT || a == ANS_YES || a == ANS_PREV || a == ANS_NO) {
+            return a;
         }
     }
 }
@@ -391,11 +391,11 @@ static void show_results(void)
         page = first_fail_page();
     }
     for (;;) {
-        int b;
+        int a;
 
         if (page >= pages) {
-            b = show_summary(pages);
-            if (b != PIP_BTN_UP && b != PIP_BTN_LEFT) {
+            a = show_summary(pages);
+            if (a != ANS_PREV && a != ANS_NO) {
                 return;
             }
             page = pages - 1;
@@ -407,10 +407,10 @@ static void show_results(void)
             page++;
             continue;
         }
-        b = wait_press(PAGE_WAIT_MS);
-        if (b == PIP_BTN_SELECT) {
+        a = wait_answer(PAGE_WAIT_MS);
+        if (a == ANS_YES) {
             page = pages;
-        } else if (b == PIP_BTN_UP || b == PIP_BTN_LEFT) {
+        } else if (a == ANS_PREV || a == ANS_NO) {
             if (page > 0) {
                 page--;
             }

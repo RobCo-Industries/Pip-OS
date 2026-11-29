@@ -25,11 +25,11 @@ int pip_main(const pipos_startup_t *startup)
     rt_check_eq("tone", pip_tone(440, 10000), 0);
     rt_check_eq("busy", pip_audio_status(), 1);
 
-    /* The test sends key left press, release, then 3 dial steps: all wait in the queue. */
-    dial = pip_read_dial();
+    /* The test sends a push, pressed and released, then 3 dial steps: all wait in the queue. */
+    dial = rt_dial();
     rt_begin("want_keys");
     rt_end();
-    while (pip_read_dial() == dial) {
+    while (rt_dial() == dial) {
         pip_sleep_ms(20);
     }
     rt_check("keys", 1);
@@ -46,7 +46,7 @@ int pip_main(const pipos_startup_t *startup)
     rt_begin("want_more");
     rt_end();
     rt_check_eq("event_after", pip_wait_event(&ev, 30000), 1);
-    rt_check("event_key", ev.type == PIP_EV_BUTTON);
+    rt_check("event_key", ev.type == PIP_EV_BUTTON && ev.code == RT_BTN_PUSH);
 
     /* Clipped to (100,100)-(149,149) in red, if the ROM's state came back. */
     pip_rect_xywh(0, 0, PIP_SCREEN_W, PIP_SCREEN_H, PIP_RECT_FILLED);

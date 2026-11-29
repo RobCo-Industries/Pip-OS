@@ -8,11 +8,10 @@ and no pure black, then takes one step at each button press.
 
 import time
 
-from pipos_helpers import (TIMEOUT, assert_rom_checks, booted, dump, make_card, no_exception,
-                           press, rom_markers, screenshot)
+from pipos_helpers import (TIMEOUT, assert_rom_checks, booted, click, dump, make_card,
+                           no_exception, rom_markers, screenshot)
 
 ROM = "PIPBOY/ROM1.ROM"
-KEY = "dial_push"
 WHITE = [(640 * 480, (0xFF, 0xFF, 0xFF))]
 BLACK = [(640 * 480, (0, 0, 0))]
 ORANGE = (0xFF, 0x80, 0x00)
@@ -60,7 +59,7 @@ def test_light_hides_the_frame(board, kernel_image, test_rom, tmp_path, need_mto
         assert screen(vm, "light") == "light"
         assert colors(vm, tmp_path) == WHITE
         # The ROM draws and presents in the light: the screen stays white.
-        press(vm, KEY)
+        click(vm)
         wait_rom(vm, "step", n="1")
         assert colors(vm, tmp_path) == WHITE
         assert screen(vm, "on") == "on"
@@ -75,15 +74,15 @@ def test_power_ends_the_light(board, kernel_image, test_rom, tmp_path, need_mtoo
         wait_rom(vm, "drawn")
         drawn = screenshot(vm, tmp_path)
         assert screen(vm, "light") == "light"
-        press(vm, KEY)
+        click(vm)
         wait_rom(vm, "step", n="1")
-        press(vm, KEY)
+        click(vm)
         wait_rom(vm, "step", n="2")
         assert screen(vm) == "off"
         assert colors(vm, tmp_path) == BLACK
         assert screen(vm, "light") == "light"
         assert colors(vm, tmp_path) == WHITE
-        press(vm, KEY)
+        click(vm)
         wait_rom(vm, "step", n="3")
         assert screen(vm) == "on"
         back = screenshot(vm, tmp_path)
@@ -131,7 +130,7 @@ def test_rom_end_ends_the_light(board, kernel_image, test_rom, tmp_path, need_mt
         assert screen(vm, "light") == "light"
         vm.script("kill", timeout=TIMEOUT)
         # The kill takes effect when the ROM's wait returns.
-        press(vm, KEY)
+        click(vm)
         vm.wait_for("ev=ready", timeout=TIMEOUT)
         assert screen(vm) == "on"
         img = screenshot(vm, tmp_path)

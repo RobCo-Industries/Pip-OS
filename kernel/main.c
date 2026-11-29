@@ -253,11 +253,17 @@ static void start_audio(void)
              audio_backend(), audio_probe_name(audio_probe_result()));
 }
 
-static void start_clock(void)
+/* The bus belongs to more than the clock, so it starts on its own. */
+static int start_i2c(void)
+{
+    return i2c_init(100000);
+}
+
+/* `i2c` is the result of start_i2c(). */
+static void start_clock(int i2c)
 {
     datetime_t now;
     char iso[DT_ISO_SIZE];
-    int i2c = i2c_init(100000);
     const char *rtc = "absent";
 
     if (i2c == 0 && rtc_init() == 0) {
@@ -346,6 +352,7 @@ static const char *source_name(unsigned source)
     case INPUT_SRC_GPIO:   return "gpio";
     case INPUT_SRC_SERIAL: return "serial";
     case INPUT_SRC_SCRIPT: return "script";
+    case INPUT_SRC_GPIOX:  return "gpiox";
     default:               return "other";
     }
 }
@@ -362,6 +369,9 @@ static void report_event(const input_event_t *ev)
     } else if (ev->type == INPUT_EV_DIAL) {
         k_printf("@RC stage=" PIPOS_STAGE " ev=key type=dial src=%s code=%u value=%d\n",
                  source_name(ev->source), (unsigned)ev->code, (int)ev->value);
+    } else if (ev->type == INPUT_EV_SWITCH) {
+        k_printf("@RC stage=" PIPOS_STAGE " ev=key type=switch src=%s code=%u value=%d\n",
+                 source_name(ev->source), (unsigned)ev->code, (int)ev->value);
     } else {
         k_printf("@RC stage=" PIPOS_STAGE " ev=key type=char src=%s code=%u value=%d\n",
                  source_name(ev->source), (unsigned)ev->code, (int)ev->value);
@@ -375,29 +385,50 @@ uint32_t pipos_poll_passes(void)
     return poll_passes;
 }
 
-void pipos_poll(void)
+/*
+ * Reports the events that wait now, at most one full queue of them. Events
+ * that arrive while these are taken wait for the next pass, so a steady
+ * stream of input cannot keep the group polls from running.
+ */
+static void take_events(void)
 {
     input_event_t ev;
+    unsigned n;
 
-    poll_passes++;
-    audio_poll();
-    while (input_poll(&ev)) {
+    for (n = 0; n < INPUT_QUEUE_LEN && input_poll(&ev); n++) {
         report_event(&ev);
     }
+}
+
+/*
+ * First the waiting events, then the group polls: a poll that acts on time
+ * must not run while an older event still waits. main_loop() keeps the
+ * same order.
+ */
+void pipos_poll(void)
+{
+    poll_passes++;
+    audio_poll();
+    take_events();
     pipos_sys_poll();
 }
 
+/*
+ * First the waiting events, then the group polls: a poll that acts on time
+ * must not run while an older event still waits. pipos_poll() keeps the
+ * same order.
+ */
 static void main_loop(void)
 {
     input_event_t ev;
 
     for (;;) {
+        if (input_wait(&ev, 20)) {
+            report_event(&ev);
+            take_events();
+        }
         audio_poll();
         pipos_sys_poll();
-        if (!input_wait(&ev, 20)) {
-            continue;
-        }
-        report_event(&ev);
     }
 }
 
@@ -438,6 +469,7 @@ void robco_main(void)
     int card;
     int rom;
     int sound;
+    int i2c;
     uint64_t rng_start;
 
     uart_init(115200);
@@ -453,9 +485,10 @@ void robco_main(void)
     start_display();
     start_heap();
     start_tick();
+    i2c = start_i2c();
     start_input();
     start_audio();
-    start_clock();
+    start_clock(i2c);
 
     card = pipos_card_mount();
     pipos_config_load(card, &settings);

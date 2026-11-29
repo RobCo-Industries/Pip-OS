@@ -1,25 +1,27 @@
 /*
- * The ROM of tests/test_slot.py: a ROM's slot loop, driven by keys.
- * It logs every PIP_EV_TAPE it gets and acts on a press:
+ * The ROM of tests/test_slot.py: a ROM's slot loop, driven by the dial.
+ * It logs every PIP_EV_TAPE it gets and acts on one dial event by its
+ * value, or on a press of the push:
  *
- *   up      ev=mask bits=<holo_eject_event()>
- *   select  ev=entry i= file= flags= for each tape, then ev=list n=
- *   right   holo_launch("SLOT.HTP", "loop"), then ev=launch rc=
- *   left    holo_launch("SLOT.HTP", "ticks"), then ev=launch rc=
- *   down    holo_launch("SLOT.HTP", "eject"), then ev=launch rc=
- *   back    holo_launch("BOOT.HTP", "loop"), then ev=launch rc=
- *   dial +n holo_launch("SLOT.HTP", ""), then ev=launch rc=
- *   dial -n streams through sample_queue in 100 ms chunks: ev=stream
- *           after the first chunk, then ev=streamed n=<chunks queued>.
- *           It waits with sleep_ms(20) while a chunk already waits. It
- *           streams until a PIP_EV_TAPE comes, logged as ev=tapeev, then
- *           300 ms more, so a card inserted after ev=stream lands in a
- *           live stream. It has no time cap: a test that never inserts
- *           fails on its own timeout. With the PIP_EV_TAPE it logs
- *           ev=lastq t_ms=<ticks_ms of its last queue call before the call that saw the event>.
- *           Then ev=maxgap ms=<longest time between two queue calls>.
- *   dial_push  plays a 7.5 s sample, then ev=sample rc=
+ *   dial 1   holo_launch("SLOT.HTP", ""), then ev=launch rc=
+ *   dial -1  streams through sample_queue in 100 ms chunks: ev=stream
+ *            after the first chunk, then ev=streamed n=<chunks queued>.
+ *            It waits with sleep_ms(20) while a chunk already waits. It
+ *            streams until a PIP_EV_TAPE comes, logged as ev=tapeev, then
+ *            300 ms more, so a card inserted after ev=stream lands in a
+ *            live stream. It has no time cap: a test that never inserts
+ *            fails on its own timeout. With the PIP_EV_TAPE it logs
+ *            ev=lastq t_ms=<ticks_ms of its last queue call before the call that saw the event>.
+ *            Then ev=maxgap ms=<longest time between two queue calls>.
+ *   dial 2   ev=mask bits=<holo_eject_event()>
+ *   dial 3   ev=entry i= file= flags= for each tape, then ev=list n=
+ *   dial 4   holo_launch("SLOT.HTP", "loop"), then ev=launch rc=
+ *   dial 5   holo_launch("SLOT.HTP", "ticks"), then ev=launch rc=
+ *   dial 6   holo_launch("SLOT.HTP", "eject"), then ev=launch rc=
+ *   dial 7   holo_launch("BOOT.HTP", "loop"), then ev=launch rc=
+ *   push     plays a 7.5 s sample, then ev=sample rc=
  *
+ * Any other dial value and any other button do nothing.
  * It starts with ev=hw flags= abi= from sys_info and ev=wait before each
  * wait_event.
  */
@@ -125,34 +127,27 @@ int pip_main(const pipos_startup_t *startup)
             say("tapeev", "value", ev.value);
             continue;
         }
-        if (ev.type == PIP_EV_DIAL && ev.value < 0) {
-            stream();
-            continue;
-        }
         if (ev.type == PIP_EV_DIAL) {
-            launch("SLOT.HTP", "");
+            switch (ev.value) {
+            case 1:  launch("SLOT.HTP", ""); break;
+            case -1: stream(); break;
+            case 2:  say("mask", "bits", pip_holo_eject_event()); break;
+            case 3:  list(); break;
+            case 4:  launch("SLOT.HTP", "loop"); break;
+            case 5:  launch("SLOT.HTP", "ticks"); break;
+            case 6:  launch("SLOT.HTP", "eject"); break;
+            case 7:  launch("BOOT.HTP", "loop"); break;
+            default: break;
+            }
             continue;
         }
-        if (ev.type != PIP_EV_BUTTON || ev.value != PIP_EV_PRESS) {
-            continue;
-        }
-        switch (ev.code) {
-        case PIP_BTN_UP:     say("mask", "bits", pip_holo_eject_event()); break;
-        case PIP_BTN_SELECT: list(); break;
-        case PIP_BTN_RIGHT:  launch("SLOT.HTP", "loop"); break;
-        case PIP_BTN_LEFT:   launch("SLOT.HTP", "ticks"); break;
-        case PIP_BTN_DOWN:   launch("SLOT.HTP", "eject"); break;
-        case PIP_BTN_BACK:   launch("BOOT.HTP", "loop"); break;
-        case PIP_BTN_DIAL: {
+        if (ev.type == PIP_EV_BUTTON && ev.code == RT_BTN_PUSH && ev.value == PIP_EV_PRESS) {
             uint32_t i;
 
             for (i = 0; i < sizeof(pcm); i++) {
                 pcm[i] = (uint8_t)(i & 0x40u ? 0xC0u : 0x40u);
             }
             say("sample", "rc", pip_sample(pcm, sizeof(pcm)));
-            break;
-        }
-        default: break;
         }
     }
 }

@@ -124,13 +124,15 @@ void pipos_input_init(void)
 
 /*
  * Events already waiting in RobCo-Core happened before the image: take
- * them now, as kernel events, so the image never sees them.
+ * them now, as kernel events, so the image never sees them. A pass takes
+ * one queue of events at most, so drop what a stream of input left behind.
  */
 void pipos_input_image_start(int kind)
 {
     holotape_running = kind == PIP_KIND_HOLOTAPE;
     image_running = 0;
     pipos_poll();
+    input_flush();
     pipos_input_flush();
     image_running = 1;
 }

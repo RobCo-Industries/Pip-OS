@@ -305,7 +305,29 @@ def press(vm, key):
     script(vm, f"key {key} 0")
 
 
+def click(vm):
+    """A push of the dial, pressed and released in one command, so no host
+    delay sits between the two."""
+    script(vm, "key dial_push")
+
+
+def turn(vm, detents):
+    """One dial event of `detents` detents. Positive is clockwise. Raises
+    ValueError for 0, and sends nothing then."""
+    if detents == 0:
+        raise ValueError("turn() needs a nonzero number of detents")
+    script(vm, f"dial {detents}")
+
+
 ABI_H = os.path.join(PIPOS_ROOT, "sdk", "include", "pipos", "abi.h")
+
+
+def abi_version():
+    """PIP_ABI_VERSION from sdk/include/pipos/abi.h, as an int."""
+    with open(ABI_H) as f:
+        m = re.search(r"^#define PIP_ABI_VERSION\s+(0x[0-9A-Fa-f]+|\d+)", f.read(), re.M)
+    assert m, f"no PIP_ABI_VERSION in {ABI_H}"
+    return int(m[1], 0)
 
 
 def abi_syscalls():

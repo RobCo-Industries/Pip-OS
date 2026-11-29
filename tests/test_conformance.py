@@ -131,7 +131,15 @@ INTERACTIVE = NAMES[NAMES.index("btn_up"):]
 ABSENT = {"sensor_rtc", "sensor_battery", "sensor_geiger", "sensor_gps", "sensor_accel",
           "sensor_temp", "sensor_heart", "time_at_boot", "battery"}
 
-# The answer the script gives to each prompt. SELECT is yes. A button is
+# The keys that answer the ROM. answer_of() in conformance/rom/interact.c
+# gives each button its meaning.
+YES = "key select"
+AGAIN = "key up"
+NEXT_PAGE = "key down"
+BACK = "key up"
+END = "key select"
+
+# The answer the script gives to each prompt. YES is SELECT. A button is
 # held until its _state check shows: a key goes down, then up, as two lines.
 # UP is tapped first: the ROM asks again. UP replays the sample once; the
 # answer waits until the trace shows the second start, as a stop before
@@ -142,10 +150,10 @@ ANSWERS = {
     "btn_up": ["key up", ("retry", "btn_up"), "key up 1", ("wait", "btn_up_state"), "key up 0"],
     # A turn the wrong way first: the ROM ignores it but read_dial counts it.
     "dial_clockwise": ["dial -1", "dial 2"], "dial_counter": ["dial -3"],
-    "heard_tone": ["key select"], "heard_tune": ["key select"],
-    "heard_sample": ["key up", ("pcm", 2), "key select"],
-    "heard_chain": ["key select"],
-    "picture_right": ["key select"],
+    "heard_tone": [YES], "heard_tune": [YES],
+    "heard_sample": [AGAIN, ("pcm", 2), YES],
+    "heard_chain": [YES],
+    "picture_right": [YES],
 }
 
 
@@ -179,6 +187,9 @@ def steps(vm):
 # An answered step shows the next one within this. A lost answer waits for
 # the ROM's own timeout instead: 30 s for a prompt, 10 minutes for a page.
 STEP_S = 10
+# More steps than any run has: one intro, a prompt and a page per name at most,
+# and the summary twice. A ROM that never reaches the end fails here at once.
+MAX_STEPS = 2 * len(NAMES) + 16
 
 
 def next_step(vm, done, timeout=TIMEOUT):
@@ -209,15 +220,16 @@ def wait_conform_ev(vm, ev, timeout=STEP_S):
 
 
 def finish_pages(vm, done):
-    """From step done + 1, the first page: turns every page with DOWN, then ends on the summary."""
-    while True:
+    """From step done + 1, the first page: turns every page, then ends on the summary."""
+    for _ in range(MAX_STEPS):
         step = next_step(vm, done)
         done += 1
-        key = "key down" if step["ev"] == "page" else "key select"
+        key = NEXT_PAGE if step["ev"] == "page" else END
         reply = vm.script(key, timeout=TIMEOUT)
         assert reply.status == "ok", reply
         if step["ev"] == "summary":
             return
+    raise AssertionError(f"no summary after {MAX_STEPS} steps\n{vm.serial}")
 
 
 def wait_check(vm, name):
@@ -292,13 +304,13 @@ def test_conformance_interactive(board, kernel_image, conformance_card, tmp_path
         # so every answer counts and the next step comes within STEP_S.
         done = 0
         timeout = TIMEOUT
-        while True:
+        for _ in range(MAX_STEPS):
             step = next_step(vm, done, timeout)
             done += 1
             timeout = STEP_S
             if step["ev"] == "intro":
                 intro = screenshot(vm, tmp_path)
-                reply = vm.script("key select", timeout=TIMEOUT)
+                reply = vm.script(YES, timeout=TIMEOUT)
                 assert reply.status == "ok", reply
             elif step["ev"] == "prompt":
                 answered.append(step["name"])
@@ -320,17 +332,19 @@ def test_conformance_interactive(board, kernel_image, conformance_card, tmp_path
             elif step["ev"] == "page":
                 if step["n"] == "1":
                     page1 = screenshot(vm, tmp_path)
-                reply = vm.script("key down", timeout=TIMEOUT)
+                reply = vm.script(NEXT_PAGE, timeout=TIMEOUT)
                 assert reply.status == "ok", reply
             elif summary is None:
                 # Back to the last page once, then forward to the summary again.
                 summary = screenshot(vm, tmp_path)
-                reply = vm.script("key up", timeout=TIMEOUT)
+                reply = vm.script(BACK, timeout=TIMEOUT)
                 assert reply.status == "ok", reply
             else:
-                reply = vm.script("key select", timeout=TIMEOUT)
+                reply = vm.script(END, timeout=TIMEOUT)
                 assert reply.status == "ok", reply
                 break
+        else:
+            raise AssertionError(f"no end after {MAX_STEPS} steps\n{vm.serial}")
         vm.wait_for("@RC stage=pipos ev=rom_exit ", timeout=TIMEOUT)
         vm.wait_for("@RC stage=pipos ev=ready ", timeout=TIMEOUT)
         assert answered == list(ANSWERS), answered
