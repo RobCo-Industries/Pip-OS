@@ -20,6 +20,7 @@
 #define PIPOS_CTL_DIAL_VOLUME   3       /* the library dial index of the volume wheel: never a dial of the ABI */
 #define PIPOS_CTL_MODE_NONE     (-1)    /* no position taken since boot */
 #define PIPOS_CTL_PUSH_OUT_MAX  2       /* events one key value of the push can make */
+#define PIPOS_CTL_TAP_OUT_MAX   3       /* events a synthetic tap can make */
 
 /* The list push. */
 typedef struct pipos_ctl_ev {
@@ -56,6 +57,14 @@ unsigned pipos_ctl_push_key(pipos_ctl_push_t *p, int32_t value, uint32_t t_ms,
  */
 unsigned pipos_ctl_push_hold(pipos_ctl_push_t *p, uint32_t t_ms, uint32_t long_push_ms,
                              pipos_ctl_ev_t out[PIPOS_CTL_PUSH_OUT_MAX]);
+
+/*
+ * A development key that stands for a tap: a press and a release at
+ * t_ms, so PIP_EV_PRESS, PIP_EV_RELEASE and PIP_EV_CLICK. Skipped whole
+ * while any push is in progress, as a synthetic hold is.
+ */
+unsigned pipos_ctl_push_tap(pipos_ctl_push_t *p, uint32_t t_ms, uint32_t long_push_ms,
+                            pipos_ctl_ev_t out[PIPOS_CTL_TAP_OUT_MAX]);
 
 /*
  * Time passed with no key event. Writes at most one event, returns 0 or 1.

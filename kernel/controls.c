@@ -85,6 +85,18 @@ unsigned pipos_ctl_push_hold(pipos_ctl_push_t *p, uint32_t t_ms, uint32_t long_p
     return n;
 }
 
+unsigned pipos_ctl_push_tap(pipos_ctl_push_t *p, uint32_t t_ms, uint32_t long_push_ms,
+                            pipos_ctl_ev_t out[PIPOS_CTL_TAP_OUT_MAX])
+{
+    unsigned n;
+
+    if (p->down) {
+        return 0; /* the push has one owner: a tap never ends another's press */
+    }
+    n = pipos_ctl_push_key(p, INPUT_PRESS, t_ms, long_push_ms, out);
+    return n + pipos_ctl_push_key(p, INPUT_RELEASE, t_ms, long_push_ms, out + n);
+}
+
 unsigned pipos_ctl_push_poll(pipos_ctl_push_t *p, uint32_t now_ms, uint32_t long_push_ms,
                              pipos_ctl_ev_t *out)
 {

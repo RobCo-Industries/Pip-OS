@@ -242,6 +242,26 @@ TEST(push_key_hold_ends_with_the_push)
 }
 
 /* A release the kernel never got: a release, never a long push, never a click. */
+/* A synthetic tap while the physical push is held is skipped whole. */
+TEST(push_tap_while_down)
+{
+    pipos_ctl_push_t p = push();
+    pipos_ctl_ev_t o[PIPOS_CTL_TAP_OUT_MAX];
+
+    CHECK_EQ(pipos_ctl_push_tap(&p, 100, 600, o), 3);
+    CHECK_EQ(o[0].value, PIP_EV_PRESS);
+    CHECK_EQ(o[1].value, PIP_EV_RELEASE);
+    CHECK_EQ(o[2].value, PIP_EV_CLICK);
+    CHECK_EQ(o[2].time_ms, 100);
+    CHECK_EQ(p.down, 0);
+    pipos_ctl_push_key(&p, INPUT_PRESS, 1000, 600, o);
+    CHECK_EQ(pipos_ctl_push_tap(&p, 1100, 600, o), 0);
+    CHECK_EQ(p.down, 1);
+    CHECK_EQ(p.press_ms, 1000);
+    CHECK_EQ(pipos_ctl_push_poll(&p, 1600, 600, o), 1);
+    CHECK_EQ(o[0].value, PIP_EV_LONG);
+}
+
 TEST(push_gone)
 {
     pipos_ctl_push_t p = push();

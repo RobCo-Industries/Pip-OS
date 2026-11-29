@@ -200,7 +200,7 @@ ABI 2.0 has no up, down, left, right, select or back. The old test lines and con
 | `key down`, `key down 1`, Down | `PIP_EV_DIAL`, list knob, +1 |
 | `key left`, `key left 1`, Left | `PIP_EV_DIAL`, submenu wheel, -1 |
 | `key right`, `key right 1`, Right | `PIP_EV_DIAL`, submenu wheel, +1 |
-| `key select`, `key select 1`, Enter | A press, a release and a click of the push, all at one time |
+| `key select`, `key select 1`, Enter | A press, a release and a click of the push, all at one time. Nothing while the push is down. |
 | `key back`, `key back 1`, Backspace, a lone Escape | A press of the push, its long push after the hold time, then its release. Another push event that ends the push first, such as `key select` or `key dial_push 0`, ends the hold with it. |
 | `key <any of those six> 0` | Nothing |
 | `key dial_push`, `key dial_push 1`, `key dial_push 0` | The push itself, timed as sent |

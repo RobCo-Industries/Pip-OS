@@ -133,6 +133,7 @@ The queue, the event layout and the time stamps are in the spec's [Input](https:
 - An image end treats waiting input the way an image start does. Input that waits in RobCo-Core or in the UARTs when an image ends happened before the hand-back: the kernel takes it with no image running, so the image that runs on, the ROM after a holotape, gets none of it. A push down at that point, its press taken then or read from the library's state, sends nothing more to the ROM. A holotape slot change found then still reaches the ROM.
 - `read_buttons` shows the push while any source holds it. A release clears only what its own source pressed.
 - The development key for a long push holds the push until its long push. Any event that ends the push first, from any source, also ends that hold.
+- The development keys for a tap and for a long push do nothing while the push is down, from any source, also when it is dead after an image start or end. So a tap never ends a held push and never sends a click for it.
 - Each dial starts at 0 at boot. Its position counts the turns of the development keys too.
 - The kernel keeps the mode across image starts and ends. At an image start it reads the switch position from the library the same way, so a switch event that the start dropped still sets the mode. It prints `ev=control what=mode value=<position>` for each new mode.
 - The kernel prints an `ev=key` marker for every input event, also while an image runs.

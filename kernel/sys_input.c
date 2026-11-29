@@ -177,12 +177,11 @@ void pipos_input_event(const input_event_t *ev)
          */
         (void)pipos_ctl_switch_seen(&ctl.seen_switch, input_switch_pos(0));
         take(INPUT_EV_SWITCH, 0, a.value, t);
-    } else if (a.code == INPUT_KEY_DIAL_PUSH && a.gesture == PIPOS_CTL_TAP) {
-        take(INPUT_EV_KEY, INPUT_KEY_DIAL_PUSH, INPUT_PRESS, t);
-        take(INPUT_EV_KEY, INPUT_KEY_DIAL_PUSH, INPUT_RELEASE, t);
-    } else if (a.code == INPUT_KEY_DIAL_PUSH && a.gesture == PIPOS_CTL_HOLD) {
-        pipos_ctl_ev_t out[PIPOS_CTL_PUSH_OUT_MAX];
-        unsigned n = pipos_ctl_push_hold(&ctl.push, t, ctl.long_push_ms, out);
+    } else if (a.code == INPUT_KEY_DIAL_PUSH) {
+        pipos_ctl_ev_t out[PIPOS_CTL_TAP_OUT_MAX];
+        unsigned n = a.gesture == PIPOS_CTL_TAP
+                         ? pipos_ctl_push_tap(&ctl.push, t, ctl.long_push_ms, out)
+                         : pipos_ctl_push_hold(&ctl.push, t, ctl.long_push_ms, out);
         unsigned i;
 
         for (i = 0; i < n; i++) {
