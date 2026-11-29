@@ -1,7 +1,8 @@
 /*
- * Blanks the screen with power, prints "ev=dark", then waits for a key
- * press. UP ends the ROM with exit status 7. Any other key runs an
- * undefined instruction. For tests/test_boot_scroll.py.
+ * Blanks the screen with power, prints "ev=dark", then waits for a press
+ * of the push or a dial event. The push ends the ROM with exit status 7.
+ * A dial event runs an undefined instruction. Other events are ignored.
+ * For tests/test_boot_scroll.py.
  */
 #include "rt.h"
 
@@ -14,11 +15,16 @@ int pip_main(const pipos_startup_t *startup)
     rt_checks_done();
     rt_begin("dark");
     rt_end();
-    while (pip_wait_event(&ev, PIP_WAIT_FOREVER) != 1 || ev.type != PIP_EV_BUTTON ||
-           ev.value != PIP_EV_PRESS) {
-    }
-    if (ev.code == PIP_BTN_UP) {
-        return 7;
+    for (;;) {
+        if (pip_wait_event(&ev, PIP_WAIT_FOREVER) != 1) {
+            continue;
+        }
+        if (ev.type == PIP_EV_BUTTON && ev.code == RT_BTN_PUSH && ev.value == PIP_EV_PRESS) {
+            return 7;
+        }
+        if (ev.type == PIP_EV_DIAL) {
+            break;
+        }
     }
     __asm__ volatile(".word 0xe7f000f0");
     return 1;
