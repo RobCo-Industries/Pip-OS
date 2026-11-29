@@ -149,7 +149,7 @@ The kernel has one thread. While an image runs, the main loop does not. A blocki
 
 ### gfx
 
-`sys_gfx.c`: 15 drawing calls on a 320 by 240 back buffer at `0x00C00000`. `present` scales it by the largest whole factor, 2 at 640 by 480, into the framebuffer from RobCo-Core's `fb.h`. Text uses the RobCo-Core font. State: colour, clip, font and who owns the screen. A holotape starts with fresh state and the ROM gets its state back afterwards. When a ROM ends on a lit display, the boot console comes back. After a scroll, `rom.c` has the kernel write the boot text back before the image end hooks run, so this redraw is the one frame with the text. After the image end hooks, `rom.c` ends a blank the ROM left, scroll or not. `pipos_gfx_blank()` serves `power`. Pure code in `gfx_draw.c`, tested by `tests/host/test_gfx.c` and by golden PNGs in `tests/golden/`.
+`sys_gfx.c`: 15 drawing calls on a 320 by 240 back buffer at `0x00C00000`. `present` scales it by the largest whole factor, 2 at 640 by 480, into the framebuffer from RobCo-Core's `fb.h`. Text uses the RobCo-Core font. State: colour, clip, font and who owns the screen. A holotape starts with fresh state and the ROM gets its state back afterwards. When a ROM ends on a lit display, the boot console comes back. After a scroll, `rom.c` has the kernel write the boot text back before the image end hooks run, so this redraw is the one frame with the text. The screen has three states: off, on and light, a white screen. After the image end hooks, `rom.c` ends a blank or the light the ROM left, scroll or not, so the screen is on and shows the console. `pipos_gfx_blank()` serves `power`: op 2 gives off and op 3 gives on, from any state. `pipos_gfx_screen_set()` serves the `screen` maintenance command. In the light, `present` fills only the back buffer, as when off. Pure code in `gfx_draw.c`, tested by `tests/host/test_gfx.c` and by golden PNGs in `tests/golden/`.
 
 ### Display path
 
@@ -158,6 +158,7 @@ The kernel has one thread. While an image runs, the main loop does not. A blocki
 - HDMI: `present` scales the back buffer by 2 into the framebuffer, as before.
 - Panel: `present` compares the back buffer with the shadow, a copy of the last frame sent at `0x00C80000`. `gfx_dirty_rect()` in `gfx_draw.c` finds the smallest rectangle that holds every changed pixel the panel shows. At 0 and 180 degrees the panel shows the left 240 columns and the top 240 rows, so it looks only there, with the 320-pixel row stride. A change outside that window is never sent and never reaches the shadow. It skips equal rows from the top and the bottom, then looks for the leftmost and rightmost change in the rows between. RobCo-Core's `tft_present_px32_rect()` sends that rectangle in RGB565, and `gfx_copy_rect()` copies it into the shadow. An unchanged frame sends nothing.
 - The whole frame goes out after `tft_init()`, after `power` wakes the screen, after a ROM ends with the screen blanked, after a holotape returns and after a failed send.
+- The light: on HDMI the kernel clears the whole framebuffer to white. On the panel `pipos_display_light()` fills the console frame at `0x00D00000` with white and sends it as a change against the shadow. That buffer is free to use, since the next console redraw draws all of it again. The shadow then holds white, so the frame or the console that follows goes out as a change against white. Two changes wake the panel first, sleep out and display on, and then send the whole frame: off to on, and off to light. Light to on sends no wake.
 - A panic after `power` blanked the screen wakes the panel first: sleep out, display on, backlight on. Then the whole console frame goes out. `tft_sleep()` returns at once when the timer has stopped, and every SPI wait fails after 20 ms plus four byte times with no byte moved, so the panic path stays bounded. A failed panel call skips the rest of the wake; the frame is still sent. On HDMI the panic text lands on the black screen, since the console draws straight into the framebuffer.
 
 Cost on the wire: a rectangle of w by h pixels takes 11 bytes of window commands and `2 * w * h` bytes of pixels. At 9.62 MHz, the rate set for the default 10 MHz:
@@ -287,7 +288,7 @@ Before RobCo-Core `cab5f69`, `holo_attach()` blocked for the whole attach, up to
 
 The ILI9341 panel and the slot card share SPI0. RobCo-Core's slot driver enables the card's bus only around its own transfers and needs the panel idle then. The two never overlap:
 
-- Panel transfers start only in main context: `present` and `power` from a system call, boot text and the panic text from `pipos_screen_line()` and `pipos_panic()`, the script command `panic` from `pipos_poll()`. Pip-OS installs no interrupt handler that touches the display. The tick and the PCM interrupt belong to RobCo-Core and never use SPI0.
+- Panel transfers start only in main context: `present` and `power` from a system call, boot text and the panic text from `pipos_screen_line()` and `pipos_panic()`, the script commands `panic` and `screen` from `pipos_poll()`. Pip-OS installs no interrupt handler that touches the display. The tick and the PCM interrupt belong to RobCo-Core and never use SPI0.
 - Card reads happen only in main context too: each attach step and the mount in `pipos_slot_work()`, and the file system reads of `holo_enumerate` and `holo_launch`.
 - Main context runs one thing at a time, and no panel or card function calls `pipos_poll()` in the middle of a transfer. `holo_enumerate` calls `pipos_poll()` only between two files, after each read finished.
 
@@ -297,7 +298,7 @@ So a panel transfer can never start during a card read, and the reverse. The sam
 
 `main_loop()` in `main.c` runs `audio_poll()` and the group polls, then waits up to 20 ms for an input event. It prints one `ev=key` marker per event.
 
-The mini UART carries RobCo-Core's script channel. `script_command()` in `main.c` adds five commands, and `tftdump` and `holo` in test builds:
+The mini UART carries RobCo-Core's script channel. `script_command()` in `main.c` adds six commands, and `tftdump` and `holo` in test builds:
 
 | Command | Effect |
 |---|---|
@@ -305,6 +306,7 @@ The mini UART carries RobCo-Core's script channel. `script_command()` in `main.c
 | `state` | `ready rom heap_free files holo` |
 | `rtc` | The time the RTC chip holds |
 | `kill` | Ends the innermost running image with `umode_request_kill()` |
+| `screen [off\|on\|light]` | Reads or sets the screen state, see [BOOT.md](BOOT.md#maintenance-commands) |
 | `panic <reason>` | Takes the panic path |
 
 Every marker starts with `@RC stage=pipos` and follows [BOOT_PROTOCOL.md](https://github.com/RobCo-Industries/RobCo-Core/blob/dc51599eda2675bf145c0c22d402547b6c7d168d/docs/spec/BOOT_PROTOCOL.md#serial-markers). The full marker list is in [BOOT.md](BOOT.md#markers). Markers go to the PL011 only. Boot text goes to the screen and the PL011, through `pipos_screen_line()` in `screen.c`.

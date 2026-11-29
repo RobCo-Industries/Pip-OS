@@ -364,7 +364,11 @@ The kernel answers its own commands on the mini UART script channel, next to the
 | `state` | One line, `ready=<0\|1> rom=<0\|1> heap_free=<bytes> files=<n> holo=<0\|1> slot=<state>`, then `ok`. `ready=1` once the main loop runs. `files` counts the open file handles of the ROM and the holotape. `holo=1` while a holotape runs. `slot` is `off`, `empty`, `settling`, `mounted` or `bad`. |
 | `rtc` | One line, `rc=0 time=<ISO 8601>` with the time the RTC chip holds, or `rc=<error> time=none`, then `ok`. It reads the chip, not the software clock. `rc=-11` means no chip answered at boot. |
 | `kill` | Ends the innermost running image: the holotape if one runs, else the ROM. It prints `ev=holo_kill` or `ev=rom_kill` with `reason=killed code=1`. |
+| `screen` | One line, `state=<off\|on\|light>` with the screen state, then `ok`. It changes nothing. |
+| `screen off`, `screen on`, `screen light` | Sets the screen state, then replies as `screen` with the state after the command. A state the screen already has changes nothing. Any other word, or more than one, gets `err bad screen state`. |
 | `panic <reason>` | Takes the panic path with `<reason>` as the message. No status line follows. |
+
+The screen has a third state, light, a white screen. In this version only the `screen` command sets it. No button does. `power` with op 2 or 3 ends it, and so does a ROM's end, which shows the console.
 
 Test builds add `tftdump`, see [TESTING.md](TESTING.md#spi-panel), and `holo`, see [TESTING.md](TESTING.md#holotape-slot). Any other line that is not a RobCo-Core command gets `err unknown command`.
 

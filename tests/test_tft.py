@@ -394,3 +394,44 @@ def test_boot_text_after_a_rom_is_one_frame(board, tft_build, test_rom, tmp_path
         return end_sends(vm.markers(), 1)
 
     judged_sends(strict)
+
+
+def test_screen_light_on_the_panel(board, tft_build, test_rom, tmp_path, need_mtools):
+    """The screen command's light: one white frame, nothing for the same state, a wake from off."""
+    def strict():
+        image, model = tft_build
+        sd = card(tmp_path, display_cfg("backend = both"), {ROM: test_rom("screen_states")})
+        with boot(image, board, sd=sd, serial2=True, timeout=TIMEOUT) as vm:
+            def count():
+                return len(Sends(vm.markers()).sends())
+
+            def white():
+                view = panel_view(vm, model)
+                return all(px == 0xFFFF for row in view for px in row)
+
+            wait_rom(vm, "drawn", 1)
+            before = assert_panel_is_hdmi(vm, model, tmp_path)
+            assert script(vm, "screen light").lines == ["state=light"]
+            assert white()
+            assert screenshot(vm, tmp_path).getcolors() == [(640 * 480, (0xFF, 0xFF, 0xFF))]
+            n = count()
+            assert script(vm, "screen light").lines == ["state=light"]
+            # The markers come on the other port: a round trip first.
+            assert white()
+            assert count() == n, Sends(vm.markers()).sends()[n:]
+            assert script(vm, "screen on").lines == ["state=on"]
+            assert assert_panel_is_hdmi(vm, model, tmp_path).tobytes() == before.tobytes()
+            n = count()
+            assert script(vm, "screen off").lines == ["state=off"]
+            assert script(vm, "screen light").lines == ["state=light"]
+            wait_until(lambda: count() >= n + 2, vm)
+            woke = Sends(vm.markers()).sends()[n:]
+            assert [(m["why"], tuple(int(m[k]) for k in "xywh")) for m in woke] == \
+                [("wake", (0, 0, 0, 0)), ("full", (0, 0, W, H))], woke
+            assert white()
+            assert script(vm, "screen on").lines == ["state=on"]
+            assert_panel_is_hdmi(vm, model, tmp_path)
+            no_exception(vm)
+        return Sends(vm.markers())
+
+    judged_sends(strict)

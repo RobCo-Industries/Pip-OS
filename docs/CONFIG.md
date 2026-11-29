@@ -131,7 +131,7 @@ A free GPIO is one of 0, 1, 4, 12, 13, 19, 20, 21 and 25. D/C, reset and backlig
 |---|---|---|
 | `hdmi` | Boot text, frames, panic text | Not used |
 | `both` | Boot text, frames, panic text | The same frames, and a 40 by 15 copy of the boot text and panic text |
-| `tft` | Boot text and panic text. It keeps the console after boot and never shows a frame. `power` screen off turns it black. | Frames, boot text and panic text |
+| `tft` | Boot text and panic text. It keeps the console after boot and never shows a frame. `power` screen off turns it black. The light turns it white. Back on, it shows the console when no ROM runs or the ROM has not presented, else it stays black or white until the ROM ends. | Frames, boot text and panic text |
 
 ## Slot and panel
 
