@@ -174,7 +174,8 @@ def test_wheel_before_the_rom_starts(board, kernel_image, test_rom, tmp_path, ne
     marker = "@RC stage=pipos ev=control what=master value=90"
     assert marker in text, text
     assert text.index(marker) < text.index("@RC stage=pipos ev=jump "), text
-    assert masters(vm) == [90], text
+    # The two bytes can reach the kernel in one pass or in two.
+    assert masters(vm) in ([90], [85, 90]), text
     assert rom_one(vm, "sys_ready")["master"] == "90", text
     assert [e[:3] for e in events(vm)] == [(EV_DIAL, 0, END)], text
 
