@@ -72,6 +72,13 @@ static void show(int what)
     case GFX_SHOW_CONSOLE:
         show_console();
         break;
+    case GFX_SHOW_WHITE:
+        /* The whole framebuffer, the border around the surface too. */
+        if (fb_get() != NULL) {
+            fb_clear(fb_rgb(255, 255, 255));
+        }
+        pipos_display_light();
+        break;
     default:
         break;
     }
@@ -91,10 +98,40 @@ void pipos_gfx_blank(int on)
     }
 }
 
+/* After an image ends: a blank or the light ends, and no ROM runs, so the console shows. */
 void pipos_gfx_wake(void)
 {
     if (screen.blanked) {
-        pipos_gfx_blank(0); /* no ROM runs: this shows the console */
+        pipos_gfx_blank(0);
+    } else if (screen.light) {
+        pipos_gfx_screen_set(PIP_SCREEN_ON);
+    }
+}
+
+int pipos_gfx_screen(void)
+{
+    return gfx_screen_state(&screen);
+}
+
+void pipos_gfx_screen_set(int state)
+{
+    int before = gfx_screen_state(&screen);
+    int what;
+
+    if (state == before) {
+        return;
+    }
+    what = gfx_screen_set(&screen, state);
+    if (what == GFX_SHOW_NONE) {
+        return;
+    }
+    /* Wake first, so the picture reaches a lit panel. */
+    if (before == PIP_SCREEN_OFF) {
+        pipos_display_blank(0);
+    }
+    show(what);
+    if (state == PIP_SCREEN_OFF) {
+        pipos_display_blank(1);
     }
 }
 

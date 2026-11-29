@@ -28,6 +28,14 @@
 #define PIPOS_TFT_HZ_MAX    64000000u
 #define PIPOS_TFT_HZ_DEF    10000000u
 
+/* [input]: the limits of "Control settings" in PIPOS_ABI.md. */
+#define PIPOS_LONG_PUSH_MIN_MS   300u
+#define PIPOS_LONG_PUSH_MAX_MS   2000u
+#define PIPOS_POWER_HOLD_MIN_MS  1000u   /* 0 is valid too: the button never halts */
+#define PIPOS_POWER_HOLD_MAX_MS  10000u
+#define PIPOS_VOLUME_STEP_MIN    1u
+#define PIPOS_VOLUME_STEP_MAX    25u
+
 /* The panel's wiring and options. Defaults: TFT_CONFIG_DEFAULT of tft.h. */
 typedef struct {
     unsigned cs;            /* SPI0 chip select, 0 or 1 */
@@ -62,6 +70,9 @@ typedef struct {
     pipos_tft_settings_t tft;
     unsigned tft_bad;       /* backend and tft_* values refused, each reported once */
     int holo_slot;          /* [holotape] slot: 1 on, 0 off (the default) */
+    uint32_t long_push_ms;  /* [input] long_push_ms: the hold time of a long push */
+    uint32_t power_hold_ms; /* [input] power_hold_ms: the power button's hold, 0 for never */
+    unsigned volume_step;   /* [input] volume_step: the master's change per detent */
 } pipos_settings_t;
 
 /*

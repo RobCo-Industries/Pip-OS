@@ -4,6 +4,7 @@
 #include <robco/ini.h>
 #include <robco/klibc.h>
 
+#include "controls.h"
 #include "keyclick.h"
 #include "robco_config.h"
 
@@ -168,6 +169,9 @@ void pipos_settings_default(pipos_settings_t *s)
     s->tft.rotation = 90;
     s->tft.bgr = 1;
     s->tft.invert = 0;
+    s->long_push_ms = PIP_LONG_PUSH_MS;
+    s->power_hold_ms = PIP_POWER_HOLD_MS;
+    s->volume_step = PIP_VOLUME_STEP;
 }
 
 static void report(parse_ctx_t *p, const char *rc, const char *section, const char *key,
@@ -360,6 +364,26 @@ static int on_key(const char *section, const char *key, const char *value, unsig
     } else if (k_strcmp(section, "audio") == 0 && k_strcmp(key, "beep") == 0) {
         if (parse_bool(value, &v) == 0) {
             p->s.beep = v;
+        } else {
+            ok = 0;
+        }
+    } else if (k_strcmp(section, "input") == 0 && k_strcmp(key, "long_push_ms") == 0) {
+        if (parse_uint(value, PIPOS_LONG_PUSH_MAX_MS, &n) == 0 && n >= PIPOS_LONG_PUSH_MIN_MS) {
+            p->s.long_push_ms = n;
+        } else {
+            ok = 0;
+        }
+    } else if (k_strcmp(section, "input") == 0 && k_strcmp(key, "power_hold_ms") == 0) {
+        /* 0 means the button never halts. */
+        if (parse_uint(value, PIPOS_POWER_HOLD_MAX_MS, &n) == 0 &&
+            (n == 0 || n >= PIPOS_POWER_HOLD_MIN_MS)) {
+            p->s.power_hold_ms = n;
+        } else {
+            ok = 0;
+        }
+    } else if (k_strcmp(section, "input") == 0 && k_strcmp(key, "volume_step") == 0) {
+        if (parse_uint(value, PIPOS_VOLUME_STEP_MAX, &n) == 0 && n >= PIPOS_VOLUME_STEP_MIN) {
+            p->s.volume_step = (unsigned)n;
         } else {
             ok = 0;
         }

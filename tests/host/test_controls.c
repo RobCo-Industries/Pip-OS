@@ -1,0 +1,547 @@
+/*
+ * kernel/controls.c: the rules of the control layout of ABI 2.0 in
+ * PIPOS_ABI.md, with a clock the tests control.
+ */
+#include <stdint.h>
+
+#include <pipos/abi.h>
+
+#include "controls.h"
+#include "rc_test.h"
+
+#define N PIPOS_CTL_PUSH_OUT_MAX
+
+static pipos_ctl_push_t push(void)
+{
+    pipos_ctl_push_t p;
+
+    pipos_ctl_push_init(&p);
+    return p;
+}
+
+/* Press at t0, release at t1, check a full click. */
+static void check_click(pipos_ctl_push_t *p, uint32_t t0, uint32_t t1, uint32_t hold)
+{
+    pipos_ctl_ev_t o[N];
+
+    CHECK_EQ(pipos_ctl_push_key(p, INPUT_PRESS, t0, hold, o), 1);
+    CHECK_EQ(o[0].value, PIP_EV_PRESS);
+    CHECK_EQ(o[0].time_ms, t0);
+    CHECK_EQ(pipos_ctl_push_key(p, INPUT_RELEASE, t1, hold, o), 2);
+    CHECK_EQ(o[0].value, PIP_EV_RELEASE);
+    CHECK_EQ(o[0].time_ms, t1);
+    CHECK_EQ(o[1].value, PIP_EV_CLICK);
+    CHECK_EQ(o[1].time_ms, t1);
+}
+
+/* Press at t0, release at t1 with no poll, check a long push stamped at the release. */
+static void check_long(pipos_ctl_push_t *p, uint32_t t0, uint32_t t1, uint32_t hold)
+{
+    pipos_ctl_ev_t o[N];
+
+    CHECK_EQ(pipos_ctl_push_key(p, INPUT_PRESS, t0, hold, o), 1);
+    CHECK_EQ(pipos_ctl_push_key(p, INPUT_RELEASE, t1, hold, o), 2);
+    CHECK_EQ(o[0].value, PIP_EV_LONG);
+    CHECK_EQ(o[0].time_ms, t1);
+    CHECK_EQ(o[1].value, PIP_EV_RELEASE);
+    CHECK_EQ(o[1].time_ms, t1);
+}
+
+/* Press at t0, polls just before and at the hold time. */
+static void check_poll(uint32_t t0, uint32_t hold)
+{
+    pipos_ctl_push_t p = push();
+    pipos_ctl_ev_t o[N];
+
+    pipos_ctl_push_key(&p, INPUT_PRESS, t0, hold, o);
+    CHECK_EQ(pipos_ctl_push_poll(&p, t0 + hold - 1, hold, o), 0);
+    CHECK_EQ(pipos_ctl_push_poll(&p, t0 + hold, hold, o), 1);
+    CHECK_EQ(o[0].value, PIP_EV_LONG);
+    CHECK_EQ(o[0].time_ms, t0 + hold);
+    CHECK_EQ(pipos_ctl_push_poll(&p, t0 + hold + 50, hold, o), 0);
+    CHECK_EQ(pipos_ctl_push_key(&p, INPUT_RELEASE, t0 + hold + 100, hold, o), 1);
+    CHECK_EQ(o[0].value, PIP_EV_RELEASE);
+}
+
+TEST(constants)
+{
+    CHECK_EQ(PIP_EV_LONG, 2);
+    CHECK_EQ(PIP_EV_CLICK, 3);
+    CHECK_EQ(PIP_SCREEN_OFF, 0);
+    CHECK_EQ(PIP_SCREEN_ON, 1);
+    CHECK_EQ(PIP_SCREEN_LIGHT, 2);
+    CHECK_EQ(PIP_LONG_PUSH_MS, 600);
+    CHECK_EQ(PIP_POWER_HOLD_MS, 3000);
+    CHECK_EQ(PIP_VOLUME_STEP, 5);
+    CHECK_EQ(PIP_MODE_EXIT_MS, 1000);
+    CHECK_EQ(PIP_MODE_STAT, 0);
+    CHECK_EQ(PIP_MODE_INV, 1);
+    CHECK_EQ(PIP_MODE_DATA, 2);
+    CHECK_EQ(PIP_MODE_MAP, 3);
+    CHECK_EQ(PIP_MODE_RADIO, 4);
+    CHECK_EQ(PIP_MODE_COUNT, 5);
+    CHECK_EQ(PIP_DIAL_LIST, 0);
+    CHECK_EQ(PIP_DIAL_SUB, 1);
+    CHECK_EQ(PIP_DIAL_TUNE, 2);
+    CHECK_EQ(PIP_DIAL_COUNT, 3);
+}
+
+TEST(push_click)
+{
+    pipos_ctl_push_t p = push();
+
+    check_click(&p, 1000, 1599, 600);
+}
+
+TEST(push_long_by_poll)
+{
+    check_poll(1000, 600);
+}
+
+TEST(push_late_poll)
+{
+    pipos_ctl_push_t p = push();
+    pipos_ctl_ev_t o[N];
+
+    pipos_ctl_push_key(&p, INPUT_PRESS, 1000, 600, o);
+    CHECK_EQ(pipos_ctl_push_poll(&p, 4000, 600, o), 1);
+    CHECK_EQ(o[0].value, PIP_EV_LONG);
+    CHECK_EQ(o[0].time_ms, 4000);
+}
+
+TEST(push_late_release_stamps)
+{
+    pipos_ctl_push_t p = push();
+    pipos_ctl_ev_t o[N];
+
+    pipos_ctl_push_key(&p, INPUT_PRESS, 1000, 600, o);
+    CHECK_EQ(pipos_ctl_push_key(&p, INPUT_RELEASE, 5000, 600, o), 2);
+    CHECK_EQ(o[0].value, PIP_EV_LONG);
+    CHECK_EQ(o[0].time_ms, 5000);
+    CHECK_EQ(o[1].value, PIP_EV_RELEASE);
+    CHECK_EQ(o[1].time_ms, 5000);
+}
+
+/* Another event stamped at 3000 between the press and a late poll or release. */
+TEST(push_long_not_before_another_stamp)
+{
+    pipos_ctl_push_t p = push();
+    pipos_ctl_ev_t o[N];
+    uint32_t other = 3000;
+
+    pipos_ctl_push_key(&p, INPUT_PRESS, 1000, 600, o);
+    CHECK_EQ(pipos_ctl_push_poll(&p, 3500, 600, o), 1);
+    CHECK((int32_t)(o[0].time_ms - other) >= 0);
+    pipos_ctl_push_key(&p, INPUT_RELEASE, 3600, 600, o);
+
+    pipos_ctl_push_key(&p, INPUT_PRESS, 10000, 600, o);
+    other = 12000;
+    CHECK_EQ(pipos_ctl_push_key(&p, INPUT_RELEASE, 12500, 600, o), 2);
+    CHECK((int32_t)(o[0].time_ms - other) >= 0);
+    CHECK((int32_t)(o[1].time_ms - o[0].time_ms) >= 0);
+}
+
+TEST(push_release_taken_late)
+{
+    pipos_ctl_push_t p = push();
+
+    check_long(&p, 1000, 5000, 600);
+}
+
+TEST(push_edge)
+{
+    pipos_ctl_push_t p = push();
+
+    check_click(&p, 1000, 1599, 600);
+    check_long(&p, 2000, 2600, 600);
+}
+
+TEST(push_hold_is_argument)
+{
+    pipos_ctl_push_t p = push();
+
+    check_click(&p, 1000, 1299, 300);
+    check_long(&p, 2000, 2300, 300);
+    check_click(&p, 3000, 4999, 2000);
+    check_long(&p, 6000, 8000, 2000);
+    check_poll(1000, 300);
+    check_poll(1000, 2000);
+}
+
+TEST(push_across_image)
+{
+    pipos_ctl_push_t p = push();
+    pipos_ctl_ev_t o[N];
+
+    pipos_ctl_push_key(&p, INPUT_PRESS, 1000, 600, o);
+    pipos_ctl_push_image(&p);
+    CHECK_EQ(pipos_ctl_push_poll(&p, 90000, 600, o), 0);
+    CHECK_EQ(pipos_ctl_push_key(&p, INPUT_RELEASE, 91000, 600, o), 0);
+    check_click(&p, 92000, 92100, 600);
+}
+
+TEST(push_across_image_after_long)
+{
+    pipos_ctl_push_t p = push();
+    pipos_ctl_ev_t o[N];
+
+    pipos_ctl_push_key(&p, INPUT_PRESS, 1000, 600, o);
+    CHECK_EQ(pipos_ctl_push_poll(&p, 1600, 600, o), 1);
+    pipos_ctl_push_image(&p);
+    CHECK_EQ(pipos_ctl_push_key(&p, INPUT_RELEASE, 2000, 600, o), 0);
+    check_click(&p, 3000, 3100, 600);
+}
+
+TEST(push_image_while_up)
+{
+    pipos_ctl_push_t p = push();
+
+    pipos_ctl_push_image(&p);
+    check_click(&p, 1000, 1100, 600);
+}
+
+TEST(push_lost)
+{
+    pipos_ctl_push_t p = push();
+    pipos_ctl_ev_t o[N];
+
+    pipos_ctl_push_key(&p, INPUT_PRESS, 1000, 600, o);
+    CHECK_EQ(pipos_ctl_push_key(&p, INPUT_LOST, 1100, 600, o), 0);
+    CHECK_EQ(pipos_ctl_push_poll(&p, 9000, 600, o), 0);
+    CHECK_EQ(pipos_ctl_push_key(&p, INPUT_RELEASE, 9100, 600, o), 0);
+    check_click(&p, 10000, 10100, 600);
+}
+
+TEST(push_repeat_and_second_press)
+{
+    pipos_ctl_push_t p = push();
+    pipos_ctl_ev_t o[N];
+
+    pipos_ctl_push_key(&p, INPUT_PRESS, 1000, 600, o);
+    CHECK_EQ(pipos_ctl_push_key(&p, INPUT_REPEAT, 1200, 600, o), 0);
+    CHECK_EQ(pipos_ctl_push_key(&p, INPUT_PRESS, 1500, 600, o), 0);
+    CHECK_EQ(p.press_ms, 1000);
+    CHECK_EQ(pipos_ctl_push_poll(&p, 1600, 600, o), 1);
+    CHECK_EQ(o[0].time_ms, 1600);
+}
+
+TEST(push_clock_wrap)
+{
+    pipos_ctl_push_t p = push();
+    pipos_ctl_ev_t o[N];
+
+    pipos_ctl_push_key(&p, INPUT_PRESS, 0xFFFFFF00u, 600, o);
+    CHECK_EQ(pipos_ctl_push_poll(&p, 0x00000200u, 600, o), 1);
+    CHECK_EQ(o[0].value, PIP_EV_LONG);
+    CHECK_EQ(o[0].time_ms, 0x00000200u);
+}
+
+TEST(push_release_before_press)
+{
+    pipos_ctl_push_t p = push();
+
+    check_click(&p, 5000, 4000, 600);
+}
+
+TEST(screen_table)
+{
+    CHECK_EQ(pipos_ctl_screen_next(PIP_SCREEN_ON, PIPOS_CTL_BY_LIGHT), PIP_SCREEN_LIGHT);
+    CHECK_EQ(pipos_ctl_screen_next(PIP_SCREEN_ON, PIPOS_CTL_BY_POWER_CLICK), PIP_SCREEN_OFF);
+    CHECK_EQ(pipos_ctl_screen_next(PIP_SCREEN_ON, PIPOS_CTL_BY_POWER_OFF), PIP_SCREEN_OFF);
+    CHECK_EQ(pipos_ctl_screen_next(PIP_SCREEN_ON, PIPOS_CTL_BY_POWER_ON), PIP_SCREEN_ON);
+    CHECK_EQ(pipos_ctl_screen_next(PIP_SCREEN_LIGHT, PIPOS_CTL_BY_LIGHT), PIP_SCREEN_ON);
+    CHECK_EQ(pipos_ctl_screen_next(PIP_SCREEN_LIGHT, PIPOS_CTL_BY_POWER_CLICK), PIP_SCREEN_OFF);
+    CHECK_EQ(pipos_ctl_screen_next(PIP_SCREEN_LIGHT, PIPOS_CTL_BY_POWER_OFF), PIP_SCREEN_OFF);
+    CHECK_EQ(pipos_ctl_screen_next(PIP_SCREEN_LIGHT, PIPOS_CTL_BY_POWER_ON), PIP_SCREEN_ON);
+    CHECK_EQ(pipos_ctl_screen_next(PIP_SCREEN_OFF, PIPOS_CTL_BY_LIGHT), PIP_SCREEN_LIGHT);
+    CHECK_EQ(pipos_ctl_screen_next(PIP_SCREEN_OFF, PIPOS_CTL_BY_POWER_CLICK), PIP_SCREEN_ON);
+    CHECK_EQ(pipos_ctl_screen_next(PIP_SCREEN_OFF, PIPOS_CTL_BY_POWER_OFF), PIP_SCREEN_OFF);
+    CHECK_EQ(pipos_ctl_screen_next(PIP_SCREEN_OFF, PIPOS_CTL_BY_POWER_ON), PIP_SCREEN_ON);
+    CHECK_EQ(pipos_ctl_screen_next(3, PIPOS_CTL_BY_LIGHT), 3);
+    CHECK_EQ(pipos_ctl_screen_next(PIP_SCREEN_ON, 4), PIP_SCREEN_ON);
+}
+
+TEST(screen_event)
+{
+    CHECK_EQ(pipos_ctl_screen_event(PIPOS_CTL_BY_LIGHT), 1);
+    CHECK_EQ(pipos_ctl_screen_event(PIPOS_CTL_BY_POWER_CLICK), 1);
+    CHECK_EQ(pipos_ctl_screen_event(PIPOS_CTL_BY_POWER_OFF), 0);
+    CHECK_EQ(pipos_ctl_screen_event(PIPOS_CTL_BY_POWER_ON), 0);
+    CHECK_EQ(pipos_ctl_screen_event(4), 0);
+}
+
+TEST(light_key)
+{
+    CHECK_EQ(pipos_ctl_light_key(INPUT_PRESS), 1);
+    CHECK_EQ(pipos_ctl_light_key(INPUT_RELEASE), 0);
+    CHECK_EQ(pipos_ctl_light_key(INPUT_REPEAT), 0);
+    CHECK_EQ(pipos_ctl_light_key(INPUT_LOST), 0);
+}
+
+static pipos_ctl_power_t power(void)
+{
+    pipos_ctl_power_t p;
+
+    pipos_ctl_power_init(&p);
+    return p;
+}
+
+TEST(power_click)
+{
+    pipos_ctl_power_t p = power();
+
+    CHECK_EQ(pipos_ctl_power_key(&p, INPUT_PRESS, 0, 3000), PIPOS_CTL_POWER_NONE);
+    CHECK_EQ(pipos_ctl_power_key(&p, INPUT_RELEASE, 2999, 3000), PIPOS_CTL_POWER_CLICK);
+}
+
+static void check_halt(uint32_t hold)
+{
+    pipos_ctl_power_t p = power();
+
+    pipos_ctl_power_key(&p, INPUT_PRESS, 0, hold);
+    CHECK_EQ(pipos_ctl_power_poll(&p, hold - 1, hold), PIPOS_CTL_POWER_NONE);
+    CHECK_EQ(pipos_ctl_power_poll(&p, hold, hold), PIPOS_CTL_POWER_HALT);
+    CHECK_EQ(pipos_ctl_power_poll(&p, hold + 10, hold), PIPOS_CTL_POWER_NONE);
+    CHECK_EQ(pipos_ctl_power_key(&p, INPUT_RELEASE, hold + 20, hold), PIPOS_CTL_POWER_NONE);
+}
+
+TEST(power_halt)
+{
+    check_halt(3000);
+}
+
+TEST(power_hold_zero)
+{
+    pipos_ctl_power_t p = power();
+
+    pipos_ctl_power_key(&p, INPUT_PRESS, 0, 0);
+    CHECK_EQ(pipos_ctl_power_poll(&p, 60000, 0), PIPOS_CTL_POWER_NONE);
+    CHECK_EQ(pipos_ctl_power_key(&p, INPUT_RELEASE, 60001, 0), PIPOS_CTL_POWER_CLICK);
+}
+
+TEST(power_release_taken_late)
+{
+    pipos_ctl_power_t p = power();
+
+    pipos_ctl_power_key(&p, INPUT_PRESS, 0, 3000);
+    CHECK_EQ(pipos_ctl_power_key(&p, INPUT_RELEASE, 3000, 3000), PIPOS_CTL_POWER_NONE);
+}
+
+TEST(power_lost)
+{
+    pipos_ctl_power_t p = power();
+
+    pipos_ctl_power_key(&p, INPUT_PRESS, 0, 3000);
+    CHECK_EQ(pipos_ctl_power_key(&p, INPUT_LOST, 100, 3000), PIPOS_CTL_POWER_NONE);
+    CHECK_EQ(pipos_ctl_power_poll(&p, 90000, 3000), PIPOS_CTL_POWER_NONE);
+}
+
+TEST(power_hold_is_argument)
+{
+    check_halt(1000);
+    check_halt(10000);
+}
+
+TEST(wheel_net)
+{
+    int32_t seen = 10;
+
+    CHECK_EQ(pipos_ctl_wheel_net(&seen, 13), 3);
+    CHECK_EQ(pipos_ctl_wheel_net(&seen, 13), 0);
+    seen = INT32_MAX;
+    CHECK_EQ(pipos_ctl_wheel_net(&seen, INT32_MIN), 1);
+    CHECK_EQ(seen == INT32_MIN, 1);
+}
+
+TEST(volume_master)
+{
+    unsigned m = 50;
+
+    CHECK_EQ(pipos_ctl_volume_turn(&m, 1, 5), 1);
+    CHECK_EQ(m, 55);
+    m = 98;
+    CHECK_EQ(pipos_ctl_volume_turn(&m, 1, 5), 1);
+    CHECK_EQ(m, 100);
+    CHECK_EQ(pipos_ctl_volume_turn(&m, -1, 5), 1);
+    CHECK_EQ(m, 95);
+    CHECK_EQ(pipos_ctl_volume_turn(&m, 0, 5), 0);
+    CHECK_EQ(m, 95);
+}
+
+TEST(volume_at_limit)
+{
+    unsigned m = 100;
+
+    CHECK_EQ(pipos_ctl_volume_turn(&m, 3, 5), 1);
+    CHECK_EQ(m, 100);
+    m = 0;
+    CHECK_EQ(pipos_ctl_volume_turn(&m, -1, 5), 1);
+    CHECK_EQ(m, 0);
+}
+
+TEST(volume_large_counts)
+{
+    unsigned m = 50;
+
+    CHECK_EQ(pipos_ctl_volume_turn(&m, INT32_MAX, 25), 1);
+    CHECK_EQ(m, 100);
+    CHECK_EQ(pipos_ctl_volume_turn(&m, INT32_MIN, 25), 1);
+    CHECK_EQ(m, 0);
+}
+
+TEST(mode_position)
+{
+    int kept = PIPOS_CTL_MODE_NONE;
+
+    CHECK_EQ(pipos_ctl_mode_take(&kept, 3), 1);
+    CHECK_EQ(kept, 3);
+    CHECK_EQ(pipos_ctl_mode_take(&kept, 3), 0);
+    CHECK_EQ(pipos_ctl_mode_take(&kept, 5), 0);
+    CHECK_EQ(pipos_ctl_mode_take(&kept, -1), 0);
+    CHECK_EQ(kept, 3);
+    CHECK_EQ(pipos_ctl_mode_take(&kept, 0), 1);
+    CHECK_EQ(kept, 0);
+}
+
+TEST(mode_timer)
+{
+    pipos_ctl_mode_timer_t t;
+
+    pipos_ctl_mode_timer_reset(&t);
+    pipos_ctl_mode_timer_changed(&t, 0, 5000);
+    CHECK_EQ(pipos_ctl_mode_timer_due(&t, 90000), 0);
+    pipos_ctl_mode_timer_changed(&t, 1, 5000);
+    CHECK_EQ(pipos_ctl_mode_timer_due(&t, 5999), 0);
+    CHECK_EQ(pipos_ctl_mode_timer_due(&t, 6000), 1);
+}
+
+TEST(mode_timer_second_change)
+{
+    pipos_ctl_mode_timer_t t;
+
+    pipos_ctl_mode_timer_reset(&t);
+    pipos_ctl_mode_timer_changed(&t, 1, 5000);
+    pipos_ctl_mode_timer_changed(&t, 1, 5500);
+    CHECK_EQ(pipos_ctl_mode_timer_due(&t, 6000), 1);
+}
+
+TEST(mode_timer_reset)
+{
+    pipos_ctl_mode_timer_t t;
+
+    pipos_ctl_mode_timer_reset(&t);
+    pipos_ctl_mode_timer_changed(&t, 1, 5000);
+    pipos_ctl_mode_timer_reset(&t);
+    CHECK_EQ(pipos_ctl_mode_timer_due(&t, 5000), 0);
+    CHECK_EQ(pipos_ctl_mode_timer_due(&t, 6000), 0);
+    CHECK_EQ(pipos_ctl_mode_timer_due(&t, 90000), 0);
+}
+
+static int alias(uint8_t source, uint8_t type, uint16_t code, int32_t value,
+                 pipos_ctl_alias_t *out)
+{
+    input_event_t ev = { .type = type, .source = source, .code = code, .value = value };
+
+    out->type = 0xEE;
+    out->gesture = 0xEE;
+    out->code = 0xEEEE;
+    out->value = 77;
+    return pipos_ctl_alias(&ev, out);
+}
+
+static void check_act(uint8_t source, uint8_t type, uint16_t code, int32_t value,
+                      uint8_t want_type, uint8_t want_gesture, uint16_t want_code,
+                      int32_t want_value)
+{
+    pipos_ctl_alias_t a;
+
+    CHECK_EQ(alias(source, type, code, value, &a), PIPOS_CTL_ALIAS_ACT);
+    CHECK_EQ(a.type, want_type);
+    CHECK_EQ(a.gesture, want_gesture);
+    CHECK_EQ(a.code, want_code);
+    CHECK_EQ((int64_t)a.value, (int64_t)want_value);
+}
+
+static const uint16_t dev_keys[] = {
+    INPUT_KEY_UP, INPUT_KEY_DOWN, INPUT_KEY_LEFT, INPUT_KEY_RIGHT, INPUT_KEY_SELECT,
+    INPUT_KEY_BACK,
+};
+
+static void check_dev_keys(uint8_t s)
+{
+    pipos_ctl_alias_t a;
+    unsigned i;
+    unsigned c;
+
+    check_act(s, INPUT_EV_KEY, INPUT_KEY_UP, INPUT_PRESS, INPUT_EV_DIAL, 0, PIP_DIAL_LIST, -1);
+    check_act(s, INPUT_EV_KEY, INPUT_KEY_DOWN, INPUT_PRESS, INPUT_EV_DIAL, 0, PIP_DIAL_LIST, 1);
+    check_act(s, INPUT_EV_KEY, INPUT_KEY_LEFT, INPUT_PRESS, INPUT_EV_DIAL, 0, PIP_DIAL_SUB, -1);
+    check_act(s, INPUT_EV_KEY, INPUT_KEY_RIGHT, INPUT_PRESS, INPUT_EV_DIAL, 0, PIP_DIAL_SUB, 1);
+    check_act(s, INPUT_EV_KEY, INPUT_KEY_SELECT, INPUT_PRESS, INPUT_EV_KEY, PIPOS_CTL_TAP,
+              INPUT_KEY_DIAL_PUSH, 0);
+    check_act(s, INPUT_EV_KEY, INPUT_KEY_BACK, INPUT_PRESS, INPUT_EV_KEY, PIPOS_CTL_HOLD,
+              INPUT_KEY_DIAL_PUSH, 0);
+    for (i = 0; i < sizeof(dev_keys) / sizeof(dev_keys[0]); i++) {
+        CHECK_EQ(alias(s, INPUT_EV_KEY, dev_keys[i], INPUT_RELEASE, &a), PIPOS_CTL_ALIAS_DROP);
+        CHECK_EQ(a.value, 77);
+        CHECK_EQ(alias(s, INPUT_EV_KEY, dev_keys[i], INPUT_REPEAT, &a), PIPOS_CTL_ALIAS_DROP);
+        CHECK_EQ(alias(s, INPUT_EV_KEY, dev_keys[i], INPUT_LOST, &a), PIPOS_CTL_ALIAS_DROP);
+    }
+    for (c = '1'; c <= '5'; c++) {
+        check_act(s, INPUT_EV_CHAR, (uint16_t)c, 0, INPUT_EV_SWITCH, 0, 0, (int32_t)(c - '1'));
+    }
+    check_act(s, INPUT_EV_CHAR, '[', 0, INPUT_EV_DIAL, 0, PIP_DIAL_TUNE, -1);
+    check_act(s, INPUT_EV_CHAR, ']', 0, INPUT_EV_DIAL, 0, PIP_DIAL_TUNE, 1);
+    check_act(s, INPUT_EV_CHAR, '-', 0, INPUT_EV_DIAL, 0, PIPOS_CTL_DIAL_VOLUME, -1);
+    check_act(s, INPUT_EV_CHAR, '=', 0, INPUT_EV_DIAL, 0, PIPOS_CTL_DIAL_VOLUME, 1);
+    check_act(s, INPUT_EV_CHAR, 'l', 0, INPUT_EV_KEY, PIPOS_CTL_TAP, INPUT_KEY_LIGHT, 0);
+    check_act(s, INPUT_EV_CHAR, 'p', 0, INPUT_EV_KEY, PIPOS_CTL_TAP, INPUT_KEY_POWER, 0);
+    check_act(s, INPUT_EV_CHAR, 'P', 0, INPUT_EV_KEY, PIPOS_CTL_HOLD, INPUT_KEY_POWER, 0);
+    /* Every other event is itself. */
+    CHECK_EQ(alias(s, INPUT_EV_KEY, INPUT_KEY_F1, INPUT_PRESS, &a), PIPOS_CTL_ALIAS_PASS);
+    CHECK_EQ(alias(s, INPUT_EV_KEY, INPUT_KEY_F4, INPUT_PRESS, &a), PIPOS_CTL_ALIAS_PASS);
+    CHECK_EQ(alias(s, INPUT_EV_KEY, INPUT_KEY_DIAL_PUSH, INPUT_PRESS, &a), PIPOS_CTL_ALIAS_PASS);
+    CHECK_EQ(alias(s, INPUT_EV_KEY, INPUT_KEY_LIGHT, INPUT_PRESS, &a), PIPOS_CTL_ALIAS_PASS);
+    CHECK_EQ(alias(s, INPUT_EV_KEY, INPUT_KEY_POWER, INPUT_RELEASE, &a), PIPOS_CTL_ALIAS_PASS);
+    CHECK_EQ(alias(s, INPUT_EV_DIAL, 0, 1, &a), PIPOS_CTL_ALIAS_PASS);
+    CHECK_EQ(alias(s, INPUT_EV_SWITCH, 0, 2, &a), PIPOS_CTL_ALIAS_PASS);
+    CHECK_EQ(alias(s, INPUT_EV_CHAR, 'x', 0, &a), PIPOS_CTL_ALIAS_PASS);
+    CHECK_EQ(a.value, 77);
+}
+
+TEST(alias_dev_keys)
+{
+    check_dev_keys(INPUT_SRC_SERIAL);
+    check_dev_keys(INPUT_SRC_SCRIPT);
+}
+
+TEST(alias_other_sources_pass)
+{
+    static const uint8_t srcs[] = { INPUT_SRC_GPIO, INPUT_SRC_GPIOX };
+    pipos_ctl_alias_t a;
+    unsigned i;
+    unsigned k;
+
+    for (i = 0; i < 2; i++) {
+        for (k = 0; k < sizeof(dev_keys) / sizeof(dev_keys[0]); k++) {
+            CHECK_EQ(alias(srcs[i], INPUT_EV_KEY, dev_keys[k], INPUT_PRESS, &a),
+                     PIPOS_CTL_ALIAS_PASS);
+            CHECK_EQ(alias(srcs[i], INPUT_EV_KEY, dev_keys[k], INPUT_RELEASE, &a),
+                     PIPOS_CTL_ALIAS_PASS);
+        }
+        CHECK_EQ(alias(srcs[i], INPUT_EV_CHAR, '1', 0, &a), PIPOS_CTL_ALIAS_PASS);
+        CHECK_EQ(alias(srcs[i], INPUT_EV_CHAR, 'P', 0, &a), PIPOS_CTL_ALIAS_PASS);
+        CHECK_EQ(alias(srcs[i], INPUT_EV_CHAR, '=', 0, &a), PIPOS_CTL_ALIAS_PASS);
+        CHECK_EQ(a.value, 77);
+    }
+}
+
+TEST(alias_chars_outside_pass)
+{
+    pipos_ctl_alias_t a;
+
+    CHECK_EQ(alias(INPUT_SRC_SERIAL, INPUT_EV_CHAR, '0', 0, &a), PIPOS_CTL_ALIAS_PASS);
+    CHECK_EQ(alias(INPUT_SRC_SERIAL, INPUT_EV_CHAR, '6', 0, &a), PIPOS_CTL_ALIAS_PASS);
+    CHECK_EQ(alias(INPUT_SRC_SCRIPT, INPUT_EV_CHAR, '0', 0, &a), PIPOS_CTL_ALIAS_PASS);
+    CHECK_EQ(alias(INPUT_SRC_SCRIPT, INPUT_EV_CHAR, '6', 0, &a), PIPOS_CTL_ALIAS_PASS);
+}

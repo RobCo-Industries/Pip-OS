@@ -316,6 +316,15 @@ TEST(set_keys_and_sections)
     CHECK(same5(&lv, 1, 2, 10, 4, 20));
 }
 
+TEST(set_refuses_input)
+{
+    pipos_levels_t lv;
+
+    set5(&lv, 1, 2, 3, 4, 5);
+    CHECK_STR(rd("[input]\nvolume_step = 5\n", &lv), "key");
+    CHECK(same5(&lv, 1, 2, 3, 4, 5));
+}
+
 TEST(set_syntax_and_size)
 {
     pipos_levels_t lv;

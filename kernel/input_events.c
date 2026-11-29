@@ -51,7 +51,9 @@ int pipos_input_map(const input_event_t *ev, pip_event_t *out)
         out->time_ms = 0;
         return 1;
     }
-    if (ev->type == INPUT_EV_DIAL && ev->value != 0) {
+    /* One dial in this ABI: dial 0, the one read_dial() reads. A turn of
+     * another dial, which only the script channel can send here, is dropped. */
+    if (ev->type == INPUT_EV_DIAL && ev->code == 0 && ev->value != 0) {
         out->type = PIP_EV_DIAL;
         out->code = 0;
         out->value = ev->value;

@@ -1036,6 +1036,113 @@ TEST(screen_ownership_and_blank)
     CHECK_EQ(gfx_screen_blank(&sc, 0), GFX_SHOW_CONSOLE);
 }
 
+/* A ROM that started and, if presented, called present once. */
+static void screen_rom(gfx_screen_t *sc, int presented)
+{
+    memset(sc, 0, sizeof(*sc));
+    gfx_screen_start(sc, PIP_KIND_ROM);
+    if (presented) {
+        (void)gfx_screen_present(sc);
+    }
+}
+
+TEST(screen_state_results)
+{
+    gfx_screen_t sc;
+
+    memset(&sc, 0, sizeof(sc));
+    CHECK_EQ(gfx_screen_state(&sc), PIP_SCREEN_ON);
+    CHECK_EQ(gfx_screen_set(&sc, PIP_SCREEN_OFF), GFX_SHOW_BLACK);
+    CHECK_EQ(gfx_screen_state(&sc), PIP_SCREEN_OFF);
+    CHECK_EQ(gfx_screen_set(&sc, PIP_SCREEN_LIGHT), GFX_SHOW_WHITE);
+    CHECK_EQ(gfx_screen_state(&sc), PIP_SCREEN_LIGHT);
+    CHECK_EQ(sc.blanked, 0);
+    /* On with no image: the console. */
+    CHECK_EQ(gfx_screen_set(&sc, PIP_SCREEN_ON), GFX_SHOW_CONSOLE);
+    CHECK_EQ(gfx_screen_state(&sc), PIP_SCREEN_ON);
+    /* The same state again gives the same result. */
+    CHECK_EQ(gfx_screen_set(&sc, PIP_SCREEN_ON), GFX_SHOW_CONSOLE);
+    /* A ROM that has not presented: the console. */
+    screen_rom(&sc, 0);
+    CHECK_EQ(gfx_screen_set(&sc, PIP_SCREEN_LIGHT), GFX_SHOW_WHITE);
+    CHECK_EQ(gfx_screen_set(&sc, PIP_SCREEN_ON), GFX_SHOW_CONSOLE);
+    /* After a present: the back buffer. */
+    screen_rom(&sc, 1);
+    CHECK_EQ(gfx_screen_set(&sc, PIP_SCREEN_LIGHT), GFX_SHOW_WHITE);
+    CHECK_EQ(gfx_screen_set(&sc, PIP_SCREEN_ON), GFX_SHOW_BACK);
+    CHECK_EQ(gfx_screen_set(&sc, PIP_SCREEN_OFF), GFX_SHOW_BLACK);
+    CHECK_EQ(gfx_screen_set(&sc, PIP_SCREEN_ON), GFX_SHOW_BACK);
+}
+
+TEST(screen_state_bad_value)
+{
+    static const int bad[] = { -1, 3, 4, 255 };
+    static const int states[] = { PIP_SCREEN_OFF, PIP_SCREEN_ON, PIP_SCREEN_LIGHT };
+    gfx_screen_t sc, before;
+    unsigned i, j;
+
+    for (i = 0; i < sizeof(states) / sizeof(states[0]); i++) {
+        for (j = 0; j < sizeof(bad) / sizeof(bad[0]); j++) {
+            screen_rom(&sc, 1);
+            (void)gfx_screen_set(&sc, states[i]);
+            before = sc;
+            CHECK_EQ(gfx_screen_set(&sc, bad[j]), GFX_SHOW_NONE);
+            CHECK_EQ(gfx_screen_state(&sc), states[i]);
+            CHECK(memcmp(&sc, &before, sizeof(sc)) == 0);
+        }
+    }
+}
+
+TEST(screen_light_present_and_end)
+{
+    gfx_screen_t sc;
+
+    /* The light keeps the display: present only fills the back buffer. */
+    screen_rom(&sc, 0);
+    CHECK_EQ(gfx_screen_set(&sc, PIP_SCREEN_LIGHT), GFX_SHOW_WHITE);
+    CHECK_EQ(gfx_screen_present(&sc), GFX_SHOW_NONE);
+    CHECK_EQ(gfx_screen_set(&sc, PIP_SCREEN_ON), GFX_SHOW_BACK);
+    /* A ROM that ends in the light shows nothing and keeps the state. */
+    CHECK_EQ(gfx_screen_set(&sc, PIP_SCREEN_LIGHT), GFX_SHOW_WHITE);
+    CHECK_EQ(gfx_screen_end(&sc, PIP_KIND_ROM), GFX_SHOW_NONE);
+    CHECK_EQ(gfx_screen_state(&sc), PIP_SCREEN_LIGHT);
+    CHECK_EQ(sc.depth, 0);
+    /* A holotape's start and end leave the state alone. */
+    screen_rom(&sc, 1);
+    CHECK_EQ(gfx_screen_set(&sc, PIP_SCREEN_LIGHT), GFX_SHOW_WHITE);
+    gfx_screen_start(&sc, PIP_KIND_HOLOTAPE);
+    CHECK_EQ(gfx_screen_state(&sc), PIP_SCREEN_LIGHT);
+    CHECK_EQ(gfx_screen_end(&sc, PIP_KIND_HOLOTAPE), GFX_SHOW_NONE);
+    CHECK_EQ(gfx_screen_state(&sc), PIP_SCREEN_LIGHT);
+    CHECK_EQ(gfx_screen_set(&sc, PIP_SCREEN_OFF), GFX_SHOW_BLACK);
+    gfx_screen_start(&sc, PIP_KIND_HOLOTAPE);
+    CHECK_EQ(gfx_screen_end(&sc, PIP_KIND_HOLOTAPE), GFX_SHOW_NONE);
+    CHECK_EQ(gfx_screen_state(&sc), PIP_SCREEN_OFF);
+}
+
+/* power with op 2 and 3 follows the state table of controls.c. */
+TEST(screen_blank_follows_controls)
+{
+    static const int states[] = { PIP_SCREEN_OFF, PIP_SCREEN_ON, PIP_SCREEN_LIGHT };
+    gfx_screen_t sc;
+    unsigned i;
+
+    for (i = 0; i < sizeof(states) / sizeof(states[0]); i++) {
+        screen_rom(&sc, 1);
+        (void)gfx_screen_set(&sc, states[i]);
+        (void)gfx_screen_blank(&sc, 1);
+        CHECK_EQ(gfx_screen_state(&sc),
+                 (int)pipos_ctl_screen_next((unsigned)states[i], PIPOS_CTL_BY_POWER_OFF));
+        CHECK(!(sc.blanked && sc.light));
+        screen_rom(&sc, 1);
+        (void)gfx_screen_set(&sc, states[i]);
+        (void)gfx_screen_blank(&sc, 0);
+        CHECK_EQ(gfx_screen_state(&sc),
+                 (int)pipos_ctl_screen_next((unsigned)states[i], PIPOS_CTL_BY_POWER_ON));
+        CHECK(!(sc.blanked && sc.light));
+    }
+}
+
 /* ---- dirty rectangle ---------------------------------------------------- */
 
 #define DW 320u

@@ -1,0 +1,166 @@
+/*
+ * The rules of the control layout of ABI 2.0 as pure functions: the list
+ * push, the three screen states, the flashlight and power buttons, the
+ * volume wheel, the mode selector and the development keys. No kernel
+ * code calls them yet: Pip-OS still implements the input of ABI 1.6.
+ * State lives in structs the caller owns. Times are on the tick_ms()
+ * clock, wrap at 2^32 and compare by their signed difference.
+ * The caller feeds every waiting key event before it calls a _poll
+ * function, and passes as a key's stamp the time of the first read that
+ * showed the key in its new state.
+ * The host tests drive these rules directly.
+ */
+#ifndef PIPOS_CONTROLS_H
+#define PIPOS_CONTROLS_H
+
+#include <stdint.h>
+
+#include <pipos/abi.h>
+#include <robco/input.h>
+
+/*
+ * Names of PIPOS_ABI.md for ABI 2.0, with its numbers. abi.h takes them
+ * over when the kernel implements that version.
+ */
+#define PIP_EV_LONG 2
+#define PIP_EV_CLICK 3
+#define PIP_SCREEN_OFF 0
+#define PIP_SCREEN_ON 1
+#define PIP_SCREEN_LIGHT 2
+#define PIP_LONG_PUSH_MS 600
+#define PIP_POWER_HOLD_MS 3000
+#define PIP_VOLUME_STEP 5
+#define PIP_MODE_EXIT_MS 1000
+#define PIP_MODE_STAT 0
+#define PIP_MODE_INV 1
+#define PIP_MODE_DATA 2
+#define PIP_MODE_MAP 3
+#define PIP_MODE_RADIO 4
+#define PIP_MODE_COUNT 5
+#define PIP_DIAL_LIST 0
+#define PIP_DIAL_SUB 1
+#define PIP_DIAL_TUNE 2
+#define PIP_DIAL_COUNT 3
+
+#define PIPOS_CTL_DIAL_VOLUME   3       /* the library dial index of the volume wheel: never a dial of the ABI */
+#define PIPOS_CTL_MODE_NONE     (-1)    /* no position taken since boot */
+#define PIPOS_CTL_PUSH_OUT_MAX  2       /* events one key value of the push can make */
+
+/* The list push. */
+typedef struct pipos_ctl_ev {
+    int32_t value;      /* PIP_EV_RELEASE, PIP_EV_PRESS, PIP_EV_LONG or PIP_EV_CLICK */
+    uint32_t time_ms;
+} pipos_ctl_ev_t;
+
+typedef struct pipos_ctl_push {
+    uint8_t down;       /* a press is in progress */
+    uint8_t long_sent;  /* its PIP_EV_LONG went out */
+    uint8_t dead;       /* it was down at an image start or end: it sends nothing more */
+    uint32_t press_ms;  /* the stamp of the press */
+} pipos_ctl_push_t;
+
+void pipos_ctl_push_init(pipos_ctl_push_t *p);
+
+/*
+ * One key value of the push with its stamp. Writes the events to send in
+ * order and returns how many: 0, 1 or 2. A press ends as a click or as a
+ * long push, never both. The spec has no rule for a lost push, since it
+ * sits on a pin of the board: INPUT_LOST ends the press and sends nothing.
+ * A long push found at a release that no poll saw first goes out before
+ * the release, both with the release's stamp.
+ */
+unsigned pipos_ctl_push_key(pipos_ctl_push_t *p, int32_t value, uint32_t t_ms,
+                            uint32_t long_push_ms, pipos_ctl_ev_t out[PIPOS_CTL_PUSH_OUT_MAX]);
+
+/*
+ * Time passed with no key event. Writes at most one event, returns 0 or 1.
+ * A long push is stamped now_ms, the time it is found: the press plus the
+ * hold time when the poll comes then, later when it comes late.
+ */
+unsigned pipos_ctl_push_poll(pipos_ctl_push_t *p, uint32_t now_ms, uint32_t long_push_ms,
+                             pipos_ctl_ev_t *out);
+
+/* An image start or end: a push that is down sends nothing more. */
+void pipos_ctl_push_image(pipos_ctl_push_t *p);
+
+/* The three screen states. */
+enum {
+    PIPOS_CTL_BY_LIGHT,         /* a press of the flashlight button */
+    PIPOS_CTL_BY_POWER_CLICK,   /* a power click */
+    PIPOS_CTL_BY_POWER_OFF,     /* power with op 2 */
+    PIPOS_CTL_BY_POWER_ON,      /* power with op 3 */
+};
+
+/* The state after cause. A bad state or cause returns state. */
+unsigned pipos_ctl_screen_next(unsigned state, unsigned cause);
+
+/* 1 when the image hears of the change: the two buttons. */
+int pipos_ctl_screen_event(unsigned cause);
+
+/* The flashlight acts at its press only: 1 for INPUT_PRESS. */
+int pipos_ctl_light_key(int32_t value);
+
+enum { PIPOS_CTL_POWER_NONE, PIPOS_CTL_POWER_CLICK, PIPOS_CTL_POWER_HALT };
+
+typedef struct pipos_ctl_power {
+    uint8_t down;
+    uint32_t press_ms;
+} pipos_ctl_power_t;
+
+void pipos_ctl_power_init(pipos_ctl_power_t *p);
+
+/*
+ * One key value of the power button. A release held power_hold_ms or more
+ * that no poll saw does nothing: the kernel cannot know how long the
+ * button was down, and a halt cannot be undone. The spec has no rule for
+ * it. INPUT_LOST ends the press with no click and no halt.
+ */
+unsigned pipos_ctl_power_key(pipos_ctl_power_t *p, int32_t value, uint32_t t_ms,
+                             uint32_t power_hold_ms);
+
+/* HALT once the button is held power_hold_ms, unless that is 0. */
+unsigned pipos_ctl_power_poll(pipos_ctl_power_t *p, uint32_t now_ms, uint32_t power_hold_ms);
+
+/* The net detents since the last look, then stores total in *seen. Wraps. */
+int32_t pipos_ctl_wheel_net(int32_t *seen, int32_t total);
+
+/*
+ * Moves *master by net * step, kept in 0 to PIP_VOLUME_MAX. Returns 0 for
+ * net 0, else 1, also at a limit.
+ */
+int pipos_ctl_volume_turn(unsigned *master, int32_t net, unsigned step);
+
+/*
+ * Stores pos and returns 1 when pos is a position of the spec and differs
+ * from *kept. Positions above PIP_MODE_COUNT - 1 are ignored.
+ */
+int pipos_ctl_mode_take(int *kept, int32_t pos);
+
+typedef struct pipos_ctl_mode_timer {
+    uint8_t armed;
+    uint32_t start_ms;
+} pipos_ctl_mode_timer_t;
+
+void pipos_ctl_mode_timer_reset(pipos_ctl_mode_timer_t *t);
+
+/* A position taken while a tape runs arms the timer, once. */
+void pipos_ctl_mode_timer_changed(pipos_ctl_mode_timer_t *t, int tape_running, uint32_t t_ms);
+
+/* 1 when armed and PIP_MODE_EXIT_MS or more have passed. */
+int pipos_ctl_mode_timer_due(const pipos_ctl_mode_timer_t *t, uint32_t now_ms);
+
+/* The development keys of the serial console and the script channel. */
+enum { PIPOS_CTL_ALIAS_PASS, PIPOS_CTL_ALIAS_ACT, PIPOS_CTL_ALIAS_DROP };
+enum { PIPOS_CTL_TAP = 1, PIPOS_CTL_HOLD };
+
+typedef struct pipos_ctl_alias {
+    uint8_t type;       /* INPUT_EV_KEY, INPUT_EV_DIAL or INPUT_EV_SWITCH */
+    uint8_t gesture;    /* a key only: PIPOS_CTL_TAP or PIPOS_CTL_HOLD, else 0 */
+    uint16_t code;      /* the key code, the dial index or the switch index */
+    int32_t value;      /* a dial: -1 or 1. A switch: the position. A key: 0. */
+} pipos_ctl_alias_t;
+
+/* ACT writes the control's event to *out. PASS and DROP leave it alone. */
+int pipos_ctl_alias(const input_event_t *ev, pipos_ctl_alias_t *out);
+
+#endif

@@ -78,22 +78,46 @@ int gfx_screen_end(gfx_screen_t *sc, int kind)
         return GFX_SHOW_NONE;
     }
     sc->shown = 0;
-    return sc->blanked ? GFX_SHOW_NONE : GFX_SHOW_CONSOLE;
+    return gfx_screen_state(sc) == PIP_SCREEN_ON ? GFX_SHOW_CONSOLE : GFX_SHOW_NONE;
 }
 
 int gfx_screen_present(gfx_screen_t *sc)
 {
     sc->shown = 1;
-    return sc->blanked ? GFX_SHOW_NONE : GFX_SHOW_BACK;
+    return gfx_screen_state(sc) == PIP_SCREEN_ON ? GFX_SHOW_BACK : GFX_SHOW_NONE;
+}
+
+int gfx_screen_state(const gfx_screen_t *sc)
+{
+    if (sc->light) {
+        return PIP_SCREEN_LIGHT;
+    }
+    return sc->blanked ? PIP_SCREEN_OFF : PIP_SCREEN_ON;
+}
+
+int gfx_screen_set(gfx_screen_t *sc, int state)
+{
+    switch (state) {
+    case PIP_SCREEN_OFF:
+        sc->blanked = 1;
+        sc->light = 0;
+        return GFX_SHOW_BLACK;
+    case PIP_SCREEN_LIGHT:
+        sc->blanked = 0;
+        sc->light = 1;
+        return GFX_SHOW_WHITE;
+    case PIP_SCREEN_ON:
+        sc->blanked = 0;
+        sc->light = 0;
+        return sc->depth > 0 && sc->shown ? GFX_SHOW_BACK : GFX_SHOW_CONSOLE;
+    default:
+        return GFX_SHOW_NONE;
+    }
 }
 
 int gfx_screen_blank(gfx_screen_t *sc, int on)
 {
-    sc->blanked = on != 0;
-    if (sc->blanked) {
-        return GFX_SHOW_BLACK;
-    }
-    return sc->depth > 0 && sc->shown ? GFX_SHOW_BACK : GFX_SHOW_CONSOLE;
+    return gfx_screen_set(sc, on ? PIP_SCREEN_OFF : PIP_SCREEN_ON);
 }
 
 void gfx_set_color(gfx_surface_t *s, uint32_t fg, uint32_t bg)

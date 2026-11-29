@@ -394,3 +394,68 @@ def test_boot_text_after_a_rom_is_one_frame(board, tft_build, test_rom, tmp_path
         return end_sends(vm.markers(), 1)
 
     judged_sends(strict)
+
+
+def test_screen_light_on_the_panel(board, tft_build, test_rom, tmp_path, need_mtools):
+    """The screen command's light: one white frame, nothing for the same state, a wake from off."""
+    def strict():
+        image, model = tft_build
+        sd = card(tmp_path, display_cfg("backend = both"), {ROM: test_rom("screen_states")})
+        with boot(image, board, sd=sd, serial2=True, timeout=TIMEOUT) as vm:
+            def count():
+                return len(Sends(vm.markers()).sends())
+
+            def white():
+                view = panel_view(vm, model)
+                return all(px == 0xFFFF for row in view for px in row)
+
+            wait_rom(vm, "drawn", 1)
+            before = assert_panel_is_hdmi(vm, model, tmp_path)
+            assert script(vm, "screen light").lines == ["state=light"]
+            assert white()
+            assert screenshot(vm, tmp_path).getcolors() == [(640 * 480, (0xFF, 0xFF, 0xFF))]
+            n = count()
+            assert script(vm, "screen light").lines == ["state=light"]
+            # The markers come on the other port: a round trip first.
+            assert white()
+            assert count() == n, Sends(vm.markers()).sends()[n:]
+            assert script(vm, "screen on").lines == ["state=on"]
+            assert assert_panel_is_hdmi(vm, model, tmp_path).tobytes() == before.tobytes()
+            n = count()
+            assert script(vm, "screen off").lines == ["state=off"]
+            assert script(vm, "screen light").lines == ["state=light"]
+            wait_until(lambda: count() >= n + 2, vm)
+            woke = Sends(vm.markers()).sends()[n:]
+            assert [(m["why"], tuple(int(m[k]) for k in "xywh")) for m in woke] == \
+                [("wake", (0, 0, 0, 0)), ("full", (0, 0, W, H))], woke
+            assert white()
+            assert script(vm, "screen on").lines == ["state=on"]
+            assert_panel_is_hdmi(vm, model, tmp_path)
+            no_exception(vm)
+        return Sends(vm.markers())
+
+    judged_sends(strict)
+
+
+@pytest.mark.parametrize("rotation", [90, 0])
+def test_screen_light_fills_the_whole_panel(board, tft_build, test_rom, tmp_path, need_mtools,
+                                            rotation):
+    """Every pixel of the panel model is white in the light, the strip below a portrait
+    picture too, and after screen on the panel model is as before the light."""
+    def strict():
+        image, model = tft_build
+        sd = card(tmp_path, display_cfg(f"backend = both\ntft_rotation = {rotation}"),
+                  {ROM: test_rom("screen_states")})
+        with boot(image, board, sd=sd, serial2=True, timeout=TIMEOUT) as vm:
+            wait_rom(vm, "drawn", 1)
+            before = panel_view(vm, model, rotation=rotation)
+            assert script(vm, "screen light").lines == ["state=light"]
+            lit = panel_view(vm, model, rotation=rotation)
+            bad = [(x, y) for y, row in enumerate(lit) for x, px in enumerate(row) if px != 0xFFFF]
+            assert not bad, f"{len(bad)} pixels not white, first {bad[:5]}"
+            assert script(vm, "screen on").lines == ["state=on"]
+            assert panel_view(vm, model, rotation=rotation) == before
+            no_exception(vm)
+        return Sends(vm.markers())
+
+    judged_sends(strict)

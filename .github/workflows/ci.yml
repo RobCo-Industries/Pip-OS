@@ -13,7 +13,7 @@ jobs:
   ci:
     # The commit and the image tag must match the external/robco-core
     # submodule and its ci/IMAGE_TAG. `make check-pins` checks both.
-    uses: RobCo-Industries/RobCo-Core/.github/workflows/robco-ci.yml@157d496dbf0c742ed6e9fdcfa73cb30374504be5
+    uses: RobCo-Industries/RobCo-Core/.github/workflows/robco-ci.yml@dc51599eda2675bf145c0c22d402547b6c7d168d
     with:
       image-tag: ba6372158e4b
       make-targets: all test-host
