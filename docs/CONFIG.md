@@ -35,6 +35,9 @@ beep = yes
 | `audio` | `beep` | `yes`, `no`, `true`, `false`, `on`, `off`, `1`, `0`, any case | `yes` | Beep once at power-on |
 | `audio` | `system_sound` | A boolean, as `beep` | `no` | The system sound. At power-on the kernel moves the audio rest level to the midpoint with the library's ramp, then plays the soft beep instead of the square beep if `beep` is on. Card work and typed boot lines then make disk clicks. See [BOOT.md](BOOT.md#the-system-sound) and [the disk click](BOOT.md#the-disk-click). |
 | `audio` | `key_click` | A boolean, as `beep` | `no` | The old name of `system_sound`, still read. When both are in the file, a valid `system_sound` line wins, in either order. |
+| `input` | `long_push_ms` | 300 to 2000 | `600` | In ABI 2.0, the hold time of a long push, in milliseconds. See [Control settings](https://github.com/RobCo-Industries/RobCo-Core/blob/dc51599eda2675bf145c0c22d402547b6c7d168d/docs/spec/PIPOS_ABI.md#control-settings). This version of Pip-OS reads it, checks it and shows it in `ev=config`. Nothing uses it yet. |
+| `input` | `power_hold_ms` | 0, or 1000 to 10000 | `3000` | In ABI 2.0, the time the power button stays down before Pip-OS halts, in milliseconds. 0 means the button never halts. This version of Pip-OS reads it, checks it and shows it in `ev=config`. Nothing uses it yet. |
+| `input` | `volume_step` | 1 to 25 | `5` | In ABI 2.0, the change of the master for one detent of the volume wheel. This version of Pip-OS reads it, checks it and shows it in `ev=config`. Nothing uses it yet. |
 
 Numbers are unsigned decimal. A `+` sign is accepted.
 
@@ -77,7 +80,7 @@ recordings = 60
 games = 55
 ```
 
-- It holds one section, `[audio]`, and up to five keys: `volume`, `radio`, `sfx`, `recordings` and `games`. Each is a whole number from 0 to 100 in decimal digits. Leading zeros are fine. Comments and blank lines are fine.
+- It holds one section, `[audio]`, and up to five keys: `volume`, `radio`, `sfx`, `recordings` and `games`. It never holds the `[input]` keys. Each is a whole number from 0 to 100 in decimal digits. Leading zeros are fine. Comments and blank lines are fine.
 - The kernel reads it right after `PIPOS.CFG` and before its first sound. The values come in this order: the built-in values, 100 for the master, 30 for `radio`, 100 for `sfx`, 80 for `recordings` and 50 for `games`, then `PIPOS.CFG`, then `PIPOS.SET`. A key in `PIPOS.SET` wins. A key it lacks keeps the value of `PIPOS.CFG`.
 - The `ev=config` summary shows the values of `PIPOS.CFG` alone. The gain on the next `ev=audio` start line shows the stored levels.
 - A stored file keeps its five numbers after an update, so the built-in levels of a new version do not reach that card.
@@ -167,9 +170,9 @@ No configuration problem stops the boot. The kernel prints one marker per proble
 The summary marker:
 
 ```
-@RC stage=pipos ev=config rc=ok path=/PIPBOY/PIPOS.CFG line=0 scheme=amber line_delay_ms=150 volume=80 beep=1 char_delay_ms=0 key_click=0 radio=30 sfx=100 recordings=80 games=50
+@RC stage=pipos ev=config rc=ok path=/PIPBOY/PIPOS.CFG line=0 scheme=amber line_delay_ms=150 volume=80 beep=1 char_delay_ms=0 key_click=0 radio=30 sfx=100 recordings=80 games=50 long_push_ms=600 power_hold_ms=3000 volume_step=5
 ```
 
-The last four fields are the four sound levels.
+The four fields from `radio` to `games` are the four sound levels. The last three are the `[input]` values.
 
 On a syntax error, keys before the bad line may already have printed `unknown` or `badvalue` markers. None of them applies.
