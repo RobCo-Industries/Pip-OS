@@ -27,40 +27,54 @@
 #define PIPOS_DEBOUNCE_MS       20
 
 /*
- * Button and dial pins (BCM numbers). Each button ties its pin to ground
- * and uses the internal pull-up. The defaults are the example mapping of
- * RobCo-Core's examples/input. Override any of them with -D or here.
+ * Encoder pins (BCM numbers). They follow the table "Pip-Boy controls" of
+ * RobCo-Core's docs/spec/BOARD_SUPPORT.md. Each line ties its pin to ground
+ * through the part's contact and uses the internal pull-up. Swapping A and
+ * B turns a knob the other way. Override any of them with -D or here.
  */
-#ifndef PIPOS_PIN_UP
-#define PIPOS_PIN_UP            5
+#ifndef PIPOS_PIN_LIST_A
+#define PIPOS_PIN_LIST_A        23
 #endif
-#ifndef PIPOS_PIN_DOWN
-#define PIPOS_PIN_DOWN          6
+#ifndef PIPOS_PIN_LIST_B
+#define PIPOS_PIN_LIST_B        24
 #endif
-#ifndef PIPOS_PIN_LEFT
-#define PIPOS_PIN_LEFT          17
+#ifndef PIPOS_PIN_LIST_PUSH
+#define PIPOS_PIN_LIST_PUSH     16
 #endif
-#ifndef PIPOS_PIN_RIGHT
-#define PIPOS_PIN_RIGHT         22
+#ifndef PIPOS_PIN_SUB_A
+#define PIPOS_PIN_SUB_A         17
 #endif
-#ifndef PIPOS_PIN_SELECT
-#define PIPOS_PIN_SELECT        26
+#ifndef PIPOS_PIN_SUB_B
+#define PIPOS_PIN_SUB_B         27
 #endif
-#ifndef PIPOS_PIN_BACK
-#define PIPOS_PIN_BACK          27
+#ifndef PIPOS_PIN_TUNE_A
+#define PIPOS_PIN_TUNE_A        5
 #endif
-#ifndef PIPOS_PIN_DIAL_A
-#define PIPOS_PIN_DIAL_A        23
+#ifndef PIPOS_PIN_TUNE_B
+#define PIPOS_PIN_TUNE_B        6
 #endif
-#ifndef PIPOS_PIN_DIAL_B
-#define PIPOS_PIN_DIAL_B        24
+#ifndef PIPOS_PIN_VOL_A
+#define PIPOS_PIN_VOL_A         22
 #endif
-#ifndef PIPOS_PIN_DIAL_PUSH
-#define PIPOS_PIN_DIAL_PUSH     16
+#ifndef PIPOS_PIN_VOL_B
+#define PIPOS_PIN_VOL_B         26
 #endif
 /* A/B transitions per dial detent: 1, 2 or 4. */
 #ifndef PIPOS_DIAL_PER_DETENT
 #define PIPOS_DIAL_PER_DETENT   4
+#endif
+/* The parts are not chosen: a wheel may count 2 transitions per detent. */
+#ifndef PIPOS_LIST_PER_DETENT
+#define PIPOS_LIST_PER_DETENT   PIPOS_DIAL_PER_DETENT
+#endif
+#ifndef PIPOS_SUB_PER_DETENT
+#define PIPOS_SUB_PER_DETENT    PIPOS_DIAL_PER_DETENT
+#endif
+#ifndef PIPOS_TUNE_PER_DETENT
+#define PIPOS_TUNE_PER_DETENT   PIPOS_DIAL_PER_DETENT
+#endif
+#ifndef PIPOS_VOL_PER_DETENT
+#define PIPOS_VOL_PER_DETENT    PIPOS_DIAL_PER_DETENT
 #endif
 
 /*

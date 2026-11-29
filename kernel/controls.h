@@ -181,6 +181,15 @@ int32_t pipos_ctl_wheel_net(int32_t *seen, int32_t total);
  */
 int pipos_ctl_volume_turn(unsigned *master, int32_t net, unsigned step);
 
+/* 1 when a dial event goes to the image: a dial of the ABI and a value other than 0. The push has no say. */
+int pipos_ctl_dial_passes(unsigned code, int32_t value);
+
+/*
+ * 1 while the kernel waits before its first image: the GPIO backend still
+ * runs its stuck-line guard and waited_ms is below limit_ms.
+ */
+int pipos_ctl_guard_wait(int status, uint32_t waited_ms, uint32_t limit_ms);
+
 /*
  * Stores pos and returns 1 when pos is a position of the spec and differs
  * from *kept. Positions above PIP_MODE_COUNT - 1 are ignored.

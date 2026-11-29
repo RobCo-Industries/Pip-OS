@@ -103,8 +103,8 @@ const char *pipos_backend_name(unsigned backend)
 
 /* Pins the kernel's input layer uses: kernel/robco_config.h. */
 static const int input_pins[] = {
-    PIPOS_PIN_UP, PIPOS_PIN_DOWN, PIPOS_PIN_LEFT, PIPOS_PIN_RIGHT, PIPOS_PIN_SELECT,
-    PIPOS_PIN_BACK, PIPOS_PIN_DIAL_A, PIPOS_PIN_DIAL_B, PIPOS_PIN_DIAL_PUSH,
+    PIPOS_PIN_LIST_A, PIPOS_PIN_LIST_B, PIPOS_PIN_LIST_PUSH, PIPOS_PIN_SUB_A, PIPOS_PIN_SUB_B,
+    PIPOS_PIN_TUNE_A, PIPOS_PIN_TUNE_B, PIPOS_PIN_VOL_A, PIPOS_PIN_VOL_B,
 };
 
 /* RobCo-Core's BOARD_SUPPORT.md: PWM audio on GPIO 18 (Zero) or 40, 41, 45. */

@@ -298,6 +298,16 @@ int pipos_ctl_volume_turn(unsigned *master, int32_t net, unsigned step)
     return 1;
 }
 
+int pipos_ctl_dial_passes(unsigned code, int32_t value)
+{
+    return code < PIP_DIAL_COUNT && value != 0;
+}
+
+int pipos_ctl_guard_wait(int status, uint32_t waited_ms, uint32_t limit_ms)
+{
+    return status == INPUT_GPIO_CHECKING && waited_ms < limit_ms;
+}
+
 int pipos_ctl_mode_take(int *kept, int32_t pos)
 {
     /* The library can send up to 31; the spec has five positions. */

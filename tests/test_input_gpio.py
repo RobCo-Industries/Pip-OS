@@ -1,17 +1,15 @@
-"""The GPIO buttons and the dial, driven through injected pin levels.
+"""The four encoders and the list push, driven through injected pin levels.
 
-The test drives all nine input lines high before the boot, so the
-library's stuck-line guard keeps the GPIO backend on. Then it presses and
-releases each of the six old buttons, which reach no image under ABI 2.0:
-it waits for the kernel's ev=key markers of each. It turns the dial one
-Gray state at a time through qtest, with a tap of the push as witness. It
-holds each line until the ROM prints the event, so a slow host only makes
-the test slower. A switch line on the script channel ends the ROM. The
-kernel's own ev=key markers must show every one of these inputs.
+Each test drives all nine input lines high before the boot unless it says
+otherwise, so the library's stuck-line guard keeps the GPIO backend on.
+A turn goes one Gray state at a time through qtest, with a tap of the
+push as witness. The test holds each line until the ROM prints the event
+or the kernel prints its ev=key marker, so a slow host only makes the
+test slower. A switch line on the script channel ends the ROM.
 
 What it does not show: QEMU has no pulls, no edges and no contact bounce,
-and the test drives every line high before the boot. Real contacts stay on
-the hardware checklist.
+and a qtest write is far slower than a real knob turned fast. Real
+contacts stay on the hardware checklist.
 """
 
 import time
@@ -23,28 +21,33 @@ from pipos_helpers import (TIMEOUT, booted, make_card, no_exception, one, pipos_
 
 ROM = "PIPBOY/ROM1.ROM"
 # kernel/robco_config.h: the default pins, BCM numbers, all active low.
-PINS = {"up": 5, "down": 6, "left": 17, "right": 22, "select": 26, "back": 27,
-        "dial_push": 16}
-DIAL_A, DIAL_B = 23, 24
-# The six buttons of the board that reach no image.
-OLD_BUTTONS = ("up", "down", "left", "right", "select", "back")
+PUSH_PIN = 16
+# Library dial index: (A, B). 0 to 2 are the dials of the ABI, 3 the volume wheel.
+DIALS = {0: (23, 24), 1: (17, 27), 2: (5, 6), 3: (22, 26)}
+ALL_PINS = [PUSH_PIN] + [pin for pair in DIALS.values() for pin in pair]
+NAMES = {"dial_push": PUSH_PIN}
+VOLUME = 3
 EV_BUTTON, EV_DIAL = 1, 2
 PUSH = 0    # PIP_BTN_PUSH
 DETENT_DEG = 15
-# The button whose press event proves two samples: see Run.turn().
-WITNESS = "dial_push"
+READS = ("buttons", "list", "sub", "tune")
 
 
 def events(vm):
-    return [tuple(int(m[k]) for k in ("type", "code", "value", "buttons", "dial"))
+    return [tuple(int(m[k]) for k in ("type", "code", "value") + READS)
             for m in rom_markers(vm, "event")]
+
+
+def keys(vm):
+    return [(m["type"], m["code"], m["value"], m["src"]) for m in pipos_markers(vm, "key")]
 
 
 class Run:
     """Drives the lines and keeps the events the ROM must have printed so far."""
 
     def __init__(self, vm, io):
-        self.vm, self.io, self.want, self.dial = vm, io, [], 0
+        self.vm, self.io, self.want = vm, io, []
+        self.pos = [0, 0, 0]  # degrees of each dial of the ABI
         self.keys = []      # (type, code, value, src) of each ev=key marker wanted
 
     def key_marker(self, kind, code, value, src="gpio"):
@@ -54,76 +57,135 @@ class Run:
         while len(pipos_markers(self.vm, "key")) < len(self.keys):
             assert time.monotonic() < deadline, (self.keys[-1], self.vm.serial)
             time.sleep(0.005)
-        got = [(m["type"], m["code"], m["value"], m["src"])
-               for m in pipos_markers(self.vm, "key")]
-        assert got == self.keys, self.vm.serial
+        assert keys(self.vm) == self.keys, self.vm.serial
 
     def event(self, kind, code, value, buttons):
         """Waits for the ROM's next event. Every event so far must be the wanted one."""
-        self.want.append((kind, code, value, buttons, self.dial % 360))
+        self.want.append((kind, code, value, buttons) + tuple(p % 360 for p in self.pos))
         deadline = time.monotonic() + TIMEOUT
         while len(events(self.vm)) < len(self.want):
             assert time.monotonic() < deadline, (self.want[-1], self.vm.serial)
             time.sleep(0.005)
         assert events(self.vm) == self.want, self.vm.serial
 
-    def tap(self, name):
-        """Holds the line until the ROM read the press, then until it read the release.
+    def tap(self):
+        """Holds the push until the ROM read the press, then until it read the release."""
+        self.io.press("dial_push")
+        self.event(EV_BUTTON, PUSH, 1, 1)
+        self.key_marker("key", "dial_push", 1)
+        self.io.release("dial_push")
+        self.event(EV_BUTTON, PUSH, 0, 0)
+        self.key_marker("key", "dial_push", 0)
 
-        The push reaches the ROM. The six other buttons do not: the test
-        waits for the kernel's markers of them instead.
+    def turn(self, dial, detents):
+        """Turns one encoder from rest, one Gray state at a time.
+
+        A state gives no event of its own. The library samples every line
+        in the same tick callback, and a press needs two samples, so a tap
+        after the write proves the state was sampled. The rest state ends
+        a detent: the kernel's dial marker is the proof, and for a dial of
+        the ABI also the ROM's event.
         """
-        self.io.press(name)
-        if name == "dial_push":
-            self.event(EV_BUTTON, PUSH, 1, 1)
-        self.key_marker("key", name, 1)
-        self.io.release(name)
-        if name == "dial_push":
-            self.event(EV_BUTTON, PUSH, 0, 0)
-        self.key_marker("key", name, 0)
-
-    def turn(self, detents):
-        """Turns the dial from rest, one Gray state at a time.
-
-        A state gives no event of its own. The kernel samples the buttons
-        and the dial in the same tick callback, and a press needs two
-        samples, so a tap after the write proves the state was sampled. The
-        rest state ends a detent: its dial event is the proof.
-        """
+        pin_a, pin_b = DIALS[dial]
         step = 1 if detents > 0 else -1
         pos = 0
         for _ in range(4 * abs(detents)):
             pos = (pos + step) % 4
-            self.io.set(DIAL_A, CW[pos][0])
-            self.io.set(DIAL_B, CW[pos][1])
+            self.io.set(pin_a, CW[pos][0])
+            self.io.set(pin_b, CW[pos][1])
             if pos:
-                self.tap(WITNESS)
-            else:
-                self.dial += step * DETENT_DEG
-                self.event(EV_DIAL, 0, step, 0)
-                self.key_marker("dial", "0", step)
+                self.tap()
+                continue
+            if dial != VOLUME:
+                self.pos[dial] += step * DETENT_DEG
+                self.event(EV_DIAL, dial, step, 0)
+            self.key_marker("dial", str(dial), step)
 
 
-def test_gpio_buttons_and_dial(board, kernel_image, test_rom, tmp_path, need_mtools):
+def end_rom(vm, run):
+    reply = vm.script("switch 0 0", timeout=TIMEOUT)
+    assert reply.status == "ok", reply
+    run.key_marker("switch", "0", 0, src="script")
+    vm.wait_for("ev=ready", timeout=TIMEOUT)
+
+
+def test_four_encoders_and_the_push(board, kernel_image, test_rom, tmp_path, need_mtools):
     sd = make_card(tmp_path / "sd.img", {ROM: test_rom("input_gpio")})
-    lines = list(PINS.values()) + [DIAL_A, DIAL_B]
+    with booted(kernel_image, board, sd=sd, wait="jump", qtest=True, gpio_high=ALL_PINS) as vm:
+        vm.wait_for("ev=gpio_ready", timeout=TIMEOUT, line=True)
+        ready = rom_one(vm, "gpio_ready")
+        assert [ready[k] for k in READS] == ["0"] * 4, ready
+        run = Run(vm, PiGpio(vm, board, names=NAMES))
+        run.tap()
+        for dial in DIALS:
+            run.turn(dial, 2)
+            run.turn(dial, -3)    # through 0 to 345 degrees
+        end_rom(vm, run)
+        no_exception(vm)
+    assert one(vm, "rom_exit")["status"] == "0", vm.serial
+    started = one(vm, "input")
+    assert (started["gpio"], started["dials"]) == ("0", "4"), vm.serial
+    assert keys(vm) == run.keys, vm.serial
+    # The wait for the input guard before the first ROM prints nothing: with
+    # nothing held, the boot markers up to the jump keep their order.
+    boot = [m["ev"] for m in pipos_markers(vm)]
+    jump = boot.index("jump")
+    assert [ev for ev in boot[:jump] if ev in ("input", "load", "rom", "rng")] == \
+        ["input", "load", "rom", "rng"], vm.serial
+    assert "key" not in boot[:jump], vm.serial
+    # Each dial of the ABI moved to 345 degrees, and the volume wheel moved none of them.
+    assert run.pos == [-DETENT_DEG] * 3, run.pos
+    assert [e for e in events(vm) if e[0] == EV_DIAL and e[1] == VOLUME] == [], vm.serial
+
+
+def test_other_pins_are_no_buttons(board, kernel_image, test_rom, tmp_path, need_mtools):
+    """GPIO 5 was a button. It is now the A line of the tuner, and half a state gives nothing."""
+    sd = make_card(tmp_path / "sd.img", {ROM: test_rom("input_gpio")})
+    with booted(kernel_image, board, sd=sd, wait="jump", qtest=True, gpio_high=ALL_PINS) as vm:
+        vm.wait_for("ev=gpio_ready", timeout=TIMEOUT, line=True)
+        io = PiGpio(vm, board, names=NAMES)
+        run = Run(vm, io)
+        io.set(5, 0)
+        time.sleep(0.1)
+        io.set(5, 1)
+        run.tap()   # the witness: the line was sampled low and high again
+        end_rom(vm, run)
+        no_exception(vm)
+    assert one(vm, "rom_exit")["status"] == "0", vm.serial
+    assert keys(vm) == run.keys, vm.serial
+    assert [m for m in pipos_markers(vm, "key")
+            if m["type"] == "key" and m["code"] != "dial_push"] == [], vm.serial
+
+
+def test_push_held_at_power_on(board, kernel_image, test_rom, tmp_path, need_mtools):
+    """The push held at power-on is dead for the ROM, and the turns still pass.
+
+    The push is down at first, so it cannot be the witness of a turn on the
+    pins. The test lets go before that turn, as the library's own test of a
+    push held at start does, so no step depends on the speed of the host.
+    What it does not show: an encoder counted on its pins while the push
+    pin is still low. The library samples every line in one tick callback,
+    and that part is the library's. The host test dial_passes and the
+    script turn here show the kernel's part.
+    """
+    sd = make_card(tmp_path / "sd.img", {ROM: test_rom("input_gpio")})
+    lines = [pin for pin in ALL_PINS if pin != PUSH_PIN]
     with booted(kernel_image, board, sd=sd, wait="jump", qtest=True, gpio_high=lines) as vm:
         vm.wait_for("ev=gpio_ready", timeout=TIMEOUT, line=True)
         ready = rom_one(vm, "gpio_ready")
-        assert (ready["buttons"], ready["dial"]) == ("0", "0"), ready
-        run = Run(vm, PiGpio(vm, board, names=PINS))
-        for name in OLD_BUTTONS:
-            run.tap(name)
-        run.turn(2)
-        run.turn(-3)    # through 0 to 345 degrees
-        reply = vm.script("switch 0 0", timeout=TIMEOUT)
-        assert reply.status == "ok", reply
-        run.key_marker("switch", "0", 0, src="script")
-        vm.wait_for("ev=ready", timeout=TIMEOUT)
-        keys = pipos_markers(vm, "key")
+        assert [ready[k] for k in READS] == ["1", "0", "0", "0"], vm.serial
+        io = PiGpio(vm, board, names=NAMES)
+        run = Run(vm, io)
+        run.key_marker("key", "dial_push", 1)
+        assert vm.script("dial 1", timeout=TIMEOUT).status == "ok"
+        run.key_marker("dial", "0", 1, src="script")
+        run.pos[0] += DETENT_DEG
+        run.event(EV_DIAL, 0, 1, 1)
+        io.release("dial_push")
+        run.key_marker("key", "dial_push", 0)
+        run.turn(0, 1)
+        end_rom(vm, run)
         no_exception(vm)
+    assert one(vm, "input")["gpio"] == "0", vm.serial
     assert one(vm, "rom_exit")["status"] == "0", vm.serial
-    # The kernel's own markers: the six buttons, the push and the dial from
-    # the GPIO backend, then the one switch line from the script channel.
-    assert [(m["type"], m["code"], m["value"], m["src"]) for m in keys] == run.keys, vm.serial
-    assert [e for e in events(vm) if e[0] == EV_BUTTON and e[1] != PUSH] == [], vm.serial
+    assert keys(vm) == run.keys, vm.serial

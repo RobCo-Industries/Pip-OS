@@ -22,8 +22,8 @@ ROM = "PIPBOY/ROM1.ROM"
 HOLO = "PIPBOY/HOLO/"
 PART_OFFSET = 2048 * 512
 # kernel/robco_config.h: the default input pins, BCM numbers, all active low.
-GPIO_PINS = {"up": 5, "down": 6, "left": 17, "right": 22, "select": 26, "back": 27,
-             "dial_push": 16, "dial_a": 23, "dial_b": 24}
+GPIO_PINS = {"dial_push": 16, "list_a": 23, "list_b": 24, "sub_a": 17, "sub_b": 27,
+             "tune_a": 5, "tune_b": 6, "vol_a": 22, "vol_b": 26}
 
 
 def state(vm):

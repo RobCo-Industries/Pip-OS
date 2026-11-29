@@ -968,3 +968,34 @@ TEST(alias_chars_outside_pass)
     CHECK_EQ(alias(INPUT_SRC_SCRIPT, INPUT_EV_CHAR, '0', 0, &a), PIPOS_CTL_ALIAS_PASS);
     CHECK_EQ(alias(INPUT_SRC_SCRIPT, INPUT_EV_CHAR, '6', 0, &a), PIPOS_CTL_ALIAS_PASS);
 }
+
+TEST(dial_passes)
+{
+    static const int32_t moved[] = { 1, -1, 5 };
+    static const int32_t any[] = { 0, 1, -1, 5 };
+    static const unsigned others[] = { 3, 4, 0xFFFF };
+    unsigned code;
+    unsigned i;
+
+    for (code = 0; code < PIP_DIAL_COUNT; code++) {
+        for (i = 0; i < sizeof(moved) / sizeof(moved[0]); i++) {
+            CHECK_EQ(pipos_ctl_dial_passes(code, moved[i]), 1);
+        }
+        CHECK_EQ(pipos_ctl_dial_passes(code, 0), 0);
+    }
+    for (code = 0; code < sizeof(others) / sizeof(others[0]); code++) {
+        for (i = 0; i < sizeof(any) / sizeof(any[0]); i++) {
+            CHECK_EQ(pipos_ctl_dial_passes(others[code], any[i]), 0);
+        }
+    }
+}
+
+TEST(guard_wait)
+{
+    CHECK_EQ(pipos_ctl_guard_wait(INPUT_GPIO_CHECKING, 0, 200), 1);
+    CHECK_EQ(pipos_ctl_guard_wait(INPUT_GPIO_CHECKING, 199, 200), 1);
+    CHECK_EQ(pipos_ctl_guard_wait(INPUT_GPIO_CHECKING, 200, 200), 0);
+    CHECK_EQ(pipos_ctl_guard_wait(INPUT_GPIO_ACTIVE, 0, 200), 0);
+    CHECK_EQ(pipos_ctl_guard_wait(INPUT_GPIO_OFF, 0, 200), 0);
+    CHECK_EQ(pipos_ctl_guard_wait(INPUT_GPIO_DISABLED_STUCK, 0, 200), 0);
+}

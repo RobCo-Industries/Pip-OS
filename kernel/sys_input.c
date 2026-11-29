@@ -78,7 +78,7 @@ static void take(unsigned source, unsigned type, unsigned code, int32_t value, u
         for (i = 0; i < n; i++) {
             queue_event(PIP_EV_BUTTON, PIP_BTN_PUSH, out[i].value, out[i].time_ms);
         }
-    } else if (type == INPUT_EV_DIAL && code < PIP_DIAL_COUNT && value != 0) {
+    } else if (type == INPUT_EV_DIAL && pipos_ctl_dial_passes(code, value)) {
         queue_event(PIP_EV_DIAL, code, value, t_ms);
     } else if (type == INPUT_EV_SWITCH && code == 0) {
         if (pipos_ctl_mode_take(&ctl.mode, value)) {
