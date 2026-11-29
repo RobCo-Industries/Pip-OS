@@ -1,7 +1,7 @@
 /*
  * Beacon: a sample holotape. It shows its title and argument string,
- * grows a few rings, plays a short tune, then waits. UP and DOWN pick
- * the exit status, SELECT leaves with it and the ROM shows it.
+ * grows a few rings, plays a short tune, then waits. A turn of the list
+ * knob picks the exit status, a push leaves with it and the ROM shows it.
  */
 #include <pipos/pip.h>
 
@@ -72,8 +72,8 @@ static void draw_screen(const char *args, int rings, int status)
     if (status >= 0) {
         draw_status(status);
         pip_set_color(dim, PIP_COLOR_NONE);
-        pip_draw_text(150, 164, "UP/DOWN: change", 1);
-        pip_draw_text(150, 180, "SELECT: back to ROM", 1);
+        pip_draw_text(150, 164, "TURN: change", 1);
+        pip_draw_text(150, 180, "PUSH: back to ROM", 1);
     }
     pip_present();
 }
@@ -99,16 +99,17 @@ int pip_main(const pipos_startup_t *startup)
     pip_printf("beacon: ready\n");
 
     for (;;) {
-        if (pip_wait_event(&ev, PIP_WAIT_FOREVER) != 1 || ev.type != PIP_EV_BUTTON ||
-            ev.value == PIP_EV_RELEASE) {
+        if (pip_wait_event(&ev, PIP_WAIT_FOREVER) != 1) {
             continue;
         }
-        if (ev.code == PIP_BTN_UP && status < 255) {
-            status++;
-        } else if (ev.code == PIP_BTN_DOWN && status > 0) {
-            status--;
-        } else if (ev.code == PIP_BTN_SELECT) {
+        if (ev.type == PIP_EV_DIAL && ev.code == PIP_DIAL_LIST) {
+            status += ev.value;
+            status = status < 0 ? 0 : status > 255 ? 255 : status;
+        } else if (ev.type == PIP_EV_BUTTON && ev.code == PIP_BTN_PUSH &&
+                   ev.value == PIP_EV_CLICK) {
             break;
+        } else {
+            continue;
         }
         draw_status(status);
         pip_present();

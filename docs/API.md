@@ -1,10 +1,10 @@
 # System call reference
 
-A running image calls the kernel with `svc #0`. The call number goes in r7, the arguments in r0 to r3, and the result comes back in r0. A negative result is `-PIP_E*`. The kernel keeps every register except r0. The contract is RobCo-Core's [PIPOS_ABI.md](https://github.com/RobCo-Industries/RobCo-Core/blob/dc51599eda2675bf145c0c22d402547b6c7d168d/docs/spec/PIPOS_ABI.md). This page lists what Pip-OS does on top of it.
+A running image calls the kernel with `svc #0`. The call number goes in r7, the arguments in r0 to r3, and the result comes back in r0. A negative result is `-PIP_E*`. The kernel keeps every register except r0. The contract is RobCo-Core's [PIPOS_ABI.md](https://github.com/RobCo-Industries/RobCo-Core/blob/7df15b2058ec19673319b2dd9fcf83c879fee31d/docs/spec/PIPOS_ABI.md). This page lists what Pip-OS does on top of it.
 
 [`sdk/include/pipos/abi.h`](../sdk/include/pipos/abi.h) holds the call numbers, the error codes, the structs and every limit. [`sdk/include/pipos/syscall.h`](../sdk/include/pipos/syscall.h) declares a `pip_<name>()` wrapper for every call, plus a raw `pip_syscall()`. They live in `libpip.a`. See [ROM_DEVELOPMENT.md](ROM_DEVELOPMENT.md).
 
-Pip-OS implements ABI 1.6, `PIP_ABI_VERSION` `0x00010006`. The SDK seals images with it. The loader checks only the major version, so an image sealed for 1.0 to 1.5 still runs. The kernel serves all 55 calls of the spec's table. A number outside the table returns `-PIP_ENOSYS` (-38). The boot prints the served numbers in the `ev=syscalls` marker.
+Pip-OS implements ABI 2.0, `PIP_ABI_VERSION` `0x00020000`. The SDK seals images with it. The loader checks only the major version, so an image sealed for 1.x is refused at load. The kernel serves all 56 calls of the spec's table. A number outside the table returns `-PIP_ENOSYS` (-38). The boot prints the served numbers in the `ev=syscalls` marker.
 
 | Error | Value |
 |---|---|
@@ -27,7 +27,7 @@ The tables below drop the `-PIP_` prefix in the error column.
 
 ## Pointer checks
 
-The kernel checks every pointer against the caller's regions before it reads or writes. A bad pointer returns `-PIP_EFAULT` and the kernel writes nothing. The regions are in the spec's [Sandbox](https://github.com/RobCo-Industries/RobCo-Core/blob/dc51599eda2675bf145c0c22d402547b6c7d168d/docs/spec/PIPOS_ABI.md#sandbox) section.
+The kernel checks every pointer against the caller's regions before it reads or writes. A bad pointer returns `-PIP_EFAULT` and the kernel writes nothing. The regions are in the spec's [Sandbox](https://github.com/RobCo-Industries/RobCo-Core/blob/7df15b2058ec19673319b2dd9fcf83c879fee31d/docs/spec/PIPOS_ABI.md#sandbox) section.
 
 | Case | Result |
 |---|---|
@@ -49,14 +49,14 @@ A holotape's input pointers may also point into the ROM slot. Its output pointer
 | `0x48` | `log` | `const char *text` | 0 | `EFAULT`, `EINVAL` with no NUL in the first 256 bytes |
 | `0x49` | `rand` | none | 0 to 2^31 - 1 from the hardware generator. Waits at most 10 ms for a word. | `EIO` when no word came in 10 ms or the board has no generator. A later call may work. |
 
-The rules are in the spec's [System information](https://github.com/RobCo-Industries/RobCo-Core/blob/dc51599eda2675bf145c0c22d402547b6c7d168d/docs/spec/PIPOS_ABI.md#system-information) section.
+The rules are in the spec's [System information](https://github.com/RobCo-Industries/RobCo-Core/blob/7df15b2058ec19673319b2dd9fcf83c879fee31d/docs/spec/PIPOS_ABI.md#system-information) section.
 
 - `ticks_ms` moves in steps of 10 ms, the 100 Hz tick.
 - `sleep_ms` waits on the 1 MHz system timer, so it never ends early. The tick wakes it, so it can run up to 10 ms long. IRQs stay on, and the kernel runs its main-loop work while it waits.
 - The exit status is the low 8 bits of `status`. `exit` prints it as `ev=rom_exit status=<0 to 255>` for the ROM. For a holotape, `holo_launch` returns it.
-- `sys_info` writes `size` 32, `abi_version` `0x00010006`, `pipos_version` `(major << 16) | (minor << 8) | patch`, the firmware `board_rev`, `soc` as `0x2835`, `0x2836` or `0x2837`, `mem_size` in bytes, `hw_flags` and one reserved word set to 0.
-- `hw_flags` sits at offset `0x18` and is new in ABI 1.3. Bit 0, `PIP_HW_RTC`, is set when a clock chip answered at boot. Bit 2, `PIP_HW_AUDIO`, is set when the audio driver started at boot, so the sound calls can play. When the PWM output fails at boot and the trace backend takes over, the bit is set too. Bit 3, `PIP_HW_TAPE`, is set when `PIPOS.CFG` sets `[holotape] slot = on` and the slot backend started at boot, since ABI 1.4. Bit 4, `PIP_HW_AUDIO_MID`, is set when `PIPOS.CFG` sets `[audio] system_sound = yes` and the rest ramp reached its end at boot, since ABI 1.5. It tells an image that the output rests at its midpoint, so a sample that starts and ends at 128 plays with no thump and a tone is a square centred on that level. It is clear with the sound off, after a failed ramp, and whenever `PIP_HW_AUDIO` is clear. It never changes while an image runs. See the spec's [Rest level](https://github.com/RobCo-Industries/RobCo-Core/blob/dc51599eda2675bf145c0c22d402547b6c7d168d/docs/spec/PIPOS_ABI.md#rest-level) section. Bit 1 and bits 5 to 31 are 0. A Pip-OS before 1.3 writes 0 there, so a ROM checks `abi_version >= 0x00010003` before it reads the field.
-- What a ROM can tell its user: a set time lasts past power-off only when `PIP_HW_RTC` is set, the time lies in 946684800 to 4102444799, and `set_time` returns 0. With the bit clear the time is lost at power-off. The full rule is in the spec's [System information](https://github.com/RobCo-Industries/RobCo-Core/blob/dc51599eda2675bf145c0c22d402547b6c7d168d/docs/spec/PIPOS_ABI.md#system-information) section.
+- `sys_info` writes `size` 32, `abi_version` `0x00020000`, `pipos_version` `(major << 16) | (minor << 8) | patch`, the firmware `board_rev`, `soc` as `0x2835`, `0x2836` or `0x2837`, `mem_size` in bytes, `hw_flags` and one reserved word set to 0.
+- `hw_flags` sits at offset `0x18` and is new in ABI 1.3. Bit 0, `PIP_HW_RTC`, is set when a clock chip answered at boot. Bit 2, `PIP_HW_AUDIO`, is set when the audio driver started at boot, so the sound calls can play. When the PWM output fails at boot and the trace backend takes over, the bit is set too. Bit 3, `PIP_HW_TAPE`, is set when `PIPOS.CFG` sets `[holotape] slot = on` and the slot backend started at boot, since ABI 1.4. Bit 4, `PIP_HW_AUDIO_MID`, is set when `PIPOS.CFG` sets `[audio] system_sound = yes` and the rest ramp reached its end at boot, since ABI 1.5. It tells an image that the output rests at its midpoint, so a sample that starts and ends at 128 plays with no thump and a tone is a square centred on that level. It is clear with the sound off, after a failed ramp, and whenever `PIP_HW_AUDIO` is clear. It never changes while an image runs. See the spec's [Rest level](https://github.com/RobCo-Industries/RobCo-Core/blob/7df15b2058ec19673319b2dd9fcf83c879fee31d/docs/spec/PIPOS_ABI.md#rest-level) section. Bit 5, `PIP_HW_CONTROLS`, is new in ABI 2.0 and tells that the control expander answered at boot. Pip-OS does not read the expander yet, so the bit is always clear for now. Bit 1 and bits 6 to 31 are 0. A Pip-OS before 1.3 writes 0 there, so a ROM checks `abi_version >= 0x00010003` before it reads the field.
+- What a ROM can tell its user: a set time lasts past power-off only when `PIP_HW_RTC` is set, the time lies in 946684800 to 4102444799, and `set_time` returns 0. With the bit clear the time is lost at power-off. The full rule is in the spec's [System information](https://github.com/RobCo-Industries/RobCo-Core/blob/7df15b2058ec19673319b2dd9fcf83c879fee31d/docs/spec/PIPOS_ABI.md#system-information) section.
 - `mem_info` reports the caller's own region. For the ROM: `heap_base` `0x01000000`, `heap_size` `0x007F0000`, `stack_top` `0x01800000`, `stack_size` `0x00010000`. For a holotape: `0x01800000`, `0x007F0000`, `0x02000000`, `0x00010000`.
 - `log` prints on the PL011 with no newline added. Printable ASCII, `\n` and `\t` print as they are, every other byte as `?`.
 
@@ -80,7 +80,7 @@ The rules are in the spec's [System information](https://github.com/RobCo-Indust
 | `0x0E` | `present` | none | 0 | `ENODEV` with no framebuffer, or one smaller than 320x240. `EIO` when the panel refused the frame. |
 | `0x0F` | `set_font` | `uint32 font_id` | 0 | `EINVAL` for any font but 0 |
 
-The drawing rules, the pixel rules of lines, rectangles, arcs and text, and the check order are in the spec's [Display](https://github.com/RobCo-Industries/RobCo-Core/blob/dc51599eda2675bf145c0c22d402547b6c7d168d/docs/spec/PIPOS_ABI.md#display) section.
+The drawing rules, the pixel rules of lines, rectangles, arcs and text, and the check order are in the spec's [Display](https://github.com/RobCo-Industries/RobCo-Core/blob/7df15b2058ec19673319b2dd9fcf83c879fee31d/docs/spec/PIPOS_ABI.md#display) section.
 
 - `gfx_info` reports `backend` 1, `PIP_GFX_BACKEND_SPI`, while the panel takes frames, else 0, HDMI. The ABI has no value for both, so `backend = both` reports 1. It reports `fg_default` as the normal text colour of the `PIPOS.CFG` scheme. Green is `0x33E066`.
 - Text uses one font, `PIP_FONT_SYSTEM`, font 0. Its cell is `PIP_FONT_W` by `PIP_FONT_H`, 8 by 16 pixels, times `scale`. A 320-pixel line holds 40 cells at scale 1, and the screen holds 15 rows.
@@ -95,28 +95,48 @@ The drawing rules, the pixel rules of lines, rectangles, arcs and text, and the 
 
 | Number | Name | Arguments | Result | Errors |
 |---|---|---|---|---|
-| `0x10` | `read_buttons` | none | The `PIP_BTN_*_BIT` mask of the buttons down now | none |
-| `0x11` | `read_dial` | none | The dial position in degrees, 0 to 359 | none |
+| `0x10` | `read_buttons` | none | Bit 0, `PIP_BTN_PUSH`, while the list push is down | none |
+| `0x11` | `read_dial` | `uint32 dial`, `PIP_DIAL_LIST`, `PIP_DIAL_SUB` or `PIP_DIAL_TUNE` | That dial's position in degrees, 0 to 359 | `EINVAL` for a dial above 2 |
 | `0x12` | `poll_event` | `pip_event_t *out` | 1 with the oldest event in `*out`, 0 when the queue is empty | `EFAULT` |
 | `0x13` | `wait_event` | `pip_event_t *out`, `uint32 timeout_ms` | 1 with the oldest event in `*out` | `ETIMEDOUT`, `ERANGE` for a timeout above `0x7FFFFFFF` other than `PIP_WAIT_FOREVER`, `EFAULT` |
+| `0x14` | `read_mode` | none | The kept position of the mode selector, 0 to 4 | `ENODEV` while no position was set since boot |
 
-The queue, the event layout, the time stamps and the repeat schedule are in the spec's [Input](https://github.com/RobCo-Industries/RobCo-Core/blob/dc51599eda2675bf145c0c22d402547b6c7d168d/docs/spec/PIPOS_ABI.md#input) section.
+Pip-OS implements the input of ABI 2.0 in part. What works: the list push with its press, release, click and long push, timed by the kernel; the list knob, the submenu wheel and the tuner, each with its events and its position; the kept mode with `read_mode` and `PIP_EV_MODE`; and the development keys of the serial console and the script channel, see [TESTING.md](TESTING.md#development-keys).
+
+What Pip-OS does not do yet:
+
+- The volume wheel. Nothing reads it and no `PIP_EV_SYSTEM` comes from it.
+- The flashlight button and the power button.
+- The control expander, so `PIP_HW_CONTROLS` stays clear.
+- The end of a holotape by the mode selector.
+ Only the list knob and its push have pins: the submenu wheel and the tuner come from the serial console and the script channel only. The six other buttons of the board still print their `ev=key` markers and reach no image.
+
+The queue, the event layout and the time stamps are in the spec's [Input](https://github.com/RobCo-Industries/RobCo-Core/blob/7df15b2058ec19673319b2dd9fcf83c879fee31d/docs/spec/PIPOS_ABI.md#input) section.
 
 | Input | Event |
 |---|---|
-| Up, down, left, right, select, dial push | `PIP_EV_BUTTON`, `code` 0 to 5 |
-| Back | `PIP_EV_BUTTON`, `code` 6, `PIP_BTN_BACK`. New in ABI 1.2. |
-| One dial turn | `PIP_EV_DIAL`, `code` 0, the signed detent count |
+| The list push | `PIP_EV_BUTTON`, `code` 0, `PIP_BTN_PUSH`: press, then release and click, or press, long push and release |
+| One turn of a knob | `PIP_EV_DIAL`, `code` the dial, 0 to 2, the signed detent count |
+| A new position of the mode selector | `PIP_EV_MODE`, `code` 0, `value` the position, 0 to 4 |
 | One holotape slot change | `PIP_EV_TAPE`, `code` 0, `value` the `PIP_HOLO_EV_*` bits of that change. The ROM's queue only. New in ABI 1.4. |
-| F1 to F4, characters | Nothing. Only the kernel sees them. |
+| The six other buttons, F1 to F4, characters | Nothing. Only the kernel sees them. |
 
 - Events come from the GPIO buttons and dial, the serial console and the script channel alike.
+- Each event carries a stamp in ms on the clock of `ticks_ms`: the time the library got its input. A click has the stamp of its release. A long push has the stamp of the poll that found it. Stamps never go backwards.
 - Every input call and the wait in `sleep_ms` take new input first. `wait_event` runs the kernel's main-loop work while it blocks, so script commands still answer.
-- RobCo-Core keeps a 32-event queue in front of the image's queue. It fills only while the kernel does not poll. Pip-OS sets it to drop its oldest event too, so when more than 32 events arrive between two polls, the image gets the newest 32 in order. Characters and kernel-only keys count toward the 32.
+- RobCo-Core keeps a 32-event queue in front of the image's queue. It fills while the kernel does not poll, or when one script line brings many events at once. Pip-OS sets it to drop its oldest event too, so when more than 32 events arrive between two polls, the image gets the newest 32 in order. Characters and kernel-only keys count toward the 32.
+- When that queue drops a release of the push or a switch event, the kernel reads the library's state once no event waits there. A push that is up there ends with a release, never a long push, since the release time is lost. It sends no click either, as the spec says for a lost release. When that queue drops a press of the push and the push stays down there, the kernel takes a press when it notices, stamped then. From there it is a press like any other: a long push after the hold time from that stamp, or a click at an earlier release. A push already down at an image start or end stays the image before's, with its press dropped or not. A new library switch position sets the mode with one `PIP_EV_MODE`, as if its event had come. A position set by a development key stays until the library's own position changes. While the library shows the push up, the kernel sends no long push by time: the release still waits in the queue with its own stamp, or was dropped.
+- A development key reaches the kernel only as an event in that queue, and the library keeps no state for it. So a dropped development key is lost: its turn moves no dial position and its mode key sets no mode. The real dials, the real push and the real switch do not have this limit, since the library keeps their totals, the held push and the position.
 - At image start the kernel reads every byte that waits in the UARTs and keeps those events. Bytes that reach a UART later belong to the image, even if the host sent them earlier. The mini UART holds 8 bytes and the console UART 16. QEMU keeps the rest until the kernel reads.
-- Back comes from its GPIO pin, from Backspace or a lone Escape on the serial console, and from `key back` on the script channel. It sends press, release and repeat events like the other buttons, and sets bit 6, `PIP_BTN_BACK_BIT`, of `read_buttons` while held. The kernel uses Back for nothing else. An image built for ABI 1.2 that runs on a 1.0 or 1.1 Pip-OS never sees it.
-- `read_buttons` is the OR of the buttons each source holds. A release clears only the button its own source pressed.
-- `read_dial` starts at 0 at boot.
+- No button repeats.
+- A push that is down at an image start or end sends nothing more, as the spec says. `read_buttons` still shows it until the release.
+- An image end treats waiting input the way an image start does. Input that waits in RobCo-Core or in the UARTs when an image ends happened before the hand-back: the kernel takes it with no image running, so the image that runs on, the ROM after a holotape, gets none of it. A push down at that point, its press taken then or read from the library's state, sends nothing more to the ROM. A holotape slot change found then still reaches the ROM.
+- `read_buttons` shows the push while any source holds it. A release clears only what its own source pressed.
+- A press of the push has one owner, the source that started it: the GPIO pin, the serial console or the script channel. Only its owner ends it. While the push is down, a press from any source does nothing, and a release from another source does nothing too. So a serial Enter or a `key dial_push 0` while the pin holds the push sends no click, and the long push still comes after the hold time. A press that the kernel read from the library's state has no known source: the first release from any source ends it. A push that is dead after an image start or end keeps its owner and goes up at its owner's release.
+- The development key for a long push holds the push until its long push, then releases it. Events from the sources do not end that hold, and a release during it sends no click.
+- The development keys for a tap and for a long push do nothing while the push is down, from any source, also when it is dead after an image start or end. So a tap never ends a held push and never sends a click for it.
+- Each dial starts at 0 at boot. Its position counts the turns of the development keys too.
+- The kernel keeps the mode across image starts and ends. At an image start it reads the switch position from the library the same way, so a switch event that the start dropped still sets the mode. It prints `ev=control what=mode value=<position>` for each new mode.
 - The kernel prints an `ev=key` marker for every input event, also while an image runs.
 
 ## Audio
@@ -135,7 +155,7 @@ The queue, the event layout, the time stamps and the repeat schedule are in the 
 | `0x29` | `sound_level` | `uint32 which`, a kind or `PIP_LEVEL_MASTER`. `uint32 level`, 0 to 100, or `PIP_LEVEL_ASK` to read. | The previous level | `EINVAL` for a `which` above 4 or a bad level, `EPERM` when a holotape sets a level |
 | `0x2A` | `sound_store` | none | 0 | `EPERM` for a holotape, `ENOSPC` for a full card, `EIO` for any other card error |
 
-`EIO` means the audio driver refused the sound. The rules are in the spec's [Audio](https://github.com/RobCo-Industries/RobCo-Core/blob/dc51599eda2675bf145c0c22d402547b6c7d168d/docs/spec/PIPOS_ABI.md#audio) section.
+`EIO` means the audio driver refused the sound. The rules are in the spec's [Audio](https://github.com/RobCo-Industries/RobCo-Core/blob/7df15b2058ec19673319b2dd9fcf83c879fee31d/docs/spec/PIPOS_ABI.md#audio) section.
 
 - The level starts at the `volume` key of `PIPOS.CFG`, 100 without one. See [CONFIG.md](CONFIG.md). It is a percentage of the square wave's duty cycle for tones. For a sample it scales each byte around 128.
 - With `[audio] system_sound` on, the pin rests at the midpoint, so a ROM's tones are squares centred on it. Their height follows the volume: 127 steps each side at 100, set by `ROBCO_AUDIO_TONE_PEAK` in `kernel/robco_config.h`. A volume change reaches a tone that plays within 20 ms, with no step. With the setting off, tones are the pulse as before.
@@ -168,7 +188,7 @@ The limits stay in bytes at both rates: 1 to 65536 bytes per call and one waitin
 
 ### Sound kinds and levels
 
-The device has five levels: the master, which `volume` sets, and one level for each kind of sound, `PIP_SND_RADIO`, `PIP_SND_SFX`, `PIP_SND_RECORDINGS` and `PIP_SND_GAMES`. The built-in levels are 100 for the master, 30 for radio, 100 for sfx, 80 for recordings and 50 for games. `PIPOS.CFG` and `PIPOS.SET` can replace them, see [CONFIG.md](CONFIG.md), and the user can change them. So an image reads a level with `PIP_LEVEL_ASK` and never assumes its value. The kernel gives each play one gain, `(master * level * level * trim + 5000) / 10000`, from the level of the play's kind. The rules are in the spec's [Sound kinds and levels](https://github.com/RobCo-Industries/RobCo-Core/blob/dc51599eda2675bf145c0c22d402547b6c7d168d/docs/spec/PIPOS_ABI.md#sound-kinds-and-levels) section.
+The device has five levels: the master, which `volume` sets, and one level for each kind of sound, `PIP_SND_RADIO`, `PIP_SND_SFX`, `PIP_SND_RECORDINGS` and `PIP_SND_GAMES`. The built-in levels are 100 for the master, 30 for radio, 100 for sfx, 80 for recordings and 50 for games. `PIPOS.CFG` and `PIPOS.SET` can replace them, see [CONFIG.md](CONFIG.md), and the user can change them. So an image reads a level with `PIP_LEVEL_ASK` and never assumes its value. The kernel gives each play one gain, `(master * level * level * trim + 5000) / 10000`, from the level of the play's kind. The rules are in the spec's [Sound kinds and levels](https://github.com/RobCo-Industries/RobCo-Core/blob/7df15b2058ec19673319b2dd9fcf83c879fee31d/docs/spec/PIPOS_ABI.md#sound-kinds-and-levels) section.
 
 - The kind belongs to the image, like the sample rate. A ROM starts as sfx, a holotape as games. `sound_kind` sets the kind of the plays that start after it and returns the kind before. A play keeps its kind to its end, and a queued sample keeps the kind of the play it joins.
 - A holotape may set games and recordings only. When it ends, the ROM gets back the kind it had at `holo_launch`.
@@ -213,7 +233,7 @@ A sample prints two lines. `crc` is the CRC-32 of the copied data. `op=pcm_end` 
 | `0x47` | `power` | `uint32 op` | 0 for ops 2 and 3. Ops 0 and 1 do not return. | `EINVAL` for `op` above 3, `EPERM` for a holotape |
 | `0x4A` | `set_time` | `uint32 unix_seconds` | 0 | `EIO` when the RTC chip write fails, `EPERM` for a holotape |
 
-The clock and sensor rules are in the spec's [Time, sensors and power](https://github.com/RobCo-Industries/RobCo-Core/blob/dc51599eda2675bf145c0c22d402547b6c7d168d/docs/spec/PIPOS_ABI.md#time-sensors-and-power) section.
+The clock and sensor rules are in the spec's [Time, sensors and power](https://github.com/RobCo-Industries/RobCo-Core/blob/7df15b2058ec19673319b2dd9fcf83c879fee31d/docs/spec/PIPOS_ABI.md#time-sensors-and-power) section.
 
 - At boot the clock takes the time from the RTC chip when `ev=clock` says `rtc=present` and a time. See [HARDWARE.md](HARDWARE.md) for the chip. `set_time` also writes the chip when one answered at boot, so the time survives a reboot. It prints `ev=rtc_set rc=<n>` after each chip write. A failed write returns `-PIP_EIO` and the clock keeps the new value. The chip holds years 2000 to 2099. A time outside that range sets the clock only and returns 0. Without a chip the time is lost at power-off.
 - No sensor other than the clock and no battery monitor is supported.
@@ -238,7 +258,7 @@ The clock and sensor rules are in the spec's [Time, sensors and power](https://g
 | `0x56` | `file_close` | `int32 handle` | 0 | `EBADF` |
 | `0x57` | `dir_list` | `const char *path, pip_dirent_t *out, uint32 max, uint32 start` | Entries written, 0 past the end | `EINVAL`, `EFAULT`, `EPERM`, `ENOENT`, `EIO` |
 
-The name and path rules, the 64 KiB save limit and the read-only card rules are in the spec's [Save files](https://github.com/RobCo-Industries/RobCo-Core/blob/dc51599eda2675bf145c0c22d402547b6c7d168d/docs/spec/PIPOS_ABI.md#save-files) and [Files](https://github.com/RobCo-Industries/RobCo-Core/blob/dc51599eda2675bf145c0c22d402547b6c7d168d/docs/spec/PIPOS_ABI.md#files) sections. The work-file recovery is in RobCo-Core's [storage guide](https://github.com/RobCo-Industries/RobCo-Core/blob/dc51599eda2675bf145c0c22d402547b6c7d168d/docs/guide/api/storage.md#whole-files).
+The name and path rules, the 64 KiB save limit and the read-only card rules are in the spec's [Save files](https://github.com/RobCo-Industries/RobCo-Core/blob/7df15b2058ec19673319b2dd9fcf83c879fee31d/docs/spec/PIPOS_ABI.md#save-files) and [Files](https://github.com/RobCo-Industries/RobCo-Core/blob/7df15b2058ec19673319b2dd9fcf83c879fee31d/docs/spec/PIPOS_ABI.md#files) sections. The work-file recovery is in RobCo-Core's [storage guide](https://github.com/RobCo-Industries/RobCo-Core/blob/7df15b2058ec19673319b2dd9fcf83c879fee31d/docs/guide/api/storage.md#whole-files).
 
 - Saves live in `/PIPBOY/SAVE`. `write_save` copies the data in first, then creates the folder when it is missing.
 - `/PIPBOY/SAVE` and everything in it return `-PIP_EPERM` to the file calls. A PC tool can give `PIPBOY` or `SAVE` an 8.3 alias such as `SAVE~1`, so Pip-OS also looks the first two components up on the card by long and short name. That costs one scan of the root for a path with two or more components, and one more scan of `/PIPBOY` when the first component is that folder. A path with one component costs no scan.
@@ -258,7 +278,7 @@ The name and path rules, the 64 KiB save limit and the read-only card rules are 
 | `0x62` | `holo_last_status` | none | What the ROM's last `holo_launch` returned | `ENOENT` before the first launch |
 | `0x63` | `holo_eject_event` | none | The ROM's `PIP_HOLO_EV_*` bits since its last call, then cleared. 0 for a holotape and with `PIP_HW_TAPE` clear. | none |
 
-The listing, the launch steps, the name rules and what a holotape may touch are in the spec's [Holotapes](https://github.com/RobCo-Industries/RobCo-Core/blob/dc51599eda2675bf145c0c22d402547b6c7d168d/docs/spec/PIPOS_ABI.md#holotapes) and [Sandbox](https://github.com/RobCo-Industries/RobCo-Core/blob/dc51599eda2675bf145c0c22d402547b6c7d168d/docs/spec/PIPOS_ABI.md#sandbox) sections. [ROM_DEVELOPMENT.md](ROM_DEVELOPMENT.md#writing-a-holotape) shows how to build one.
+The listing, the launch steps, the name rules and what a holotape may touch are in the spec's [Holotapes](https://github.com/RobCo-Industries/RobCo-Core/blob/7df15b2058ec19673319b2dd9fcf83c879fee31d/docs/spec/PIPOS_ABI.md#holotapes) and [Sandbox](https://github.com/RobCo-Industries/RobCo-Core/blob/7df15b2058ec19673319b2dd9fcf83c879fee31d/docs/spec/PIPOS_ABI.md#sandbox) sections. [ROM_DEVELOPMENT.md](ROM_DEVELOPMENT.md#writing-a-holotape) shows how to build one.
 
 - `holo_enumerate` skips a file smaller than 288 bytes, the stub, header and META block it reads.
 - `holo_enumerate` and `holo_launch` skip the entries `dir_list` skips, see [Saves and files](#saves-and-files). A hidden tape is not listed, and `holo_launch` returns `-PIP_ENOENT` for it.

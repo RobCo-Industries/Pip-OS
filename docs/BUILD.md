@@ -19,7 +19,7 @@ On macOS with Homebrew:
 brew install arm-none-eabi-gcc qemu mtools python
 ```
 
-RobCo-Core's [getting started guide](https://github.com/RobCo-Industries/RobCo-Core/blob/dc51599eda2675bf145c0c22d402547b6c7d168d/docs/guide/GETTING_STARTED.md) lists the versions in detail.
+RobCo-Core's [getting started guide](https://github.com/RobCo-Industries/RobCo-Core/blob/7df15b2058ec19673319b2dd9fcf83c879fee31d/docs/guide/GETTING_STARTED.md) lists the versions in detail.
 
 ## Build the image
 
@@ -121,7 +121,7 @@ Each row of `sound_note_spans` is `n, phase, inc, dinc, amp, damp, p2`, the orde
 - Inside a span the engine moves the pitch linearly. Against the curve's constant ratio the worst error is 0.008 percent.
 - The note ends at the first span from which the peak stays under half a step, where it would round to silence. That is after 237 190 samples. The last span starts at 0.52 step. Past the last span the engine gives 0.
 
-RobCo-Core's [`tools/voice_engine.py`](https://github.com/RobCo-Industries/RobCo-Core/blob/dc51599eda2675bf145c0c22d402547b6c7d168d/tools/voice_engine.py) is the engine in pure Python, sample for sample: the 1024-entry sine table, the per-sample integer steps and the one rounding with an overlay and the volume. `tools/sound_table.py` and the library's `tools/audio_preview.py` both load it. It builds its sine from a fixed sum, and a test checks the table's CRC-32, `05067686`.
+RobCo-Core's [`tools/voice_engine.py`](https://github.com/RobCo-Industries/RobCo-Core/blob/7df15b2058ec19673319b2dd9fcf83c879fee31d/tools/voice_engine.py) is the engine in pure Python, sample for sample: the 1024-entry sine table, the per-sample integer steps and the one rounding with an overlay and the volume. `tools/sound_table.py` and the library's `tools/audio_preview.py` both load it. It builds its sine from a fixed sum, and a test checks the table's CRC-32, `05067686`.
 
 After a change to the parameters, run `make sound-table` and commit the three files. `tools/sound_table.py --check` fails when the committed files differ from what the tool writes, and says to run `make sound-table`. It runs before anything compiles the table: `build/obj/kernel/sound_table.o` and the host tests take it as an order-only prerequisite. So `make`, `make kernel`, `make sdimage`, `make bootdir`, `make run`, `make sdk-package` and the test goals that build stop on a stale table before they write an image. The build never writes the table itself, so a forgotten commit fails instead of hiding. `make test-host` runs `tests/tools/test_sound_table.py` and `tests/host/sound_table_make_test.sh`.
 
@@ -129,12 +129,12 @@ After a change to the parameters, run `make sound-table` and commit the three fi
 - The same parameters give the same bytes on every system and every Python 3. The tool uses only add, subtract, multiply, divide and comparisons, which IEEE 754 fixes. It builds its own logarithm, exponential and sine from them, and its noise is a 32-bit xorshift from `seed`. It calls no `math` function and no `random`.
 - `--wav DIR` writes each sound as an 8-bit WAV file, to listen to. The note's file is the engine's integer render at volume 100. `--dump DIR` writes each buffer as a raw `.u8` file and the note as `note.voice`: the spans as 28-byte little-endian records, the bytes whose CRC-32 the trace prints.
 
-## Button pins
+## Control pins
 
-`kernel/robco_config.h` sets the GPIO pins of the buttons and the dial with `PIPOS_PIN_*` macros. Override one on the command line:
+`kernel/robco_config.h` sets the GPIO pins of the list knob, its push and the six old buttons with `PIPOS_PIN_*` macros. The six old buttons reach no image. Override one on the command line:
 
 ```sh
-make CI=1 EXTRA_CFLAGS=-DPIPOS_PIN_SELECT=19
+make CI=1 EXTRA_CFLAGS=-DPIPOS_PIN_DIAL_PUSH=19
 ```
 
 Run `make clean` first so every file sees the new value.
@@ -148,16 +148,18 @@ make run BOARD=raspi2b
 
 `make sdimage` writes `build/sd.img`: a 64 MiB FAT32 card with `PIPOS.IMG`, `config.txt`, `PIPBOY/PIPOS.CFG` from `boot/PIPOS.CFG`, `PIPBOY/ROM1.ROM` and `PIPBOY/HOLO/BEACON.HTP`. The ROM is the SDK's hello example and the holotape is the SDK's tape example. `ROM=<file>` puts another image there, and `ROM=none` leaves the card without a ROM. The holotape does not depend on `ROM`: `TAPE=<files>` puts other holotapes in `PIPBOY/HOLO/` under their own names, and `TAPE=none` leaves the folder empty. `CARD_DIR=<dir>` copies a folder tree onto the card root after the standard files. The build stops when one of its files has the path of a standard file. A `BOOTDIR.LST` at the root of `CARD_DIR`, in any case, also stops it: that name is reserved for the manifest of `make bootdir`. Then `tools/card.py check-stage` checks the whole staged card, the same check as `make bootdir`: two paths that differ only in case, such as `NAME.TXT` and `name.txt` or a file `Data` and a folder `DATA`, stop the build, because FAT would keep only one. A case-sensitive host can hold both; a case-insensitive one cannot. A `CARD_DIR` path with a name longer than 8.3 gets a warning: see [ROM_DEVELOPMENT.md](ROM_DEVELOPMENT.md#using-pip-os-from-another-repository). Each example builds only when the card uses it. It downloads no firmware. The `Makefile` lists the configuration in `SDIMAGE_FILES`, and its `sdimage-stage::` rule adds the kernel, `config.txt`, the holotape directory and `CARD_DIR` through `tools/card.py stage-card-dir`. See [Links and special files](#links-and-special-files) for what the sources may hold. RobCo-Core's `SDIMAGE_DIR` is refused: use `CARD_DIR`. `make run` builds the card again, with the same `ROM` rule, and boots it with RobCo-Core's runner, `python3 -m harness.run`, the way the firmware does, with the serial console on the terminal. `BOARD` is `raspi0`, `raspi1ap`, `raspi2b` or `raspi3b`. `WINDOW=1` also opens the QEMU display window. Press Ctrl-A, then X, to quit.
 
-The buttons come from the serial console, so type in the terminal that runs `make run`, not in the QEMU window:
+The controls come from the serial console, so type in the terminal that runs `make run`, not in the QEMU window:
 
-| Key | Button |
+| Key | Control |
 |---|---|
-| Up arrow, Down arrow | UP, DOWN |
-| Left arrow, Right arrow | LEFT, RIGHT |
-| Enter | SELECT |
-| Backspace, Escape | BACK, button 6 of the ROM |
+| Up arrow, Down arrow | A turn of the list knob, back and on |
+| Enter | A push of the list knob |
+| Backspace, Escape | A long push of the list knob |
+| Left arrow, Right arrow | A turn of the submenu wheel |
+| `[`, `]` | A turn of the radio tuner |
+| `1` to `5` | A position of the mode selector |
 
-The console has no key for the dial. On the default card, the hello example lists `BEACON.HTP`. Press Enter to run it, Up or Down to change its exit status, and Enter again to go back. The ROM then shows `Last run: exit status 3`, or the status you picked. Left or Backspace ends the ROM.
+On the default card, the hello example lists `BEACON.HTP`. Press Enter to run it, Up or Down to change its exit status, and Enter again to go back. The ROM then shows `Last run: exit status 3`, or the status you picked. Backspace ends the ROM.
 
 ## A real card
 
@@ -193,4 +195,4 @@ FAT holds only files and folders. `tools/card.py` does all the card staging and 
 - In `DIR`, a link at any path `bootdir` writes or removes stops it, and nothing changes. That covers the files and folders it writes, every folder on the way to them, the stale files `CLEAN=1` removes and `BOOTDIR.LST`. A link elsewhere in `DIR` is left alone. A `PIPBOY/PIPOS.CFG` that exists, even as a link, is kept and never written.
 - `DIR` itself may be a link to a folder, for example when you keep the card folder somewhere else. `bootdir` resolves it once, says so, and writes into the real folder.
 
-`config.txt` holds exactly the settings of the Pip-Boy chain from RobCo-Core's [BOARD_SUPPORT.md](https://github.com/RobCo-Industries/RobCo-Core/blob/dc51599eda2675bf145c0c22d402547b6c7d168d/docs/spec/BOARD_SUPPORT.md#configtxt).
+`config.txt` holds exactly the settings of the Pip-Boy chain from RobCo-Core's [BOARD_SUPPORT.md](https://github.com/RobCo-Industries/RobCo-Core/blob/7df15b2058ec19673319b2dd9fcf83c879fee31d/docs/spec/BOARD_SUPPORT.md#configtxt).

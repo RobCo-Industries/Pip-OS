@@ -6,11 +6,14 @@ picks what it does. The launcher ROMs are tests/roms/holo_*.c.
 """
 
 import os
+import re
 import struct
+import time
 
-from harness.boot import boot
+from harness.boot import boot, parse_markers
+from harness.pigpio import PiGpio
 
-from pipos_helpers import (TIMEOUT, _mtools, assert_rom_checks, booted, corrupt,
+from pipos_helpers import (TIMEOUT, _mtools, assert_rom_checks, booted, config, corrupt,
                            make_card, make_rom, no_exception, one, pipos_markers, reseal,
                            rom_markers, rom_one, screenshot)
 from test_rom import ARM1176_BOARDS, first_privileged_pc
@@ -18,6 +21,9 @@ from test_rom import ARM1176_BOARDS, first_privileged_pc
 ROM = "PIPBOY/ROM1.ROM"
 HOLO = "PIPBOY/HOLO/"
 PART_OFFSET = 2048 * 512
+# kernel/robco_config.h: the default input pins, BCM numbers, all active low.
+GPIO_PINS = {"up": 5, "down": 6, "left": 17, "right": 22, "select": 26, "back": 27,
+             "dial_push": 16, "dial_a": 23, "dial_b": 24}
 
 
 def state(vm):
@@ -310,6 +316,167 @@ def test_state_handover(board, kernel_image, test_rom, test_holo, tmp_path, need
     # The ROM's clip (100,100)-(149,149) and colour came back.
     assert pixel(rom_img, 120, 120) == RED, pixel(rom_img, 120, 120)
     assert pixel(rom_img, 99, 99) == fill and pixel(rom_img, 150, 150) == fill
+
+
+# ---- the push and the mode across an image start --------------------------
+
+PUSH_ROM_CHECKS = ["start_down", "launch_start", "start_empty", "fresh_click", "launch_end",
+                   "end_down", "end_no_long", "end_up", "end_no_release"]
+PUSH_TAPE_CHECKS = ["ps_down", "ps_no_long", "ps_up", "ps_no_release"]
+
+
+def test_push_across_images(board, kernel_image, test_rom, test_holo, tmp_path, need_mtools):
+    """A push down across an image start or end sends nothing more to either image."""
+    sd = make_card(tmp_path / "sd.img", {
+        ROM: test_rom("push_image"),
+        HOLO + "TAPE.HTP": test_holo("tape"),
+    })
+    with booted(kernel_image, board, sd=sd, wait="jump") as vm:
+        for line, mark in (("key dial_push 1", "tape_release"), ("key dial_push 0", "again"),
+                           ("key dial_push", "tape_press"), ("key dial_push 1", "rom_release"),
+                           ("key dial_push 0", "checks")):
+            assert vm.script(line, timeout=TIMEOUT).status == "ok"
+            vm.wait_for(f"@RC stage=testrom ev={mark}", timeout=TIMEOUT, line=True)
+        vm.wait_for("ev=rom_exit", timeout=TIMEOUT, line=True)
+        no_exception(vm)
+    assert_rom_checks(vm, PUSH_ROM_CHECKS)
+    assert tchecks(vm) == [(n, "1") for n in PUSH_TAPE_CHECKS], vm.serial
+    assert one(vm, "rom_exit")["status"] == "0", vm.serial
+
+
+def test_press_waiting_at_tape_end(board, kernel_image, test_rom, test_holo, tmp_path,
+                                   need_mtools):
+    """A press that waits in RobCo-Core's queue when a holotape ends belongs to the tape.
+
+    The tape spins 2 s with no input call. The test drives the push pin
+    down once the tape logs ev=tape_spin. The timer tick samples the pin
+    and queues the press, which no input call takes before the tape ends.
+    The ROM must get no event of that push and still see it held.
+    """
+    sd = make_card(tmp_path / "sd.img", {
+        ROM: test_rom("push_pending"),
+        HOLO + "TAPE.HTP": test_holo("tape"),
+    })
+    lines = list(GPIO_PINS.values())
+    with booted(kernel_image, board, sd=sd, wait="jump", qtest=True, gpio_high=lines) as vm:
+        io = PiGpio(vm, board, names=GPIO_PINS)
+        vm.wait_for("@RC stage=testrom ev=tape_spin", timeout=TIMEOUT, line=True)
+        io.press("dial_push")
+        vm.wait_for("@RC stage=testrom ev=rom_release", timeout=TIMEOUT, line=True)
+        io.release("dial_push")
+        vm.wait_for("ev=rom_exit", timeout=TIMEOUT, line=True)
+        no_exception(vm)
+    assert_rom_checks(vm, ["launch", "down", "no_event", "up", "no_release"])
+    assert one(vm, "rom_exit")["status"] == "0", vm.serial
+
+
+def test_script_push_while_pin_held(board, kernel_image, test_rom, tmp_path, need_mtools):
+    """Only the source that started a press ends it.
+
+    The test drives the push pin down while the lost_press ROM spins, waits
+    for the kernel's marker of that press, then sends "key dial_push" on the
+    script channel: a press and a release from another source. The ROM must
+    get one press, one long push after the hold time of 1 s and, once the
+    pin goes up, one release, with no click.
+    """
+    sd = make_card(tmp_path / "sd.img", {
+        ROM: test_rom("lost_press"),
+        "PIPBOY/PIPOS.CFG": config(beep="no", extra="[input]\nlong_push_ms = 1000\n")})
+    lines = list(GPIO_PINS.values())
+    with booted(kernel_image, board, sd=sd, wait="jump", qtest=True, gpio_high=lines) as vm:
+        io = PiGpio(vm, board, names=GPIO_PINS)
+        vm.wait_for("@RC stage=testrom ev=ph_spin", timeout=TIMEOUT, line=True)
+        io.press("dial_push")
+        vm.wait_for("ev=key type=key src=gpio code=dial_push value=1", timeout=TIMEOUT,
+                    line=True)
+        assert vm.script("key dial_push", timeout=TIMEOUT).status == "ok"
+        vm.wait_for("@RC stage=testrom ev=ph_long", timeout=TIMEOUT, line=True)
+        io.release("dial_push")
+        vm.wait_for("@RC stage=testrom ev=ph_next", timeout=TIMEOUT, line=True)
+        assert vm.script("dial -1", timeout=TIMEOUT).status == "ok"
+        vm.wait_for("ev=rom_exit", timeout=TIMEOUT, line=True)
+        no_exception(vm)
+    got = rom_one(vm, "round")
+    # 2, 3, 1: PIP_EV_PRESS, PIP_EV_LONG and PIP_EV_RELEASE, each plus 1.
+    assert got["seq"] == "231", (got, vm.serial)
+    assert int(got["held"]) >= 1000, got
+    assert one(vm, "rom_exit")["status"] == "0", vm.serial
+
+
+MODE_ROUNDS = 8
+
+
+def wait_count(vm, text, count):
+    """Waits until `text` shows up `count` times on the serial console."""
+    vm.wait_for(re.compile("(?:.*?" + re.escape(text) + "){%d}" % count, re.S),
+                timeout=TIMEOUT)
+
+
+def test_mode_after_a_dropped_switch_event(board, kernel_image, test_rom, test_holo, tmp_path,
+                                           need_mtools):
+    """The image start reads the mode from the library's state, not from its event.
+
+    The ROM spins while the console FIFO gets 16 Enter bytes, 32 events,
+    and the script FIFO the line "switch 0 <p>". The pass at the image
+    start takes 32 events. When the last bytes of the line come inside that
+    pass, the switch event is number 33 and input_flush() drops it. The
+    host decides when they come, so the test runs rounds until one proves
+    the rule. A round proves it only when no switch marker of its position
+    shows, even after a settle step, and the kernel's mode marker comes
+    before the tape starts. A slow host can bring the bytes after the launch,
+    and such a round proves nothing.
+    """
+    sd = make_card(tmp_path / "sd.img", {
+        ROM: test_rom("mode_image"),
+        HOLO + "TAPE.HTP": test_holo("tape"),
+    })
+    with booted(kernel_image, board, sd=sd, wait="jump") as vm:
+        dropped = None
+        for n in range(MODE_ROUNDS):
+            pos = 1 + n % 2
+            wait_count(vm, "@RC stage=testrom ev=spin\n", n + 1)
+            start = vm.serial.rindex("@RC stage=testrom ev=spin")
+            vm.send("\r" * 16)
+            # "ok dropped" when the line came while RobCo-Core's queue was full.
+            reply = vm.script(f"switch 0 {pos}", timeout=TIMEOUT)
+            assert reply.status in ("ok", "ok dropped"), reply
+            wait_count(vm, "@RC stage=testrom ev=rom_mode ", n + 1)
+            # A late switch event prints its marker soon: one round trip
+            # that changes nothing, then a short look at the text.
+            assert vm.script("state", timeout=TIMEOUT).status == "ok"
+            deadline = time.monotonic() + 0.5
+            while True:
+                text = vm.serial[start:]
+                marks = [m for m in parse_markers(text) if m.get("stage") in ("pipos", "testrom")]
+                seen = [m for m in marks if m.get("ev") == "key" and m.get("type") == "switch"
+                        and m.get("value") == str(pos)]
+                if seen or time.monotonic() >= deadline:
+                    break
+                time.sleep(0.05)
+            evs = [m.get("ev") + ":" + m.get("what", "") for m in marks]
+            # Only the image start sets the mode before the tape starts. A
+            # sync at the tape's first poll prints it after holo_start.
+            control_first = ("control:mode" in evs and "holo_start:" in evs
+                             and evs.index("control:mode") < evs.index("holo_start:"))
+            if not seen and control_first:
+                dropped = (n + 1, pos, marks)
+                break
+            assert vm.script("dial 1", timeout=TIMEOUT).status == "ok"
+        assert dropped is not None, (
+            f"no round of {MODE_ROUNDS} dropped its switch event at the image start: the "
+            f"last bytes of the line never came inside that pass on this host\n{vm.serial}")
+        rounds, pos, marks = dropped
+        assert vm.script("dial 2 1", timeout=TIMEOUT).status == "ok"
+        vm.wait_for("ev=rom_exit", timeout=TIMEOUT, line=True)
+        no_exception(vm)
+    tape = [m for m in marks if m.get("ev") == "tape_mode"]
+    rom = [m for m in marks if m.get("ev") == "rom_mode"]
+    control = [m for m in marks if m.get("ev") == "control" and m.get("what") == "mode"]
+    print(f"mode test: {rounds} rounds, markers of the round: {marks}")
+    assert [m["value"] for m in tape] == [str(pos)], marks
+    assert [m["value"] for m in rom] == [str(pos)], marks
+    assert [m["value"] for m in control] == [str(pos)], marks
+    assert one(vm, "rom_exit")["status"] == "0", vm.serial
 
 
 # ---- card errors -----------------------------------------------------------

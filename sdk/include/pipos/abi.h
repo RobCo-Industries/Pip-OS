@@ -1,5 +1,5 @@
 /*
- * Pip-OS ABI 1.6: syscall numbers, error codes, the startup block and
+ * Pip-OS ABI 2.0: syscall numbers, error codes, the startup block and
  * the structs system calls fill. Shared by the kernel and by ROM and
  * holotape code. The contract is RobCo-Core's docs/spec/PIPOS_ABI.md.
  *
@@ -9,28 +9,29 @@
 #ifndef PIPOS_ABI_H
 #define PIPOS_ABI_H
 
-#define PIP_ABI_VERSION     0x00010006  /* (major << 16) | minor */
+#define PIP_ABI_VERSION     0x00020000  /* (major << 16) | minor */
 
 /*
  * PIPOS_ABI_TARGET: the lowest ABI the project needs, in the same form,
- * such as 0x00010003 for 1.3. The build passes it with -D. The headers
- * hide the wrapper and the number of every call added after it, so a use
- * fails to compile. Structs, error codes and constants stay visible.
- * crt0.S writes it into the header's abi_version. Not defined, it is the
- * ABI of these headers and every call is visible.
- *
- * Hidden by target, from the Changes table of the spec:
- *   below 1.1: sample_queue
- *   below 1.5: sample_rate
- *   below 1.6: sound_kind, sound_level, sound_store
- * 1.2, 1.3 and 1.4 added no call.
+ * such as 0x00020000 for 2.0. The build passes it with -D. The target has
+ * the major of these headers. The headers hide the wrapper and the number
+ * of every call added after the target, so a use fails to compile.
+ * Structs, error codes and constants stay visible. crt0.S writes it into
+ * the header's abi_version. Not defined, it is the ABI of these headers.
+ * Nothing is newer than 2.0, so nothing is hidden.
  */
 #ifndef PIPOS_ABI_TARGET
 #define PIPOS_ABI_TARGET    PIP_ABI_VERSION
 #endif
 #define PIP_ABI_STR_(...)   #__VA_ARGS__
 #define PIP_ABI_STR(...)    PIP_ABI_STR_(__VA_ARGS__)
-#if PIPOS_ABI_TARGET > PIP_ABI_VERSION
+#if (PIPOS_ABI_TARGET >> 16) != (PIP_ABI_VERSION >> 16)
+#ifdef __ASSEMBLER__
+    .error PIP_ABI_STR(target ABI PIPOS_ABI_TARGET has another major than the ABI of these headers, PIP_ABI_VERSION)
+#else
+_Static_assert(0, PIP_ABI_STR(target ABI PIPOS_ABI_TARGET has another major than the ABI of these headers, PIP_ABI_VERSION));
+#endif
+#elif PIPOS_ABI_TARGET > PIP_ABI_VERSION
 #ifdef __ASSEMBLER__
     .error PIP_ABI_STR(target ABI PIPOS_ABI_TARGET is above the ABI of these headers, PIP_ABI_VERSION)
 #else
@@ -68,8 +69,9 @@ _Static_assert(0, PIP_ABI_STR(target ABI PIPOS_ABI_TARGET is above the ABI of th
 #define PIP_ERANGE      34  /* value out of range */
 #define PIP_ENOSYS      38  /* unknown syscall */
 #define PIP_ENOEXEC     40  /* holotape failed validation */
-#define PIP_ENODEV      41  /* hardware not present */
+#define PIP_ENODEV      41  /* hardware not present or removed */
 #define PIP_ETIMEDOUT   42  /* wait timed out */
+#define PIP_ECANCELED   43  /* the mode selector ended the holotape, since ABI 2.0 */
 
 /*
  * Syscall numbers, in r7. The whole table of the spec.
@@ -96,6 +98,7 @@ _Static_assert(0, PIP_ABI_STR(target ABI PIPOS_ABI_TARGET is above the ABI of th
 #define PIP_SYS_READ_DIAL               0x11
 #define PIP_SYS_POLL_EVENT              0x12
 #define PIP_SYS_WAIT_EVENT              0x13
+#define PIP_SYS_READ_MODE               0x14  /* ABI 2.0 */
 #define PIP_SYS_TONE                    0x20
 #define PIP_SYS_SAMPLE                  0x21
 #define PIP_SYS_AUDIO_STOP              0x22
@@ -153,6 +156,7 @@ _Static_assert(0, PIP_ABI_STR(target ABI PIPOS_ABI_TARGET is above the ABI of th
     X(READ_DIAL, read_dial) \
     X(POLL_EVENT, poll_event) \
     X(WAIT_EVENT, wait_event) \
+    X(READ_MODE, read_mode) \
     X(TONE, tone) \
     X(SAMPLE, sample) \
     X(AUDIO_STOP, audio_stop) \
@@ -191,7 +195,7 @@ _Static_assert(0, PIP_ABI_STR(target ABI PIPOS_ABI_TARGET is above the ABI of th
     X(HOLO_EJECT_EVENT, holo_eject_event)
 
 /* Number of calls in the table. */
-#define PIP_SYSCALL_COUNT           55
+#define PIP_SYSCALL_COUNT           56
 /* Every number is below this. */
 #define PIP_SYS_NR_LIMIT            0x80
 
@@ -227,31 +231,48 @@ _Static_assert(0, PIP_ABI_STR(target ABI PIPOS_ABI_TARGET is above the ABI of th
 #define PIP_FONT_H          16
 
 /* Input */
-#define PIP_BTN_UP          0           /* button numbers: bit positions of read_buttons */
-#define PIP_BTN_DOWN        1
-#define PIP_BTN_LEFT        2
-#define PIP_BTN_RIGHT       3
-#define PIP_BTN_SELECT      4
-#define PIP_BTN_DIAL        5           /* dial press */
-#define PIP_BTN_BACK        6           /* ABI 1.2: never seen on a 1.0 or 1.1 Pip-OS */
-#define PIP_BTN_COUNT       7
+/* Buttons: the bit of read_buttons and the code of PIP_EV_BUTTON */
+#define PIP_BTN_PUSH        0           /* the push of the list knob */
+#define PIP_BTN_COUNT       1
 #define PIP_BTN_BIT(n)      (1u << (n))
-#define PIP_BTN_UP_BIT      PIP_BTN_BIT(PIP_BTN_UP)
-#define PIP_BTN_DOWN_BIT    PIP_BTN_BIT(PIP_BTN_DOWN)
-#define PIP_BTN_LEFT_BIT    PIP_BTN_BIT(PIP_BTN_LEFT)
-#define PIP_BTN_RIGHT_BIT   PIP_BTN_BIT(PIP_BTN_RIGHT)
-#define PIP_BTN_SELECT_BIT  PIP_BTN_BIT(PIP_BTN_SELECT)
-#define PIP_BTN_DIAL_BIT    PIP_BTN_BIT(PIP_BTN_DIAL)
-#define PIP_BTN_BACK_BIT    PIP_BTN_BIT(PIP_BTN_BACK)
+/* Dials: the argument of read_dial and the code of PIP_EV_DIAL */
+#define PIP_DIAL_LIST       0           /* the list knob */
+#define PIP_DIAL_SUB        1           /* the submenu wheel */
+#define PIP_DIAL_TUNE       2           /* the radio tuner */
+#define PIP_DIAL_COUNT      3
 #define PIP_DIAL_MAX        359         /* read_dial: 0 to 359 degrees */
-#define PIP_DIAL_DETENT_DEG 15
-#define PIP_EV_BUTTON       1           /* pip_event_t.type */
+#define PIP_DIAL_DETENT_DEG 15          /* one detent */
+/* Positions of the mode selector: read_mode and the value of PIP_EV_MODE */
+#define PIP_MODE_STAT       0
+#define PIP_MODE_INV        1
+#define PIP_MODE_DATA       2
+#define PIP_MODE_MAP        3
+#define PIP_MODE_RADIO      4
+#define PIP_MODE_COUNT      5
+/* Event types */
+#define PIP_EV_BUTTON       1
 #define PIP_EV_DIAL         2
 #define PIP_EV_TAPE         3           /* holotape slot change, since ABI 1.4 */
-#define PIP_EV_RELEASE      0           /* PIP_EV_BUTTON value */
+#define PIP_EV_MODE         4           /* new position of the mode selector, since ABI 2.0 */
+#define PIP_EV_SYSTEM       5           /* something Pip-OS did for a control, since ABI 2.0 */
+/* Values of PIP_EV_BUTTON */
+#define PIP_EV_RELEASE      0
 #define PIP_EV_PRESS        1
-#define PIP_EV_REPEAT       2
-#define PIP_EVENT_QUEUE     32
+#define PIP_EV_LONG         2           /* since ABI 2.0. Up to 1.6 the value 2 was the repeat. */
+#define PIP_EV_CLICK        3           /* since ABI 2.0 */
+/* Codes of PIP_EV_SYSTEM */
+#define PIP_SYSEV_SCREEN    0           /* value: the new screen state */
+#define PIP_SYSEV_MASTER    1           /* value: the new master level, 0 to 100 */
+/* Screen states: the value of a PIP_SYSEV_SCREEN event */
+#define PIP_SCREEN_OFF      0
+#define PIP_SCREEN_ON       1
+#define PIP_SCREEN_LIGHT    2
+/* Times and steps. PIPOS.CFG can replace the first three, so an image never assumes them. */
+#define PIP_LONG_PUSH_MS    600         /* built-in hold time of PIP_EV_LONG */
+#define PIP_POWER_HOLD_MS   3000        /* built-in hold time of the power button's halt */
+#define PIP_VOLUME_STEP     5           /* built-in change of the master per detent of the volume wheel */
+#define PIP_MODE_EXIT_MS    1000        /* Pip-OS ends a holotape that still runs this long after a new position */
+#define PIP_EVENT_QUEUE     32          /* events the queue holds */
 #define PIP_WAIT_FOREVER    0xFFFFFFFFu /* wait_event timeout */
 #define PIP_WAIT_MAX_MS     0x7FFFFFFFu /* larger timeouts other than forever: -PIP_ERANGE */
 
@@ -404,10 +425,10 @@ PIP_ABI_AT(pip_blit_t, color, 0x10);
 
 /* poll_event and wait_event */
 typedef struct __attribute__((packed)) pip_event {
-    uint32_t type;          /* PIP_EV_BUTTON, PIP_EV_DIAL or PIP_EV_TAPE */
-    uint32_t code;          /* button number, or 0 for the dial */
-    int32_t  value;         /* PIP_EV_PRESS/RELEASE/REPEAT, or signed detents */
-    uint32_t time_ms;       /* ticks_ms when the event happened */
+    uint32_t type;          /* PIP_EV_* */
+    uint32_t code;          /* PIP_BTN_PUSH, a PIP_DIAL_*, a PIP_SYSEV_*, or 0 */
+    int32_t  value;         /* a PIP_EV_BUTTON value, signed detents, PIP_HOLO_EV_* bits, a position or a state */
+    uint32_t time_ms;       /* ticks_ms when Pip-OS registered the event */
 } pip_event_t;
 
 PIP_ABI_SIZE(pip_event_t, 16);
@@ -478,11 +499,12 @@ typedef struct __attribute__((packed)) pip_sys_info {
     uint32_t reserved;       /* 0 */
 } pip_sys_info_t;
 
-/* sys_info hw_flags bits. Bit 1 and bits 5 to 31 are 0. */
+/* sys_info hw_flags bits. Bit 1 and bits 6 to 31 are 0. */
 #define PIP_HW_RTC          (1u << 0)  /* a clock chip answered at boot */
 #define PIP_HW_AUDIO        (1u << 2)  /* the audio driver started at boot */
 #define PIP_HW_TAPE         (1u << 3)  /* a holotape slot exists, since ABI 1.4 */
 #define PIP_HW_AUDIO_MID    (1u << 4)  /* the audio output rests at its midpoint, since ABI 1.5 */
+#define PIP_HW_CONTROLS     (1u << 5)  /* the control expander answered at boot, since ABI 2.0 */
 
 PIP_ABI_SIZE(pip_sys_info_t, 32);
 PIP_ABI_AT(pip_sys_info_t, size, 0x00);
@@ -511,45 +533,11 @@ PIP_ABI_AT(pip_mem_info_t, stack_size, 0x0C);
 /*
  * A call newer than PIPOS_ABI_TARGET: its number names an unavailable
  * object, so any use fails with the call and the ABI that added it.
+ * A later minor uses it for a call it adds.
  */
 #define PIP_ABI_HIDDEN(name, abi) \
     __attribute__((unavailable(#name " was added in Pip-OS ABI " abi \
                                ", above the target ABI " PIP_ABI_STR(PIPOS_ABI_TARGET))))
 
-#if PIPOS_ABI_TARGET < 0x00010001
-extern const uint32_t pip_hidden_sys_sample_queue PIP_ABI_HIDDEN(sample_queue, "1.1");
-#undef PIP_SYS_SAMPLE_QUEUE
-#define PIP_SYS_SAMPLE_QUEUE pip_hidden_sys_sample_queue
-#endif
-#if PIPOS_ABI_TARGET < 0x00010005
-extern const uint32_t pip_hidden_sys_sample_rate PIP_ABI_HIDDEN(sample_rate, "1.5");
-#undef PIP_SYS_SAMPLE_RATE
-#define PIP_SYS_SAMPLE_RATE pip_hidden_sys_sample_rate
-#endif
-#if PIPOS_ABI_TARGET < 0x00010006
-extern const uint32_t pip_hidden_sys_sound_kind PIP_ABI_HIDDEN(sound_kind, "1.6");
-extern const uint32_t pip_hidden_sys_sound_level PIP_ABI_HIDDEN(sound_level, "1.6");
-extern const uint32_t pip_hidden_sys_sound_store PIP_ABI_HIDDEN(sound_store, "1.6");
-#undef PIP_SYS_SOUND_KIND
-#undef PIP_SYS_SOUND_LEVEL
-#undef PIP_SYS_SOUND_STORE
-#define PIP_SYS_SOUND_KIND pip_hidden_sys_sound_kind
-#define PIP_SYS_SOUND_LEVEL pip_hidden_sys_sound_level
-#define PIP_SYS_SOUND_STORE pip_hidden_sys_sound_store
-#endif
-
 #endif /* __ASSEMBLER__ */
-
-/* In assembly a hidden number is not defined. */
-#if defined(__ASSEMBLER__) && PIPOS_ABI_TARGET < 0x00010001
-#undef PIP_SYS_SAMPLE_QUEUE
-#endif
-#if defined(__ASSEMBLER__) && PIPOS_ABI_TARGET < 0x00010005
-#undef PIP_SYS_SAMPLE_RATE
-#endif
-#if defined(__ASSEMBLER__) && PIPOS_ABI_TARGET < 0x00010006
-#undef PIP_SYS_SOUND_KIND
-#undef PIP_SYS_SOUND_LEVEL
-#undef PIP_SYS_SOUND_STORE
-#endif
 #endif

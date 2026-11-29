@@ -25,6 +25,15 @@
  *               on the card of tests/test_audio_levels.py. Returns the
  *               failures.
  *   trim        returns volume(100): the trim it started with
+ *   push_start  started with the push down: checks that the press sends
+ *               nothing more, logs ev=tape_release, waits for the push to
+ *               go up and checks that its release sends nothing. Returns 0.
+ *   push_end    logs ev=tape_press, waits for a press of the push, then
+ *               returns 0 at once, the push still down
+ *   push_spin   logs ev=tape_spin, then spins 2 s with no input call and
+ *               returns 0, so a press made meanwhile still waits in
+ *               RobCo-Core's queue when the tape ends
+ *   mode_start  logs ev=tape_mode value=<read_mode()> and returns 0
  *
  * Checks print "@RC stage=testrom ev=tcheck name=<name> ok=<0|1>", apart
  * from the ROM's ev=check lines. Faults print "ev=tfault pc=<hex>" first.
@@ -226,6 +235,34 @@ static int levels(void)
 
 extern const char fault_insn[];
 
+/* The push was down at the start: it sends no long push and no release. */
+static int push_start(void)
+{
+    pip_event_t ev;
+    int32_t t0;
+
+    tcheck("ps_down", pip_read_buttons() == 1);
+    tcheck("ps_no_long", pip_wait_event(&ev, 1000) == -PIP_ETIMEDOUT);
+    pip_log("@RC stage=testrom ev=tape_release\n");
+    t0 = pip_ticks_ms();
+    while (pip_read_buttons() != 0 && pip_ticks_ms() - t0 < 5000) {
+        pip_sleep_ms(20);
+    }
+    tcheck("ps_up", pip_read_buttons() == 0);
+    tcheck("ps_no_release", pip_wait_event(&ev, 300) == -PIP_ETIMEDOUT);
+    return 0;
+}
+
+static int mode_start(void)
+{
+    char line[64];
+    int32_t m = pip_read_mode();
+
+    pip_snprintf(line, sizeof(line), "@RC stage=testrom ev=tape_mode value=%d\n", (int)m);
+    pip_log(line);
+    return 0;
+}
+
 int pip_main(const pipos_startup_t *startup)
 {
     const char *a = startup->args;
@@ -299,6 +336,26 @@ int pip_main(const pipos_startup_t *startup)
     }
     if (starts(a, "trim")) {
         return pip_volume(100);
+    }
+    if (starts(a, "push_start")) {
+        return push_start();
+    }
+    if (starts(a, "push_end")) {
+        pip_log("@RC stage=testrom ev=tape_press\n");
+        rt_wait_push();
+        return 0;
+    }
+    if (starts(a, "push_spin")) {
+        int32_t t0;
+
+        pip_log("@RC stage=testrom ev=tape_spin\n");
+        t0 = pip_ticks_ms();
+        while (pip_ticks_ms() - t0 < 2000) {
+        }
+        return 0;
+    }
+    if (starts(a, "mode_start")) {
+        return mode_start();
     }
     if (starts(a, "eject")) {
         return pip_holo_eject_event();

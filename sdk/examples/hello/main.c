@@ -1,7 +1,7 @@
 /*
  * Prints a greeting, the system and memory info, then lists the
- * holotapes on the card. The dial or UP and DOWN pick one, SELECT runs
- * it, LEFT or BACK ends the ROM with status 0.
+ * holotapes on the card. A turn of the list knob picks one, a push runs
+ * it, and a long push ends the ROM with status 0.
  */
 #include <pipos/pip.h>
 
@@ -124,8 +124,8 @@ static void draw_menu(void)
         pip_draw_text(8, 184, line, 1);
     }
     pip_set_color(dim, PIP_COLOR_NONE);
-    pip_draw_text(8, 208, "DIAL or UP/DOWN: pick a tape", 1);
-    pip_draw_text(8, 224, "SELECT: run  LEFT/BACK: quit", 1);
+    pip_draw_text(8, 208, "TURN: pick a tape", 1);
+    pip_draw_text(8, 224, "PUSH: run  HOLD: quit", 1);
     pip_present();
     pip_printf("hello: menu, %d tapes, tape %d selected\n", count, count > 0 ? sel + 1 : 0);
 }
@@ -176,17 +176,13 @@ int pip_main(const pipos_startup_t *startup)
         if (pip_wait_event(&ev, PIP_WAIT_FOREVER) != 1) {
             continue;
         }
-        if (ev.type == PIP_EV_DIAL) {
+        if (ev.type == PIP_EV_DIAL && ev.code == PIP_DIAL_LIST) {
             move(ev.value);
-        } else if (ev.type != PIP_EV_BUTTON || ev.value == PIP_EV_RELEASE) {
+        } else if (ev.type != PIP_EV_BUTTON || ev.code != PIP_BTN_PUSH) {
             continue;
-        } else if (ev.code == PIP_BTN_UP) {
-            move(-1);
-        } else if (ev.code == PIP_BTN_DOWN) {
-            move(1);
-        } else if (ev.code == PIP_BTN_SELECT) {
+        } else if (ev.value == PIP_EV_CLICK) {
             run_selected();
-        } else if (ev.code == PIP_BTN_LEFT || ev.code == PIP_BTN_BACK) {
+        } else if (ev.value == PIP_EV_LONG) {
             break;
         } else {
             continue;

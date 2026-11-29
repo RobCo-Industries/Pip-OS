@@ -27,8 +27,8 @@
 #define rt_checks_done  pip_checks_done
 
 /* The button and the dial every test ROM may use. ROMs name no other button. */
-#define RT_BTN_PUSH     PIP_BTN_DIAL
-#define rt_dial()       pip_read_dial()
+#define RT_BTN_PUSH     PIP_BTN_PUSH
+#define rt_dial()       pip_read_dial(PIP_DIAL_LIST)
 
 /* Waits for a press of the push. Every other event is ignored. */
 static inline void rt_wait_push(void)

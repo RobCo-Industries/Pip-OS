@@ -1,8 +1,9 @@
 /*
  * The input calls, driven from tests/test_input_calls.py. The ROM prints
  * "ev=ph_<name>" when it is ready for the next injected input, and
- * "ev=event ..." for each event of the "seq" phase. Everything else is a
- * named check. Each phase waits for exactly the events the test injects
+ * "ev=event ..." for each event of the "seq" phase, with "ev=click_ev",
+ * "ev=hold_ev" and "ev=flood_ev" for the events of those phases.
+ * Everything else is a named check. Each phase waits for exactly the events the test injects
  * after its marker, so no event can land in another phase.
  */
 #include <pipos/string.h>
@@ -12,15 +13,14 @@
 #define KERNEL_ADDR     0x00008000u
 #define PERIPH_BCM2835  0x20000000u
 #define PERIPH_BCM2836  0x3F000000u
-#define SEQ_EVENTS      16
+#define SEQ_EVENTS      23
 #define BUSY_MS         2000    /* the test's bytes reach the UARTs meanwhile */
 #define HELD_MS         250     /* the test holds the event back 300 ms */
-#define TICK_STEP_MS    10      /* ticks_ms moves in steps of this size */
-#define REPEAT_DELAY_MS 500     /* kernel/robco_config.h */
-#define REPEAT_RATE_MS  100
-#define REPEAT_SLACK_MS 2000    /* upper bounds only: a loaded host runs late */
-#define REPEATS_SEEN    3       /* repeats before the test releases the key */
-#define REPEAT_QUIET_MS 300     /* no event may come this long after the release */
+#define QUIET_MS        300     /* no event may come meanwhile */
+#define LONG_MS         600     /* the built-in hold time of the long push */
+#define LONG_WAIT_MS    2600    /* the longest wait for the long push */
+#define LONG_SLACK_MS   2000    /* how late a loaded host may find the long push */
+#define REPEAT_MS       1000    /* no repeat may come meanwhile */
 
 static void phase(const char *name)
 {
@@ -52,7 +52,13 @@ static void start(void)
     pip_event_t ev;
     int32_t t0, t1, rc;
 
-    rt_check_eq("dial_boot", pip_read_dial(), 30);
+    /* The early "dial 2": 2 detents of the list knob, 30 degrees. */
+    rt_check_eq("dial_boot", pip_read_dial(PIP_DIAL_LIST), 30);
+    rt_check_eq("dial_sub_boot", pip_read_dial(PIP_DIAL_SUB), 0);
+    rt_check_eq("dial_tune_boot", pip_read_dial(PIP_DIAL_TUNE), 0);
+    rt_check_eq("dial_bad", pip_read_dial(3), -PIP_EINVAL);
+    rt_check_eq("dial_bad_big", pip_read_dial(0xFFFFFFFFu), -PIP_EINVAL);
+    rt_check_eq("mode_boot", pip_read_mode(), -PIP_ENODEV);
     rt_check_eq("buttons_boot", pip_read_buttons(), 0);
     rt_check_eq("poll_empty", pip_poll_event(fresh(&ev)), 0);
     rt_check("poll_empty_untouched", untouched(&ev));
@@ -131,80 +137,24 @@ static void sequence(void)
         rt_end();
     }
     rt_check("seq_rc", all);
-    rt_check_eq("dial_seq", pip_read_dial(), 45);
+    /*
+     * List: 2 at boot, then up twice, down once and "dial 3": 2 - 2 + 1 + 3
+     * = 4 detents, 60 degrees. Submenu: left twice, right once and
+     * "dial 1 -2": -2 + 1 - 2 = -3, 315 degrees. Tuner: "[" twice, "]" once
+     * and "dial 2 5": -2 + 1 + 5 = 4, 60 degrees.
+     */
+    rt_check_eq("dial_seq", pip_read_dial(PIP_DIAL_LIST), 60);
+    rt_check_eq("dial_sub_seq", pip_read_dial(PIP_DIAL_SUB), 315);
+    rt_check_eq("dial_tune_seq", pip_read_dial(PIP_DIAL_TUNE), 60);
+    /* "switch 0 2", then "4" for position 3. "switch 0 7" is no position. */
+    rt_check_eq("mode_seq", pip_read_mode(), 3);
+    /* "key back" released the push after its long push. */
+    rt_check_eq("buttons_seq", pip_read_buttons(), 0);
 }
 
 static int32_t wait_one(pip_event_t *ev)
 {
     return pip_wait_event(fresh(ev), PIP_WAIT_FOREVER);
-}
-
-/*
- * Like wait_one, but skips repeat events. A key the test holds past
- * REPEAT_DELAY_MS repeats, and the phases that wait here check presses
- * and releases only.
- */
-static int32_t wait_change(pip_event_t *ev)
-{
-    int32_t rc;
-
-    do {
-        rc = wait_one(ev);
-    } while (rc == 1 && ev->type == PIP_EV_BUTTON && ev->value == 2);
-    return rc;
-}
-
-static void hold(void)
-{
-    pip_event_t ev;
-
-    phase("ph_hold");
-    rt_check_eq("hold_rc", wait_change(&ev), 1);
-    rt_check_eq("hold_value", ev.value, 1);
-    rt_check_eq("buttons_held", pip_read_buttons(), (int32_t)PIP_BTN_SELECT_BIT);
-    phase("ph_hold2");
-    rt_check_eq("hold2_rc", wait_change(&ev), 1);
-    rt_check_eq("buttons_two", pip_read_buttons(),
-                (int32_t)(PIP_BTN_SELECT_BIT | PIP_BTN_LEFT_BIT));
-    phase("ph_release");
-    rt_check_eq("release_rc", wait_change(&ev), 1);
-    rt_check_eq("release_value", ev.value, 0);
-    rt_check_eq("buttons_one", pip_read_buttons(), (int32_t)PIP_BTN_LEFT_BIT);
-    phase("ph_release2");
-    rt_check_eq("release2_rc", wait_change(&ev), 1);
-    rt_check_eq("buttons_released", pip_read_buttons(), 0);
-}
-
-/* Back, button 6 since ABI 1.2: from the script channel, held with
- * SELECT, then from the console's Backspace, a press and a release. */
-static void back(void)
-{
-    pip_event_t ev;
-
-    phase("ph_back");
-    rt_check_eq("back_rc", wait_change(&ev), 1);
-    rt_check_eq("back_code", (int32_t)ev.code, PIP_BTN_BACK);
-    rt_check_eq("back_value", ev.value, 1);
-    rt_check_eq("buttons_back", pip_read_buttons(), (int32_t)PIP_BTN_BACK_BIT);
-    phase("ph_back_select");
-    rt_check_eq("back_select_rc", wait_change(&ev), 1);
-    rt_check_eq("buttons_back_select", pip_read_buttons(),
-                (int32_t)(PIP_BTN_BACK_BIT | PIP_BTN_SELECT_BIT));
-    phase("ph_back_release");
-    rt_check_eq("back_release_rc", wait_change(&ev), 1);
-    rt_check_eq("back_release_code", (int32_t)ev.code, PIP_BTN_BACK);
-    rt_check_eq("back_release_value", ev.value, 0);
-    rt_check_eq("buttons_select_only", pip_read_buttons(), (int32_t)PIP_BTN_SELECT_BIT);
-    phase("ph_back_release2");
-    rt_check_eq("back_release2_rc", wait_change(&ev), 1);
-    rt_check_eq("buttons_none", pip_read_buttons(), 0);
-    phase("ph_back_console");
-    rt_check_eq("console_back_rc", wait_one(&ev), 1);
-    rt_check("console_back_press", ev.type == PIP_EV_BUTTON && ev.code == PIP_BTN_BACK &&
-             ev.value == 1);
-    rt_check_eq("console_back_rc2", wait_one(&ev), 1);
-    rt_check("console_back_release", ev.type == PIP_EV_BUTTON && ev.code == PIP_BTN_BACK &&
-             ev.value == 0);
 }
 
 static void dial(void)
@@ -214,10 +164,12 @@ static void dial(void)
     phase("ph_dial");
     rt_check_eq("dial_back_rc", wait_one(&ev), 1);
     rt_check_eq("dial_back_value", ev.value, -10);
-    rt_check_eq("dial_back", pip_read_dial(), 255);
+    /* 4 after the sequence, then -10: -6 detents, 270 degrees. */
+    rt_check_eq("dial_back", pip_read_dial(PIP_DIAL_LIST), 270);
     phase("ph_dial2");
     rt_check_eq("dial_big_rc", wait_one(&ev), 1);
-    rt_check_eq("dial_big", pip_read_dial(), 135);
+    /* -6 + 1000000 = 999994, and 999994 % 24 = 10: 150 degrees. */
+    rt_check_eq("dial_big", pip_read_dial(PIP_DIAL_LIST), 150);
 }
 
 /*
@@ -252,9 +204,10 @@ static void overflow(void)
 {
     pip_event_t ev;
     int32_t n = 0, first = 0, last_dial = 0, in_order = 1, last_type = 0, last_code = -1;
+    int32_t last_value = -1;
 
     phase("ph_overflow");
-    while (!(pip_read_buttons() & PIP_BTN_SELECT_BIT)) {
+    while (pip_read_mode() != 1) {
         pip_sleep_ms(20);
     }
     while (pip_poll_event(fresh(&ev)) == 1) {
@@ -268,14 +221,16 @@ static void overflow(void)
         }
         last_type = (int32_t)ev.type;
         last_code = (int32_t)ev.code;
+        last_value = ev.value;
         n++;
     }
     rt_check_eq("overflow_count", n, PIP_EVENT_QUEUE);
     rt_check_eq("overflow_first", first, 10);
     rt_check_eq("overflow_last_dial", last_dial, 40);
     rt_check("overflow_in_order", in_order);
-    rt_check_eq("overflow_last_type", last_type, PIP_EV_BUTTON);
-    rt_check_eq("overflow_last_code", last_code, PIP_BTN_SELECT);
+    rt_check_eq("overflow_last_type", last_type, PIP_EV_MODE);
+    rt_check_eq("overflow_last_code", last_code, 0);
+    rt_check_eq("overflow_last_value", last_value, 1);
     rt_check_eq("overflow_empty", pip_poll_event(fresh(&ev)), 0);
 }
 
@@ -287,41 +242,6 @@ static int32_t busy(int32_t ms)
     while (pip_ticks_ms() - t0 < ms) {
     }
     return t0;
-}
-
-/*
- * While the ROM is busy, the test puts 16 CRs in the console FIFO, 32
- * events of select pressed and released, and "dial 1" in the script FIFO.
- * The next poll reads both in one pass: RobCo-Core's queue of 32 drops its
- * oldest event, the first press, and keeps the newest 32 in order.
- */
-static void flood(void)
-{
-    pip_event_t ev;
-    int32_t n = 0, in_order = 1, last_type = 0, last_value = 0;
-
-    phase("ph_flood_press");
-    rt_check_eq("flood_select_rc", wait_change(&ev), 1);
-    rt_check_eq("flood_select_value", ev.value, 0);
-    phase("ph_flood");
-    busy(BUSY_MS);
-    while (pip_poll_event(fresh(&ev)) == 1) {
-        n++;
-        if (n < PIP_EVENT_QUEUE) {
-            /* select released, then pressed and released 15 times */
-            if (ev.type != PIP_EV_BUTTON || ev.code != PIP_BTN_SELECT ||
-                ev.value != (n % 2 == 1 ? 0 : 1)) {
-                in_order = 0;
-            }
-        }
-        last_type = (int32_t)ev.type;
-        last_value = ev.value;
-    }
-    rt_check_eq("flood_count", n, PIP_EVENT_QUEUE);
-    rt_check("flood_in_order", in_order);
-    rt_check_eq("flood_last_type", last_type, PIP_EV_DIAL);
-    rt_check_eq("flood_last_value", last_value, 1);
-    rt_check_eq("flood_released", pip_read_buttons(), 0);
 }
 
 /*
@@ -350,67 +270,109 @@ static void stamp(void)
     rt_end();
 }
 
-/*
- * The test holds down until the ROM saw REPEATS_SEEN repeats.
- *
- * RobCo-Core schedules repeat k (from 0) at press + REPEAT_DELAY_MS +
- * k * REPEAT_RATE_MS and stamps it when its tick really runs. A late tick
- * gives a late stamp, so the next gap can be shorter than the rate. The
- * guarantee is that no repeat comes before its place in the schedule.
- * Stamps move in tick steps, so the lower bound allows one step.
- * `margin` is the smallest lead of a repeat over its scheduled time.
- */
-static void repeat(void)
+/* One event of a phase, logged with its time. */
+static void log_event(const char *name, const pip_event_t *ev)
+{
+    rt_begin(name);
+    rt_dec("type", (int32_t)ev->type);
+    rt_dec("code", (int32_t)ev->code);
+    rt_dec("value", ev->value);
+    rt_dec("time", (int32_t)ev->time_ms);
+    rt_end();
+}
+
+static int is_push(const pip_event_t *ev, int32_t value)
+{
+    return ev->type == PIP_EV_BUTTON && ev->code == PIP_BTN_PUSH && ev->value == value;
+}
+
+/* "key dial_push": a press, a release and a click with the release's time. */
+static void click(void)
+{
+    pip_event_t ev[3];
+    int i, ok = 1;
+
+    phase("ph_click");
+    for (i = 0; i < 3; i++) {
+        if (wait_one(&ev[i]) != 1) {
+            ok = 0;
+        }
+        log_event("click_ev", &ev[i]);
+    }
+    rt_check("click_events", ok && is_push(&ev[0], PIP_EV_PRESS) &&
+             is_push(&ev[1], PIP_EV_RELEASE) && is_push(&ev[2], PIP_EV_CLICK));
+    rt_check_eq("click_time", (int32_t)(ev[2].time_ms - ev[1].time_ms), 0);
+    rt_check_eq("click_quiet", pip_wait_event(fresh(&ev[0]), QUIET_MS), -PIP_ETIMEDOUT);
+}
+
+/* "key dial_push 1": the press, one long push by time and no repeat. */
+static void hold(void)
+{
+    pip_event_t press, ev;
+    int32_t rc, dt;
+
+    phase("ph_hold");
+    rc = wait_one(&press);
+    log_event("hold_ev", &press);
+    rt_check("hold_press", rc == 1 && is_push(&press, PIP_EV_PRESS));
+    rt_check_eq("hold_down", pip_read_buttons(), (int32_t)PIP_BTN_BIT(PIP_BTN_PUSH));
+    rc = pip_wait_event(fresh(&ev), LONG_WAIT_MS);
+    if (rc == 1) {
+        log_event("hold_ev", &ev);
+    }
+    rt_check("hold_long", rc == 1 && is_push(&ev, PIP_EV_LONG));
+    dt = (int32_t)(ev.time_ms - press.time_ms);
+    rt_check("hold_not_early", rc == 1 && dt >= LONG_MS);
+    rt_check("hold_not_late", rc == 1 && dt < LONG_MS + LONG_SLACK_MS);
+    rt_check_eq("hold_still_down", pip_read_buttons(), (int32_t)PIP_BTN_BIT(PIP_BTN_PUSH));
+    rt_check_eq("hold_no_repeat", pip_wait_event(fresh(&ev), REPEAT_MS), -PIP_ETIMEDOUT);
+}
+
+/* "key dial_push 0": the release and no click after a long push. */
+static void hold_release(void)
 {
     pip_event_t ev;
-    int32_t t_press, t_last, gap, due, repeats = 0, codes = 1, early = 0, late = 0;
-    int32_t first = -1, min_gap = 0x7fffffff, max_gap = 0, margin = 0x7fffffff;
+    int32_t rc;
 
-    phase("ph_repeat");
-    rt_check_eq("repeat_press_rc", wait_one(&ev), 1);
-    rt_check_eq("repeat_press_value", ev.value, 1);
-    t_press = (int32_t)ev.time_ms;
-    t_last = t_press;
-    for (;;) {
-        if (wait_one(&ev) != 1 || ev.type != PIP_EV_BUTTON || ev.code != PIP_BTN_DOWN) {
-            codes = 0;
-            break;
+    phase("ph_hold_release");
+    rc = wait_one(&ev);
+    log_event("hold_ev", &ev);
+    rt_check("hold_release", rc == 1 && is_push(&ev, PIP_EV_RELEASE));
+    rt_check_eq("hold_up", pip_read_buttons(), 0);
+    rt_check_eq("hold_no_click", pip_wait_event(fresh(&ev), QUIET_MS), -PIP_ETIMEDOUT);
+}
+
+/*
+ * 16 Enter bytes and "dial 1" while the ROM spins: 33 library events, so
+ * the library drops the first press. The kernel makes 46 events of the
+ * rest, and the image's queue keeps the newest 32: a click, ten times a
+ * press, a release and a click, then the dial step.
+ */
+static void flood(void)
+{
+    pip_event_t ev;
+    int32_t n = 0, first = 0, pattern = 1, last_type = 0, last_value = 0;
+    static const int32_t cycle[3] = { PIP_EV_PRESS, PIP_EV_RELEASE, PIP_EV_CLICK };
+
+    phase("ph_flood");
+    busy(BUSY_MS);
+    while (pip_poll_event(fresh(&ev)) == 1) {
+        log_event("flood_ev", &ev);
+        if (n == 0) {
+            first = is_push(&ev, PIP_EV_CLICK);
+        } else if (n <= 30 && !is_push(&ev, cycle[(n - 1) % 3])) {
+            pattern = 0;
         }
-        if (ev.value != 2) {
-            break;
-        }
-        gap = (int32_t)ev.time_ms - t_last;
-        due = REPEAT_DELAY_MS + repeats * REPEAT_RATE_MS;
-        if ((int32_t)ev.time_ms - t_press - due < margin) {
-            margin = (int32_t)ev.time_ms - t_press - due;
-        }
-        if (repeats == 0) {
-            first = gap;
-        } else {
-            min_gap = gap < min_gap ? gap : min_gap;
-            max_gap = gap > max_gap ? gap : max_gap;
-        }
-        t_last = (int32_t)ev.time_ms;
-        if (++repeats == REPEATS_SEEN) {
-            phase("ph_repeat_release");
-        }
+        last_type = (int32_t)ev.type;
+        last_value = ev.value;
+        n++;
     }
-    early = margin < -TICK_STEP_MS;
-    late = first >= REPEAT_DELAY_MS + REPEAT_SLACK_MS || max_gap >= REPEAT_RATE_MS + REPEAT_SLACK_MS;
-    rt_check("repeat_codes", codes);
-    rt_check("repeat_count", repeats >= REPEATS_SEEN);
-    rt_check("repeat_not_early", !early);
-    rt_check("repeat_not_late", !late);
-    rt_check_eq("repeat_release_value", ev.value, 0);
-    rt_check_eq("repeat_quiet", pip_wait_event(fresh(&ev), REPEAT_QUIET_MS), -PIP_ETIMEDOUT);
-    rt_check_eq("repeat_released", pip_read_buttons(), 0);
-    rt_begin("repeat");
-    rt_dec("first", first);
-    rt_dec("min_gap", min_gap);
-    rt_dec("max_gap", max_gap);
-    rt_dec("margin", margin);
-    rt_dec("count", repeats);
-    rt_end();
+    rt_check_eq("flood_count", n, PIP_EVENT_QUEUE);
+    rt_check("flood_first", first);
+    rt_check("flood_pattern", pattern);
+    rt_check_eq("flood_last_type", last_type, PIP_EV_DIAL);
+    rt_check_eq("flood_last_value", last_value, 1);
+    rt_check_eq("flood_released", pip_read_buttons(), 0);
 }
 
 int pip_main(const pipos_startup_t *startup)
@@ -419,14 +381,14 @@ int pip_main(const pipos_startup_t *startup)
     start();
     faults();
     sequence();
-    hold();
-    back();
     dial();
     timed();
     overflow();
-    flood();
     stamp();
-    repeat();
+    click();
+    hold();
+    hold_release();
+    flood();
     rt_checks_done();
     return 0;
 }

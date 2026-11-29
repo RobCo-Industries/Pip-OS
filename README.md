@@ -18,7 +18,7 @@ What works now:
 - Running the ROM in user mode, with the MMU keeping it inside its own memory. A fault stops the ROM and shows on screen.
 - Every system call of RobCo-Core's Pip-OS ABI: graphics on a 320x240 back buffer, input events, one audio voice with tones, sequences and 8-bit samples at 8000 or 37500 Hz, the clock and `power`, saves and read-only files on the card, and holotapes that the ROM runs from `/PIPBOY/HOLO/` in their own sandbox. See [docs/API.md](docs/API.md).
 - A ROM SDK in `sdk/`: headers, `crt0.S`, link scripts, `libpip.a` with the syscall wrappers, string functions, printf and a heap, and `pipos-app.mk` to build and seal a ROM or a holotape. Start with [docs/ROM_DEVELOPMENT.md](docs/ROM_DEVELOPMENT.md).
-- Input from GPIO buttons and a dial, the serial console and a script channel on the mini UART.
+- Input from the list knob and its push on GPIO, the serial console and a script channel on the mini UART. The submenu wheel, the tuner and the mode selector come from the serial console and the script channel only. The volume wheel, the flashlight button, the power button, the control expander and the end of a holotape by the mode selector do not work yet.
 - Audio through PWM, or a trace on the serial console in QEMU.
 - A software clock, set from an RTC chip when one answers. `set_time` writes the chip too.
 
@@ -55,7 +55,7 @@ make run BOARD=raspi2b
 
 This builds `build/sd.img` with the kernel, a sample configuration, the SDK's hello example as the ROM and its tape example as a holotape. It boots the card with RobCo-Core's runner, with the serial console on the terminal. Press Ctrl-A, then X, to quit. `make run WINDOW=1` also opens the QEMU display window.
 
-Type the keys in the terminal: Up and Down pick a holotape, Enter runs it, Left ends the ROM. In the tape, Up and Down change its exit status and Enter goes back. See [docs/BUILD.md](docs/BUILD.md#sd-card-image-for-qemu).
+Type the keys in the terminal: Up and Down turn the list knob to pick a holotape, Enter pushes it to run the tape, Backspace is a long push that ends the ROM. In the tape, Up and Down change its exit status and Enter goes back. See [docs/BUILD.md](docs/BUILD.md#sd-card-image-for-qemu).
 
 ## Prepare a card
 
@@ -83,9 +83,9 @@ Copy the files in `DIR` to the FAT32 boot partition of the card. They include th
 
 RobCo-Core documents the library and the shared specifications:
 
-- [Getting started](https://github.com/RobCo-Industries/RobCo-Core/blob/dc51599eda2675bf145c0c22d402547b6c7d168d/docs/guide/GETTING_STARTED.md) and the [API reference](https://github.com/RobCo-Industries/RobCo-Core/blob/dc51599eda2675bf145c0c22d402547b6c7d168d/docs/guide/API.md)
-- [Boot protocol](https://github.com/RobCo-Industries/RobCo-Core/blob/dc51599eda2675bf145c0c22d402547b6c7d168d/docs/spec/BOOT_PROTOCOL.md), [image format](https://github.com/RobCo-Industries/RobCo-Core/blob/dc51599eda2675bf145c0c22d402547b6c7d168d/docs/spec/IMAGE_FORMAT.md) and [memory map](https://github.com/RobCo-Industries/RobCo-Core/blob/dc51599eda2675bf145c0c22d402547b6c7d168d/docs/spec/MEMORY_MAP.md)
-- [Pip-OS ABI](https://github.com/RobCo-Industries/RobCo-Core/blob/dc51599eda2675bf145c0c22d402547b6c7d168d/docs/spec/PIPOS_ABI.md)
+- [Getting started](https://github.com/RobCo-Industries/RobCo-Core/blob/7df15b2058ec19673319b2dd9fcf83c879fee31d/docs/guide/GETTING_STARTED.md) and the [API reference](https://github.com/RobCo-Industries/RobCo-Core/blob/7df15b2058ec19673319b2dd9fcf83c879fee31d/docs/guide/API.md)
+- [Boot protocol](https://github.com/RobCo-Industries/RobCo-Core/blob/7df15b2058ec19673319b2dd9fcf83c879fee31d/docs/spec/BOOT_PROTOCOL.md), [image format](https://github.com/RobCo-Industries/RobCo-Core/blob/7df15b2058ec19673319b2dd9fcf83c879fee31d/docs/spec/IMAGE_FORMAT.md) and [memory map](https://github.com/RobCo-Industries/RobCo-Core/blob/7df15b2058ec19673319b2dd9fcf83c879fee31d/docs/spec/MEMORY_MAP.md)
+- [Pip-OS ABI](https://github.com/RobCo-Industries/RobCo-Core/blob/7df15b2058ec19673319b2dd9fcf83c879fee31d/docs/spec/PIPOS_ABI.md)
 
 ## Related projects
 

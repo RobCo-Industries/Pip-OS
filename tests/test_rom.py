@@ -202,7 +202,7 @@ def test_log_checks(calls):
 def test_unknown_numbers(calls):
     m = rom_one(calls, "enosys")
     assert {k: v for k, v in m.items() if k.startswith("n")} == \
-        {"n00": "-38", "n7f": "-38", "nffffffff": "-38", "n80": "-38", "n14": "-38"}, m
+        {"n00": "-38", "n7f": "-38", "nffffffff": "-38", "n80": "-38", "n15": "-38"}, m
 
 
 def test_bad_out_pointers(calls):

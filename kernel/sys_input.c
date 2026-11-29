@@ -1,14 +1,18 @@
 /*
- * The input group: read_buttons, read_dial, poll_event and wait_event
- * (0x10-0x13). main.c hands every RobCo-Core event it takes to
- * pipos_input_event(); input_events.c maps it and keeps the queue.
+ * The input group: read_buttons, read_dial, poll_event, wait_event and
+ * read_mode (0x10-0x14). main.c hands every RobCo-Core event it takes to
+ * pipos_input_event(). controls.c holds the rules of the list push, the
+ * mode selector and the development keys; input_events.c keeps the queue.
  * read_buttons asks RobCo-Core's held-key state and read_dial its dial
- * total; both stay right when RobCo-Core's own queue drops events. See docs/API.md.
+ * totals; both stay right when RobCo-Core's own queue drops events.
+ * See docs/API.md.
  */
 #include <robco/input.h>
+#include <robco/klibc.h>
 #include <robco/tick.h>
 #include <robco/timer.h>
 
+#include "controls.h"
 #include "input_events.h"
 #include "pipos.h"
 #include "sys.h"
@@ -17,19 +21,162 @@
 static pipos_input_state_t state;
 static int image_running;
 static int holotape_running;
+static int tape_to_rom;     /* a holotape ends: its slot events go to the ROM */
+
+/* The control state. No image hook resets the kept mode or the totals. */
+static struct {
+    pipos_ctl_push_t push;
+    int mode;                           /* the kept mode, PIPOS_CTL_MODE_NONE before one */
+    int seen_switch;                    /* the library position last acted on */
+    int32_t key_total[INPUT_DIAL_COUNT]; /* detents the development keys made */
+    uint32_t long_push_ms;
+    uint32_t power_hold_ms;
+    unsigned volume_step;
+} ctl = {
+    .mode = PIPOS_CTL_MODE_NONE,
+    .seen_switch = INPUT_SWITCH_NONE,
+    .long_push_ms = PIP_LONG_PUSH_MS,
+    .power_hold_ms = PIP_POWER_HOLD_MS,
+    .volume_step = PIP_VOLUME_STEP,
+};
+
+void pipos_input_settings(const pipos_settings_t *s)
+{
+    ctl.long_push_ms = s->long_push_ms;
+    ctl.power_hold_ms = s->power_hold_ms;
+    ctl.volume_step = s->volume_step;
+}
+
+int pipos_input_mode(void)
+{
+    return ctl.mode;
+}
+
+/* The stamp of an event of age 0, now. */
+static uint32_t stamp_now(void)
+{
+    return pipos_input_stamp(&state, 0, 0, tick_ms());
+}
+
+/* An event for the running image. With no image running it goes nowhere. */
+static void queue_event(uint32_t type, uint32_t code, int32_t value, uint32_t t_ms)
+{
+    if (image_running) {
+        pipos_input_queue_push(&state, type, code, value, t_ms);
+    }
+}
+
+/* One control event: the push, a dial or the mode selector. */
+static void take(unsigned source, unsigned type, unsigned code, int32_t value, uint32_t t_ms)
+{
+    pipos_ctl_ev_t out[PIPOS_CTL_PUSH_OUT_MAX];
+    unsigned n;
+    unsigned i;
+
+    if (type == INPUT_EV_KEY && code == INPUT_KEY_DIAL_PUSH) {
+        n = pipos_ctl_push_key(&ctl.push, source, value, t_ms, ctl.long_push_ms, out);
+        for (i = 0; i < n; i++) {
+            queue_event(PIP_EV_BUTTON, PIP_BTN_PUSH, out[i].value, out[i].time_ms);
+        }
+    } else if (type == INPUT_EV_DIAL && code < PIP_DIAL_COUNT && value != 0) {
+        queue_event(PIP_EV_DIAL, code, value, t_ms);
+    } else if (type == INPUT_EV_SWITCH && code == 0) {
+        if (pipos_ctl_mode_take(&ctl.mode, value)) {
+            k_printf("@RC stage=" PIPOS_STAGE " ev=control what=mode value=%d\n", ctl.mode);
+            queue_event(PIP_EV_MODE, 0, ctl.mode, t_ms);
+        }
+    }
+}
+
+/* The library's held state of the push. */
+static int push_lib_down(void)
+{
+    return input_key_down(INPUT_KEY_DIAL_PUSH) != 0;
+}
+
+/*
+ * A library switch position the kernel has not seen lost its event: it is
+ * taken as if the event had come. A mode key marks the library's position
+ * as seen, so the older position never replaces the key's mode.
+ */
+static void sync_switch(void)
+{
+    int pos = input_switch_pos(0);
+
+    if (pipos_ctl_switch_seen(&ctl.seen_switch, pos)) {
+        take(INPUT_SRC_GPIO, INPUT_EV_SWITCH, 0, pos, stamp_now());
+    }
+}
+
+/*
+ * Called when no event waits in the library's queue: the push repairs of
+ * pipos_ctl_push_repair(), then the switch.
+ */
+static void sync_with_library(void)
+{
+    pipos_ctl_ev_t out;
+
+    if (pipos_ctl_push_repair(&ctl.push, push_lib_down(), stamp_now(), &out)) {
+        queue_event(PIP_EV_BUTTON, PIP_BTN_PUSH, out.value, out.time_ms);
+    }
+    sync_switch();
+}
+
+/* An image start or end, after the waiting input: see pipos_ctl_push_image_change(). */
+static void image_change(void)
+{
+    pipos_ctl_push_image_change(&ctl.push, push_lib_down(), stamp_now(), ctl.long_push_ms);
+    sync_switch();
+}
 
 void pipos_input_event(const input_event_t *ev)
 {
-    uint32_t timer_now = timer_now_ms();
+    uint32_t t = pipos_input_stamp(&state, ev->t_ms, timer_now_ms(), tick_ms());
+    pipos_ctl_alias_t a;
 
-    pipos_input_feed(&state, ev, image_running, timer_now, tick_ms());
+    switch (pipos_ctl_alias(ev, &a)) {
+    case PIPOS_CTL_ALIAS_DROP:
+        return;
+    case PIPOS_CTL_ALIAS_PASS:
+        if (ev->type == INPUT_EV_SWITCH && ev->code == 0) {
+            (void)pipos_ctl_switch_seen(&ctl.seen_switch, ev->value);
+        }
+        take(ev->source, ev->type, ev->code, ev->value, t);
+        return;
+    default:
+        break;
+    }
+    if (a.type == INPUT_EV_DIAL) {
+        if (a.code < INPUT_DIAL_COUNT) {
+            ctl.key_total[a.code] += a.value;
+        }
+        take(ev->source, INPUT_EV_DIAL, a.code, a.value, t);
+    } else if (a.type == INPUT_EV_SWITCH) {
+        /*
+         * The queue drops its oldest events first, so a switch event it
+         * dropped is older than this key: the library's position is seen.
+         */
+        (void)pipos_ctl_switch_seen(&ctl.seen_switch, input_switch_pos(0));
+        take(ev->source, INPUT_EV_SWITCH, 0, a.value, t);
+    } else if (a.code == INPUT_KEY_DIAL_PUSH) {
+        pipos_ctl_ev_t out[PIPOS_CTL_TAP_OUT_MAX];
+        unsigned n = a.gesture == PIPOS_CTL_TAP
+                         ? pipos_ctl_push_tap(&ctl.push, t, ctl.long_push_ms, out)
+                         : pipos_ctl_push_hold(&ctl.push, t, ctl.long_push_ms, out);
+        unsigned i;
+
+        for (i = 0; i < n; i++) {
+            queue_event(PIP_EV_BUTTON, PIP_BTN_PUSH, out[i].value, out[i].time_ms);
+        }
+    }
+    /* INPUT_KEY_LIGHT and INPUT_KEY_POWER: not handled yet. */
 }
 
 void pipos_input_tape(uint32_t bits)
 {
     /* The ROM's queue only: a running holotape never gets PIP_EV_TAPE. */
-    if (image_running && !holotape_running) {
-        pipos_input_push_tape(&state, bits, tick_ms());
+    if ((image_running && !holotape_running) || tape_to_rom) {
+        pipos_input_queue_push(&state, PIP_EV_TAPE, 0, (int32_t)bits, stamp_now());
     }
 }
 
@@ -43,15 +190,31 @@ static int32_t sys_read_buttons(const pipos_sys_ctx_t *ctx, uint32_t a0, uint32_
 {
     (void)ctx, (void)a0, (void)a1, (void)a2, (void)a3;
     pipos_poll();
-    return (int32_t)pipos_input_buttons(input_key_down);
+    return (int32_t)(pipos_input_buttons(input_key_down) |
+                     (ctl.push.key_hold ? PIP_BTN_BIT(PIP_BTN_PUSH) : 0));
 }
 
-static int32_t sys_read_dial(const pipos_sys_ctx_t *ctx, uint32_t a0, uint32_t a1, uint32_t a2,
+static int32_t sys_read_dial(const pipos_sys_ctx_t *ctx, uint32_t dial, uint32_t a1, uint32_t a2,
+                             uint32_t a3)
+{
+    uint32_t total;
+
+    (void)ctx, (void)a1, (void)a2, (void)a3;
+    pipos_poll();
+    if (dial >= PIP_DIAL_COUNT) {
+        return -PIP_EINVAL;
+    }
+    /* Added as unsigned, so the sum wraps. */
+    total = (uint32_t)input_dial_total(dial) + (uint32_t)ctl.key_total[dial];
+    return (int32_t)pipos_input_dial_deg((int32_t)total);
+}
+
+static int32_t sys_read_mode(const pipos_sys_ctx_t *ctx, uint32_t a0, uint32_t a1, uint32_t a2,
                              uint32_t a3)
 {
     (void)ctx, (void)a0, (void)a1, (void)a2, (void)a3;
     pipos_poll();
-    return (int32_t)pipos_input_dial_deg(input_dial_total(0));
+    return ctl.mode == PIPOS_CTL_MODE_NONE ? -PIP_ENODEV : ctl.mode;
 }
 
 static int32_t sys_poll_event(const pipos_sys_ctx_t *ctx, uint32_t out, uint32_t a1, uint32_t a2,
@@ -113,6 +276,7 @@ static const pipos_sys_entry_t input_calls[] = {
     PIPOS_SYS_ENTRY(INPUT, READ_DIAL, sys_read_dial),
     PIPOS_SYS_ENTRY(INPUT, POLL_EVENT, sys_poll_event),
     PIPOS_SYS_ENTRY(INPUT, WAIT_EVENT, sys_wait_event),
+    PIPOS_SYS_ENTRY(INPUT, READ_MODE, sys_read_mode),
 };
 
 const pipos_sys_table_t pipos_input_table = PIPOS_SYS_TABLE(INPUT, "input", input_calls);
@@ -126,6 +290,10 @@ void pipos_input_init(void)
  * Events already waiting in RobCo-Core happened before the image: take
  * them now, as kernel events, so the image never sees them. A pass takes
  * one queue of events at most, so drop what a stream of input left behind.
+ * A push that is down now belongs to no image. The flush can drop the
+ * press or the release of the push and an event of the mode selector, so
+ * read them from the library's state with no image running: a press found
+ * there is taken first, then marked as the image before's.
  */
 void pipos_input_image_start(int kind)
 {
@@ -134,17 +302,59 @@ void pipos_input_image_start(int kind)
     pipos_poll();
     input_flush();
     pipos_input_flush();
+    image_change();
     image_running = 1;
 }
 
-/* After a holotape the ROM still runs and keeps getting events. */
+/*
+ * After a holotape the ROM still runs and keeps getting events. Input that
+ * waits at the end happened before the hand-back, so the end takes it the
+ * way the start does: as kernel events, with no image running. A push down
+ * then, its press taken now or read from the library's state, belongs to
+ * the image that ended. The kernel queue is emptied before that pass, so a
+ * slot change the pass finds still reaches the ROM.
+ */
 void pipos_input_image_end(int kind)
 {
-    image_running = kind == PIP_KIND_HOLOTAPE;
+    image_running = 0;
     holotape_running = 0;
+    tape_to_rom = kind == PIP_KIND_HOLOTAPE;
     pipos_input_flush();
+    pipos_poll();
+    input_flush();
+    image_change();
+    tape_to_rom = 0;
+    image_running = kind == PIP_KIND_HOLOTAPE;
 }
 
+/*
+ * After the waiting events: what the library's queue dropped, then a long
+ * push found by time. A push that is up in the library gets no long push
+ * by time: its release waits in the queue, with its own stamp, or was
+ * dropped. A development key that stands for a long push releases right
+ * after it.
+ */
 void pipos_input_poll(void)
 {
+    pipos_ctl_ev_t out[PIPOS_CTL_PUSH_OUT_MAX];
+    unsigned n;
+    unsigned i;
+
+    if (input_pending() == 0) {
+        sync_with_library();
+    }
+    /*
+     * Looking at the time must not move the last stamp: an older release
+     * that still waits in the library's queue would be held to this later
+     * time, and a click would turn into a long push. The stamp moves only
+     * when this pass sends an event.
+     */
+    n = pipos_ctl_push_tick(&ctl.push, push_lib_down(),
+                            pipos_input_stamp_peek(&state, tick_ms()), ctl.long_push_ms, out);
+    if (n > 0) {
+        (void)stamp_now();
+    }
+    for (i = 0; i < n; i++) {
+        queue_event(PIP_EV_BUTTON, PIP_BTN_PUSH, out[i].value, out[i].time_ms);
+    }
 }

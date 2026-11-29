@@ -10,28 +10,25 @@ Pip-OS runs on the Pi Zero, Zero W, Pi 1, Pi 2 and Pi 3 in 32-bit mode. The auto
 | ILI9341 SPI panel, 320x240 | RobCo-Core `tft.h` | Off by default. See [SPI panel](#spi-panel). |
 | Serial console, PL011 at 115200 baud | RobCo-Core `uart.h` | GPIO 14 and 15 |
 | Script channel, mini UART at 115200 baud | RobCo-Core `uart_mini.h` | The second serial port in QEMU. The mini UART muxes no pin, and on a board its pins are the PL011's GPIO 14 and 15. |
-| Buttons and dial | RobCo-Core `input.h` | Pins below |
+| List knob, its push and six old buttons | RobCo-Core `input.h` | Pins below |
 | Audio | RobCo-Core `audio.h` | PWM. On QEMU, a trace on the UART. |
 | RTC chip | RobCo-Core `rtc.h` | DS1307, DS1338 or DS3231 at I2C address `0x68`, on BSC1: SDA GPIO 2, SCL GPIO 3 |
 | SD card | RobCo-Core `sd.h` and `fs.h` | FAT on the first partition that mounts. See [BOOT.md](BOOT.md#the-card). |
 
 ## Pins
 
-The button and dial pins are BCM numbers from [`kernel/robco_config.h`](../kernel/robco_config.h), the example mapping of RobCo-Core's `examples/input`. Each button ties its pin to ground and uses the internal pull-up. Override a pin with `-D`, see [BUILD.md](BUILD.md#button-pins).
+The pins are BCM numbers from [`kernel/robco_config.h`](../kernel/robco_config.h). Each button and the push tie their pin to ground and use the internal pull-up. Override a pin with `-D`, see [BUILD.md](BUILD.md#control-pins).
 
 | Input | GPIO |
 |---|---|
-| UP | 5 |
-| DOWN | 6 |
-| LEFT | 17 |
-| RIGHT | 22 |
-| SELECT | 26 |
-| BACK | 27 |
-| Dial A | 23 |
-| Dial B | 24 |
-| Dial push | 16 |
+| List knob A | 23 |
+| List knob B | 24 |
+| List knob push | 16 |
+| Six old buttons | 5, 6, 17, 22, 26, 27 |
 
-The GPIO backend samples the pins at 100 Hz with a 20 ms debounce. The dial counts 4 A/B transitions per detent, `PIPOS_DIAL_PER_DETENT`.
+The kernel still configures the six old button pins and prints an `ev=key` marker for each press, but no image gets them. The submenu wheel, the tuner, the volume wheel and the control expander are not read yet: the submenu wheel, the tuner and the mode selector come from the serial console and the script channel only.
+
+The GPIO backend samples the pins at 100 Hz with a 20 ms debounce. The list knob counts 4 A/B transitions per detent, `PIPOS_DIAL_PER_DETENT`.
 
 RobCo-Core picks the audio pins from the board:
 
@@ -43,7 +40,7 @@ RobCo-Core picks the audio pins from the board:
 
 ## SPI panel
 
-The kernel can drive an ILI9341 panel on SPI0 with RobCo-Core's `tft.h`. `[display] backend` in `PIPOS.CFG` turns it on, see [CONFIG.md](CONFIG.md#spi-panel). The default wiring is RobCo-Core's, from the "SPI display" part of [BOARD_SUPPORT.md](https://github.com/RobCo-Industries/RobCo-Core/blob/dc51599eda2675bf145c0c22d402547b6c7d168d/docs/spec/BOARD_SUPPORT.md#spi-display):
+The kernel can drive an ILI9341 panel on SPI0 with RobCo-Core's `tft.h`. `[display] backend` in `PIPOS.CFG` turns it on, see [CONFIG.md](CONFIG.md#spi-panel). The default wiring is RobCo-Core's, from the "SPI display" part of [BOARD_SUPPORT.md](https://github.com/RobCo-Industries/RobCo-Core/blob/7df15b2058ec19673319b2dd9fcf83c879fee31d/docs/spec/BOARD_SUPPORT.md#spi-display):
 
 | Panel pin | Pin | Key |
 |---|---|---|
@@ -53,7 +50,7 @@ The kernel can drive an ILI9341 panel on SPI0 with RobCo-Core's `tft.h`. `[displ
 | RESET | GPIO 4 | `tft_reset`, or `none` |
 | LED | 3.3 V | `tft_backlight`, a GPIO that is high when lit, or `none` |
 
-GPIO 0, 1, 4, 12, 13, 19, 20, 21 and 25 are the header pins that the buttons, the dial, audio, I2C, SPI0 and the PL011 leave free. The kernel refuses any other pin for D/C, reset and backlight, see [CONFIG.md](CONFIG.md#errors).
+GPIO 0, 1, 4, 12, 13, 19, 20, 21 and 25 are the header pins that the six old buttons, the list knob, audio, I2C, SPI0 and the PL011 leave free. The kernel refuses any other pin for D/C, reset and backlight, see [CONFIG.md](CONFIG.md#errors).
 
 The SPI clock is 10 MHz by default, the fastest write clock in the ILI9341 data sheet. The divider rounds it down: 9.62 MHz with a 250 MHz core clock. `tft_hz` accepts 1 to 64 MHz. A rate above 10 MHz is outside the data sheet. RobCo-Core fails a send when no byte moves for 20 ms plus four byte times. The kernel then sends the whole frame once more, see [ARCHITECTURE.md](ARCHITECTURE.md#display-path).
 

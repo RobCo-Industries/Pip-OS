@@ -1,8 +1,7 @@
 /*
  * The rules of the control layout of ABI 2.0 as pure functions: the list
  * push, the three screen states, the flashlight and power buttons, the
- * volume wheel, the mode selector and the development keys. No kernel
- * code calls them yet: Pip-OS still implements the input of ABI 1.6.
+ * volume wheel, the mode selector and the development keys.
  * State lives in structs the caller owns. Times are on the tick_ms()
  * clock, wrap at 2^32 and compare by their signed difference.
  * The caller feeds every waiting key event before it calls a _poll
@@ -18,33 +17,16 @@
 #include <pipos/abi.h>
 #include <robco/input.h>
 
-/*
- * Names of PIPOS_ABI.md for ABI 2.0, with its numbers. abi.h takes them
- * over when the kernel implements that version.
- */
-#define PIP_EV_LONG 2
-#define PIP_EV_CLICK 3
-#define PIP_SCREEN_OFF 0
-#define PIP_SCREEN_ON 1
-#define PIP_SCREEN_LIGHT 2
-#define PIP_LONG_PUSH_MS 600
-#define PIP_POWER_HOLD_MS 3000
-#define PIP_VOLUME_STEP 5
-#define PIP_MODE_EXIT_MS 1000
-#define PIP_MODE_STAT 0
-#define PIP_MODE_INV 1
-#define PIP_MODE_DATA 2
-#define PIP_MODE_MAP 3
-#define PIP_MODE_RADIO 4
-#define PIP_MODE_COUNT 5
-#define PIP_DIAL_LIST 0
-#define PIP_DIAL_SUB 1
-#define PIP_DIAL_TUNE 2
-#define PIP_DIAL_COUNT 3
-
 #define PIPOS_CTL_DIAL_VOLUME   3       /* the library dial index of the volume wheel: never a dial of the ABI */
 #define PIPOS_CTL_MODE_NONE     (-1)    /* no position taken since boot */
 #define PIPOS_CTL_PUSH_OUT_MAX  2       /* events one key value of the push can make */
+#define PIPOS_CTL_TAP_OUT_MAX   3       /* events a synthetic tap can make */
+
+/* The owners of a press of the push that are no library source. */
+#define PIPOS_CTL_OWNER_NONE    0xFFu   /* the push is up */
+#define PIPOS_CTL_OWNER_FOUND   0xFEu   /* the lost-press repair: the source is not known */
+#define PIPOS_CTL_OWNER_HOLD    0xFDu   /* a development key for a long push */
+#define PIPOS_CTL_OWNER_KEY     0xFCu   /* a development key for a tap */
 
 /* The list push. */
 typedef struct pipos_ctl_ev {
@@ -56,6 +38,8 @@ typedef struct pipos_ctl_push {
     uint8_t down;       /* a press is in progress */
     uint8_t long_sent;  /* its PIP_EV_LONG went out */
     uint8_t dead;       /* it was down at an image start or end: it sends nothing more */
+    uint8_t key_hold;   /* a development key holds it: see pipos_ctl_push_hold() */
+    uint8_t owner;      /* who started the press: an INPUT_SRC_* or a PIPOS_CTL_OWNER_* */
     uint32_t press_ms;  /* the stamp of the press */
 } pipos_ctl_push_t;
 
@@ -67,10 +51,32 @@ void pipos_ctl_push_init(pipos_ctl_push_t *p);
  * long push, never both. The spec has no rule for a lost push, since it
  * sits on a pin of the board: INPUT_LOST ends the press and sends nothing.
  * A long push found at a release that no poll saw first goes out before
- * the release, both with the release's stamp.
+ * the release, both with the release's stamp. A press has one owner:
+ * source, the library source that started it. While the push is down, a
+ * press from any source does nothing, and a release or a loss ends it only
+ * from its owner. A press found by pipos_ctl_push_found() has no known
+ * owner: the first release or loss from any source ends it. Nothing here
+ * ends a synthetic hold.
  */
-unsigned pipos_ctl_push_key(pipos_ctl_push_t *p, int32_t value, uint32_t t_ms,
+unsigned pipos_ctl_push_key(pipos_ctl_push_t *p, unsigned source, int32_t value, uint32_t t_ms,
                             uint32_t long_push_ms, pipos_ctl_ev_t out[PIPOS_CTL_PUSH_OUT_MAX]);
+
+/*
+ * A development key that stands for a long push: a press that the push
+ * owns as a synthetic hold, so read_buttons shows it. Does nothing while
+ * the push is down. Library events never end the hold: it ends by its own
+ * time, with its long push and its release, see pipos_ctl_push_tick().
+ */
+unsigned pipos_ctl_push_hold(pipos_ctl_push_t *p, uint32_t t_ms, uint32_t long_push_ms,
+                             pipos_ctl_ev_t out[PIPOS_CTL_PUSH_OUT_MAX]);
+
+/*
+ * A development key that stands for a tap: a press and a release at
+ * t_ms, so PIP_EV_PRESS, PIP_EV_RELEASE and PIP_EV_CLICK. Skipped whole
+ * while any push is in progress, as a synthetic hold is.
+ */
+unsigned pipos_ctl_push_tap(pipos_ctl_push_t *p, uint32_t t_ms, uint32_t long_push_ms,
+                            pipos_ctl_ev_t out[PIPOS_CTL_TAP_OUT_MAX]);
 
 /*
  * Time passed with no key event. Writes at most one event, returns 0 or 1.
@@ -80,8 +86,53 @@ unsigned pipos_ctl_push_key(pipos_ctl_push_t *p, int32_t value, uint32_t t_ms,
 unsigned pipos_ctl_push_poll(pipos_ctl_push_t *p, uint32_t now_ms, uint32_t long_push_ms,
                              pipos_ctl_ev_t *out);
 
+/*
+ * The push is up in the library, but its release never reached the
+ * kernel: the library's queue dropped it. Ends the press with a
+ * PIP_EV_RELEASE stamped t_ms, or with nothing when the push is dead.
+ * Never a long push, since the release time is unknown. The spec has no
+ * rule for it, so no click either. Writes at most one event.
+ */
+unsigned pipos_ctl_push_gone(pipos_ctl_push_t *p, uint32_t t_ms, pipos_ctl_ev_t *out);
+
+/*
+ * The push is down in the library, but its press never reached the
+ * kernel: the library's queue dropped it. Takes a press stamped t_ms, the
+ * time the kernel notices, and from there the push goes on as any press.
+ * Does nothing while the push is down, so a synthetic hold or a dead push
+ * stays as it is. Writes at most one event.
+ */
+unsigned pipos_ctl_push_found(pipos_ctl_push_t *p, uint32_t t_ms, pipos_ctl_ev_t *out);
+
 /* An image start or end: a push that is down sends nothing more. */
 void pipos_ctl_push_image(pipos_ctl_push_t *p);
+
+/*
+ * The repairs, run when no event waits in the library's queue. lib_down
+ * is the library's held state of the push. A push down in the kernel, held
+ * by no development key and up in the library ends as pipos_ctl_push_gone()
+ * says. A push up in the kernel and down in the library starts as
+ * pipos_ctl_push_found() says. Writes at most one event.
+ */
+unsigned pipos_ctl_push_repair(pipos_ctl_push_t *p, int lib_down, uint32_t t_ms,
+                               pipos_ctl_ev_t *out);
+
+/*
+ * Time passed, after the waiting events and the repairs. A push up in the
+ * library and held by no development key gets no long push by time: its
+ * release waits in the queue or was dropped. A synthetic hold releases
+ * right after its long push. Writes at most two events.
+ */
+unsigned pipos_ctl_push_tick(pipos_ctl_push_t *p, int lib_down, uint32_t now_ms,
+                             uint32_t long_push_ms, pipos_ctl_ev_t out[PIPOS_CTL_PUSH_OUT_MAX]);
+
+/*
+ * An image start or end, with no image running, after the waiting input
+ * was taken. A synthetic hold ends, the repairs run, then a push still
+ * down is dead for the next image. The events go to no image.
+ */
+void pipos_ctl_push_image_change(pipos_ctl_push_t *p, int lib_down, uint32_t t_ms,
+                                 uint32_t long_push_ms);
 
 /* The three screen states. */
 enum {
@@ -135,6 +186,12 @@ int pipos_ctl_volume_turn(unsigned *master, int32_t net, unsigned step);
  * from *kept. Positions above PIP_MODE_COUNT - 1 are ignored.
  */
 int pipos_ctl_mode_take(int *kept, int32_t pos);
+
+/*
+ * The library's switch position the kernel last acted on. Returns 1 when
+ * pos differs from *seen, and stores pos.
+ */
+int pipos_ctl_switch_seen(int *seen, int pos);
 
 typedef struct pipos_ctl_mode_timer {
     uint8_t armed;

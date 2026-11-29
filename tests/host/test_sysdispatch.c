@@ -105,7 +105,7 @@ TEST(duplicate_numbers)
 TEST(numbers_outside_the_abi_or_group)
 {
     /* Raw entries: PIPOS_SYS_ENTRY would refuse these at build time. */
-    static const pipos_sys_entry_t gap[] = { { 0x14, ret1 } };
+    static const pipos_sys_entry_t gap[] = { { 0x15, ret1 } };
     static const pipos_sys_entry_t high[] = { { 0x80, ret1 } };
     static const pipos_sys_entry_t huge[] = { { 0xffffffffu, ret1 } };
     static const pipos_sys_entry_t power[] = { { PIP_SYS_POWER, ret1 } };
@@ -118,7 +118,7 @@ TEST(numbers_outside_the_abi_or_group)
 
     t[0] = &gap_t;
     CHECK_EQ(pipos_sys_index_build(&ix, t, 1, &bad), PIPOS_SYS_EABI);
-    CHECK_EQ(bad, 0x14);
+    CHECK_EQ(bad, 0x15);
     t[0] = &high_t;
     CHECK_EQ(pipos_sys_index_build(&ix, t, 1, &bad), PIPOS_SYS_EABI);
     t[0] = &huge_t;
@@ -152,6 +152,7 @@ TEST(owner_map_follows_the_layout)
     CHECK_EQ(PIPOS_SYS_OWNER(0x0F), PIPOS_GROUP_GFX);
     CHECK_EQ(PIPOS_SYS_OWNER(0x10), PIPOS_GROUP_INPUT);
     CHECK_EQ(PIPOS_SYS_OWNER(0x13), PIPOS_GROUP_INPUT);
+    CHECK_EQ(PIPOS_SYS_OWNER(0x14), PIPOS_GROUP_INPUT);
     CHECK_EQ(PIPOS_SYS_OWNER(0x20), PIPOS_GROUP_AUDIO);
     CHECK_EQ(PIPOS_SYS_OWNER(0x25), PIPOS_GROUP_AUDIO);
     CHECK_EQ(PIPOS_SYS_OWNER(0x26), PIPOS_GROUP_AUDIO);

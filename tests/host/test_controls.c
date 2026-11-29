@@ -24,10 +24,10 @@ static void check_click(pipos_ctl_push_t *p, uint32_t t0, uint32_t t1, uint32_t 
 {
     pipos_ctl_ev_t o[N];
 
-    CHECK_EQ(pipos_ctl_push_key(p, INPUT_PRESS, t0, hold, o), 1);
+    CHECK_EQ(pipos_ctl_push_key(p, INPUT_SRC_GPIO, INPUT_PRESS, t0, hold, o), 1);
     CHECK_EQ(o[0].value, PIP_EV_PRESS);
     CHECK_EQ(o[0].time_ms, t0);
-    CHECK_EQ(pipos_ctl_push_key(p, INPUT_RELEASE, t1, hold, o), 2);
+    CHECK_EQ(pipos_ctl_push_key(p, INPUT_SRC_GPIO, INPUT_RELEASE, t1, hold, o), 2);
     CHECK_EQ(o[0].value, PIP_EV_RELEASE);
     CHECK_EQ(o[0].time_ms, t1);
     CHECK_EQ(o[1].value, PIP_EV_CLICK);
@@ -39,8 +39,8 @@ static void check_long(pipos_ctl_push_t *p, uint32_t t0, uint32_t t1, uint32_t h
 {
     pipos_ctl_ev_t o[N];
 
-    CHECK_EQ(pipos_ctl_push_key(p, INPUT_PRESS, t0, hold, o), 1);
-    CHECK_EQ(pipos_ctl_push_key(p, INPUT_RELEASE, t1, hold, o), 2);
+    CHECK_EQ(pipos_ctl_push_key(p, INPUT_SRC_GPIO, INPUT_PRESS, t0, hold, o), 1);
+    CHECK_EQ(pipos_ctl_push_key(p, INPUT_SRC_GPIO, INPUT_RELEASE, t1, hold, o), 2);
     CHECK_EQ(o[0].value, PIP_EV_LONG);
     CHECK_EQ(o[0].time_ms, t1);
     CHECK_EQ(o[1].value, PIP_EV_RELEASE);
@@ -53,13 +53,13 @@ static void check_poll(uint32_t t0, uint32_t hold)
     pipos_ctl_push_t p = push();
     pipos_ctl_ev_t o[N];
 
-    pipos_ctl_push_key(&p, INPUT_PRESS, t0, hold, o);
+    pipos_ctl_push_key(&p, INPUT_SRC_GPIO, INPUT_PRESS, t0, hold, o);
     CHECK_EQ(pipos_ctl_push_poll(&p, t0 + hold - 1, hold, o), 0);
     CHECK_EQ(pipos_ctl_push_poll(&p, t0 + hold, hold, o), 1);
     CHECK_EQ(o[0].value, PIP_EV_LONG);
     CHECK_EQ(o[0].time_ms, t0 + hold);
     CHECK_EQ(pipos_ctl_push_poll(&p, t0 + hold + 50, hold, o), 0);
-    CHECK_EQ(pipos_ctl_push_key(&p, INPUT_RELEASE, t0 + hold + 100, hold, o), 1);
+    CHECK_EQ(pipos_ctl_push_key(&p, INPUT_SRC_GPIO, INPUT_RELEASE, t0 + hold + 100, hold, o), 1);
     CHECK_EQ(o[0].value, PIP_EV_RELEASE);
 }
 
@@ -103,7 +103,7 @@ TEST(push_late_poll)
     pipos_ctl_push_t p = push();
     pipos_ctl_ev_t o[N];
 
-    pipos_ctl_push_key(&p, INPUT_PRESS, 1000, 600, o);
+    pipos_ctl_push_key(&p, INPUT_SRC_GPIO, INPUT_PRESS, 1000, 600, o);
     CHECK_EQ(pipos_ctl_push_poll(&p, 4000, 600, o), 1);
     CHECK_EQ(o[0].value, PIP_EV_LONG);
     CHECK_EQ(o[0].time_ms, 4000);
@@ -114,8 +114,8 @@ TEST(push_late_release_stamps)
     pipos_ctl_push_t p = push();
     pipos_ctl_ev_t o[N];
 
-    pipos_ctl_push_key(&p, INPUT_PRESS, 1000, 600, o);
-    CHECK_EQ(pipos_ctl_push_key(&p, INPUT_RELEASE, 5000, 600, o), 2);
+    pipos_ctl_push_key(&p, INPUT_SRC_GPIO, INPUT_PRESS, 1000, 600, o);
+    CHECK_EQ(pipos_ctl_push_key(&p, INPUT_SRC_GPIO, INPUT_RELEASE, 5000, 600, o), 2);
     CHECK_EQ(o[0].value, PIP_EV_LONG);
     CHECK_EQ(o[0].time_ms, 5000);
     CHECK_EQ(o[1].value, PIP_EV_RELEASE);
@@ -129,14 +129,14 @@ TEST(push_long_not_before_another_stamp)
     pipos_ctl_ev_t o[N];
     uint32_t other = 3000;
 
-    pipos_ctl_push_key(&p, INPUT_PRESS, 1000, 600, o);
+    pipos_ctl_push_key(&p, INPUT_SRC_GPIO, INPUT_PRESS, 1000, 600, o);
     CHECK_EQ(pipos_ctl_push_poll(&p, 3500, 600, o), 1);
     CHECK((int32_t)(o[0].time_ms - other) >= 0);
-    pipos_ctl_push_key(&p, INPUT_RELEASE, 3600, 600, o);
+    pipos_ctl_push_key(&p, INPUT_SRC_GPIO, INPUT_RELEASE, 3600, 600, o);
 
-    pipos_ctl_push_key(&p, INPUT_PRESS, 10000, 600, o);
+    pipos_ctl_push_key(&p, INPUT_SRC_GPIO, INPUT_PRESS, 10000, 600, o);
     other = 12000;
-    CHECK_EQ(pipos_ctl_push_key(&p, INPUT_RELEASE, 12500, 600, o), 2);
+    CHECK_EQ(pipos_ctl_push_key(&p, INPUT_SRC_GPIO, INPUT_RELEASE, 12500, 600, o), 2);
     CHECK((int32_t)(o[0].time_ms - other) >= 0);
     CHECK((int32_t)(o[1].time_ms - o[0].time_ms) >= 0);
 }
@@ -173,10 +173,10 @@ TEST(push_across_image)
     pipos_ctl_push_t p = push();
     pipos_ctl_ev_t o[N];
 
-    pipos_ctl_push_key(&p, INPUT_PRESS, 1000, 600, o);
+    pipos_ctl_push_key(&p, INPUT_SRC_GPIO, INPUT_PRESS, 1000, 600, o);
     pipos_ctl_push_image(&p);
     CHECK_EQ(pipos_ctl_push_poll(&p, 90000, 600, o), 0);
-    CHECK_EQ(pipos_ctl_push_key(&p, INPUT_RELEASE, 91000, 600, o), 0);
+    CHECK_EQ(pipos_ctl_push_key(&p, INPUT_SRC_GPIO, INPUT_RELEASE, 91000, 600, o), 0);
     check_click(&p, 92000, 92100, 600);
 }
 
@@ -185,10 +185,10 @@ TEST(push_across_image_after_long)
     pipos_ctl_push_t p = push();
     pipos_ctl_ev_t o[N];
 
-    pipos_ctl_push_key(&p, INPUT_PRESS, 1000, 600, o);
+    pipos_ctl_push_key(&p, INPUT_SRC_GPIO, INPUT_PRESS, 1000, 600, o);
     CHECK_EQ(pipos_ctl_push_poll(&p, 1600, 600, o), 1);
     pipos_ctl_push_image(&p);
-    CHECK_EQ(pipos_ctl_push_key(&p, INPUT_RELEASE, 2000, 600, o), 0);
+    CHECK_EQ(pipos_ctl_push_key(&p, INPUT_SRC_GPIO, INPUT_RELEASE, 2000, 600, o), 0);
     check_click(&p, 3000, 3100, 600);
 }
 
@@ -205,10 +205,410 @@ TEST(push_lost)
     pipos_ctl_push_t p = push();
     pipos_ctl_ev_t o[N];
 
-    pipos_ctl_push_key(&p, INPUT_PRESS, 1000, 600, o);
-    CHECK_EQ(pipos_ctl_push_key(&p, INPUT_LOST, 1100, 600, o), 0);
+    pipos_ctl_push_key(&p, INPUT_SRC_GPIO, INPUT_PRESS, 1000, 600, o);
+    CHECK_EQ(pipos_ctl_push_key(&p, INPUT_SRC_GPIO, INPUT_LOST, 1100, 600, o), 0);
     CHECK_EQ(pipos_ctl_push_poll(&p, 9000, 600, o), 0);
-    CHECK_EQ(pipos_ctl_push_key(&p, INPUT_RELEASE, 9100, 600, o), 0);
+    CHECK_EQ(pipos_ctl_push_key(&p, INPUT_SRC_GPIO, INPUT_RELEASE, 9100, 600, o), 0);
+    check_click(&p, 10000, 10100, 600);
+}
+
+TEST(push_key_hold)
+{
+    pipos_ctl_push_t p = push();
+    pipos_ctl_ev_t o[N];
+
+    CHECK_EQ(pipos_ctl_push_hold(&p, 1000, 600, o), 1);
+    CHECK_EQ(o[0].value, PIP_EV_PRESS);
+    CHECK(p.key_hold);
+    /* A second hold while the push is down does nothing. */
+    CHECK_EQ(pipos_ctl_push_hold(&p, 1100, 600, o), 0);
+    CHECK_EQ(p.press_ms, 1000);
+}
+
+/* Library events never end a synthetic hold: it ends by its own time. */
+TEST(push_key_hold_owns_its_push)
+{
+    pipos_ctl_push_t p = push();
+    pipos_ctl_ev_t o[N];
+
+    pipos_ctl_push_hold(&p, 1000, 600, o);
+    CHECK_EQ(pipos_ctl_push_key(&p, INPUT_SRC_GPIO, INPUT_RELEASE, 1100, 600, o), 0);
+    CHECK_EQ(pipos_ctl_push_key(&p, INPUT_SRC_SCRIPT, INPUT_LOST, 1200, 600, o), 0);
+    CHECK(p.key_hold);
+    CHECK_EQ(pipos_ctl_push_tick(&p, 0, 1600, 600, o), 2);
+    CHECK_EQ(o[0].value, PIP_EV_LONG);
+    CHECK_EQ(o[1].value, PIP_EV_RELEASE);
+    CHECK(!p.key_hold);
+    CHECK(!p.down);
+}
+
+/* A press has one owner, the source that started it, and only its owner ends it. */
+TEST(push_serial_enter_while_gpio_held)
+{
+    pipos_ctl_push_t p = push();
+    pipos_ctl_ev_t o[N];
+
+    CHECK_EQ(pipos_ctl_push_key(&p, INPUT_SRC_GPIO, INPUT_PRESS, 1000, 600, o), 1);
+    CHECK_EQ(pipos_ctl_push_key(&p, INPUT_SRC_SERIAL, INPUT_PRESS, 1100, 600, o), 0);
+    CHECK_EQ(pipos_ctl_push_key(&p, INPUT_SRC_SERIAL, INPUT_RELEASE, 1100, 600, o), 0);
+    CHECK_EQ(pipos_ctl_push_tick(&p, 1, 1600, 600, o), 1);
+    CHECK_EQ(o[0].value, PIP_EV_LONG);
+    CHECK_EQ(pipos_ctl_push_key(&p, INPUT_SRC_GPIO, INPUT_RELEASE, 2000, 600, o), 1);
+    CHECK_EQ(o[0].value, PIP_EV_RELEASE);
+}
+
+TEST(push_script_release_while_gpio_held)
+{
+    pipos_ctl_push_t p = push();
+    pipos_ctl_ev_t o[N];
+
+    pipos_ctl_push_key(&p, INPUT_SRC_GPIO, INPUT_PRESS, 1000, 600, o);
+    CHECK_EQ(pipos_ctl_push_key(&p, INPUT_SRC_SCRIPT, INPUT_RELEASE, 1100, 600, o), 0);
+    CHECK_EQ(pipos_ctl_push_key(&p, INPUT_SRC_SCRIPT, INPUT_LOST, 1150, 600, o), 0);
+    CHECK(p.down);
+    CHECK_EQ(p.press_ms, 1000);
+}
+
+TEST(push_gpio_release_ends_gpio_press)
+{
+    pipos_ctl_push_t p = push();
+
+    check_click(&p, 1000, 1100, 600);
+}
+
+/* A press found by the repair has no known source: the first release ends it. */
+TEST(push_found_any_release)
+{
+    pipos_ctl_push_t p = push();
+    pipos_ctl_ev_t o[N];
+
+    pipos_ctl_push_found(&p, 1000, o);
+    CHECK_EQ(pipos_ctl_push_key(&p, INPUT_SRC_SCRIPT, INPUT_RELEASE, 1100, 600, o), 2);
+    CHECK_EQ(o[1].value, PIP_EV_CLICK);
+}
+
+/* A release the kernel never got: a release, never a long push, never a click. */
+/* A synthetic tap while the physical push is held is skipped whole. */
+TEST(push_tap_while_down)
+{
+    pipos_ctl_push_t p = push();
+    pipos_ctl_ev_t o[PIPOS_CTL_TAP_OUT_MAX];
+
+    CHECK_EQ(pipos_ctl_push_tap(&p, 100, 600, o), 3);
+    CHECK_EQ(o[0].value, PIP_EV_PRESS);
+    CHECK_EQ(o[1].value, PIP_EV_RELEASE);
+    CHECK_EQ(o[2].value, PIP_EV_CLICK);
+    CHECK_EQ(o[2].time_ms, 100);
+    CHECK_EQ(p.down, 0);
+    pipos_ctl_push_key(&p, INPUT_SRC_GPIO, INPUT_PRESS, 1000, 600, o);
+    CHECK_EQ(pipos_ctl_push_tap(&p, 1100, 600, o), 0);
+    CHECK_EQ(p.down, 1);
+    CHECK_EQ(p.press_ms, 1000);
+    CHECK_EQ(pipos_ctl_push_poll(&p, 1600, 600, o), 1);
+    CHECK_EQ(o[0].value, PIP_EV_LONG);
+}
+
+/*
+ * The push state machine as one table: each state crossed with each
+ * input, the events the image gets and the state after. The press of a
+ * state is at T0, an input comes at T1, less than the hold time later,
+ * and time passing comes at T0 plus the hold time. The library shows the
+ * push down while the physical key or a dead press holds it. A press from
+ * a library source belongs to GPIO, the owner source. The other source is
+ * the serial console. S_FOUND is a press the lost-press repair found.
+ */
+#define T0      1000u
+#define T1      1100u
+#define HOLD    500u
+#define OWN     INPUT_SRC_GPIO
+#define OTHER   INPUT_SRC_SERIAL
+
+enum { S_UP, S_DOWN, S_HOLD, S_FOUND, S_DEAD, S_DEAD_UP, S_COUNT };
+enum { I_PRESS_OWN, I_PRESS_OTHER, I_RELEASE_OWN, I_RELEASE_OTHER, I_LOST_OWN, I_LOST_OTHER,
+       I_TAP, I_HOLD, I_TIME, I_GONE, I_FOUND, I_START, I_END, I_COUNT };
+
+static const int state_lib_down[S_COUNT] = { 0, 1, 0, 1, 1, 0 };
+
+static pipos_ctl_push_t make_state(int s)
+{
+    pipos_ctl_push_t p = push();
+    pipos_ctl_ev_t o[N];
+
+    if (s == S_HOLD) {
+        pipos_ctl_push_hold(&p, T0, HOLD, o);
+    } else if (s == S_FOUND) {
+        pipos_ctl_push_found(&p, T0, o);
+    } else if (s != S_UP) {
+        pipos_ctl_push_key(&p, OWN, INPUT_PRESS, T0, HOLD, o);
+    }
+    if (s == S_DEAD || s == S_DEAD_UP) {
+        pipos_ctl_push_image_change(&p, 1, T0, HOLD);
+    }
+    if (s == S_DEAD_UP) {
+        pipos_ctl_push_key(&p, OWN, INPUT_RELEASE, T0 + 50, HOLD, o);
+    }
+    return p;
+}
+
+/* Feeds one input. Returns the events for the image; image hooks send none. */
+static unsigned feed(pipos_ctl_push_t *p, int s, int in, pipos_ctl_ev_t o[PIPOS_CTL_TAP_OUT_MAX])
+{
+    switch (in) {
+    case I_PRESS_OWN:
+        return pipos_ctl_push_key(p, OWN, INPUT_PRESS, T1, HOLD, o);
+    case I_PRESS_OTHER:
+        return pipos_ctl_push_key(p, OTHER, INPUT_PRESS, T1, HOLD, o);
+    case I_RELEASE_OWN:
+        return pipos_ctl_push_key(p, OWN, INPUT_RELEASE, T1, HOLD, o);
+    case I_RELEASE_OTHER:
+        return pipos_ctl_push_key(p, OTHER, INPUT_RELEASE, T1, HOLD, o);
+    case I_LOST_OWN:
+        return pipos_ctl_push_key(p, OWN, INPUT_LOST, T1, HOLD, o);
+    case I_LOST_OTHER:
+        return pipos_ctl_push_key(p, OTHER, INPUT_LOST, T1, HOLD, o);
+    case I_TAP:
+        return pipos_ctl_push_tap(p, T1, HOLD, o);
+    case I_HOLD:
+        return pipos_ctl_push_hold(p, T1, HOLD, o);
+    case I_TIME:
+        return pipos_ctl_push_tick(p, state_lib_down[s], T0 + HOLD, HOLD, o);
+    case I_GONE:
+        return pipos_ctl_push_repair(p, 0, T1, o);
+    case I_FOUND:
+        return pipos_ctl_push_repair(p, 1, T1, o);
+    default:
+        pipos_ctl_push_image_change(p, state_lib_down[s], T1, HOLD);
+        return 0;
+    }
+}
+
+/* Events as digits, value plus 1, in order: 231 is press, long, release. */
+#define E_PRESS     2
+#define E_RELEASE   1
+#define E_LONG      3
+#define E_CLICK     4
+
+/* The state after, as down, long_sent, dead, key_hold and the owner while down. */
+#define UP              { 0, 0, 0, 0, 0 }
+#define DOWN_BY(o)      { 1, 0, 0, 0, o }
+#define LONG_SENT       { 1, 1, 0, 0, OWN }
+#define HELD            { 1, 0, 0, 1, PIPOS_CTL_OWNER_HOLD }
+#define FOUND           { 1, 0, 0, 0, PIPOS_CTL_OWNER_FOUND }
+#define DEAD            { 1, 0, 1, 0, OWN }
+#define DOWN            DOWN_BY(OWN)
+
+typedef struct cell {
+    unsigned events;
+    uint8_t next[5];
+} cell_t;
+
+static const cell_t push_table[S_COUNT][I_COUNT] = {
+    [S_UP] = {
+        [I_PRESS_OWN] = { 2, DOWN },
+        [I_PRESS_OTHER] = { 2, DOWN_BY(OTHER) },
+        [I_RELEASE_OWN] = { 0, UP },
+        [I_RELEASE_OTHER] = { 0, UP },
+        [I_LOST_OWN] = { 0, UP },
+        [I_LOST_OTHER] = { 0, UP },
+        [I_TAP] = { 214, UP },
+        [I_HOLD] = { 2, HELD },
+        [I_TIME] = { 0, UP },
+        [I_GONE] = { 0, UP },
+        [I_FOUND] = { 2, FOUND },
+        [I_START] = { 0, UP },
+        [I_END] = { 0, UP },
+    },
+    [S_DOWN] = {
+        [I_PRESS_OWN] = { 0, DOWN },
+        [I_PRESS_OTHER] = { 0, DOWN },
+        [I_RELEASE_OWN] = { 14, UP },
+        [I_RELEASE_OTHER] = { 0, DOWN },
+        [I_LOST_OWN] = { 0, UP },
+        [I_LOST_OTHER] = { 0, DOWN },
+        [I_TAP] = { 0, DOWN },
+        [I_HOLD] = { 0, DOWN },
+        [I_TIME] = { 3, LONG_SENT },
+        [I_GONE] = { 1, UP },
+        [I_FOUND] = { 0, DOWN },
+        [I_START] = { 0, DEAD },
+        [I_END] = { 0, DEAD },
+    },
+    [S_HOLD] = {
+        [I_PRESS_OWN] = { 0, HELD },
+        [I_PRESS_OTHER] = { 0, HELD },
+        [I_RELEASE_OWN] = { 0, HELD },
+        [I_RELEASE_OTHER] = { 0, HELD },
+        [I_LOST_OWN] = { 0, HELD },
+        [I_LOST_OTHER] = { 0, HELD },
+        [I_TAP] = { 0, HELD },
+        [I_HOLD] = { 0, HELD },
+        [I_TIME] = { 31, UP },
+        [I_GONE] = { 0, HELD },
+        [I_FOUND] = { 0, HELD },
+        [I_START] = { 0, UP },
+        [I_END] = { 0, UP },
+    },
+    [S_FOUND] = {
+        [I_PRESS_OWN] = { 0, FOUND },
+        [I_PRESS_OTHER] = { 0, FOUND },
+        [I_RELEASE_OWN] = { 14, UP },
+        [I_RELEASE_OTHER] = { 14, UP },
+        [I_LOST_OWN] = { 0, UP },
+        [I_LOST_OTHER] = { 0, UP },
+        [I_TAP] = { 0, FOUND },
+        [I_HOLD] = { 0, FOUND },
+        [I_TIME] = { 3, { 1, 1, 0, 0, PIPOS_CTL_OWNER_FOUND } },
+        [I_GONE] = { 1, UP },
+        [I_FOUND] = { 0, FOUND },
+        [I_START] = { 0, { 1, 0, 1, 0, PIPOS_CTL_OWNER_FOUND } },
+        [I_END] = { 0, { 1, 0, 1, 0, PIPOS_CTL_OWNER_FOUND } },
+    },
+    [S_DEAD] = {
+        [I_PRESS_OWN] = { 0, DEAD },
+        [I_PRESS_OTHER] = { 0, DEAD },
+        [I_RELEASE_OWN] = { 0, UP },
+        [I_RELEASE_OTHER] = { 0, DEAD },
+        [I_LOST_OWN] = { 0, UP },
+        [I_LOST_OTHER] = { 0, DEAD },
+        [I_TAP] = { 0, DEAD },
+        [I_HOLD] = { 0, DEAD },
+        [I_TIME] = { 0, DEAD },
+        [I_GONE] = { 0, UP },
+        [I_FOUND] = { 0, DEAD },
+        [I_START] = { 0, DEAD },
+        [I_END] = { 0, DEAD },
+    },
+    [S_DEAD_UP] = {
+        [I_PRESS_OWN] = { 2, DOWN },
+        [I_PRESS_OTHER] = { 2, DOWN_BY(OTHER) },
+        [I_RELEASE_OWN] = { 0, UP },
+        [I_RELEASE_OTHER] = { 0, UP },
+        [I_LOST_OWN] = { 0, UP },
+        [I_LOST_OTHER] = { 0, UP },
+        [I_TAP] = { 214, UP },
+        [I_HOLD] = { 2, HELD },
+        [I_TIME] = { 0, UP },
+        [I_GONE] = { 0, UP },
+        [I_FOUND] = { 2, FOUND },
+        [I_START] = { 0, UP },
+        [I_END] = { 0, UP },
+    },
+};
+
+TEST(push_table)
+{
+    int s;
+    int in;
+
+    for (s = 0; s < S_COUNT; s++) {
+        for (in = 0; in < I_COUNT; in++) {
+            const cell_t *c = &push_table[s][in];
+            pipos_ctl_push_t p = make_state(s);
+            pipos_ctl_ev_t o[PIPOS_CTL_TAP_OUT_MAX];
+            unsigned n = feed(&p, s, in, o);
+            unsigned got = 0;
+            unsigned i;
+
+            for (i = 0; i < n; i++) {
+                got = got * 10 + (unsigned)o[i].value + 1;
+            }
+            /* The cell number leads each value, so a failure names its cell. */
+            unsigned id = (unsigned)(s * 100 + in) * 10000u;
+            /* long_sent and the owner mean nothing once the push is up. */
+            unsigned st = p.down * 1000u + (p.down ? p.long_sent : 0) * 100u + p.dead * 10u +
+                          p.key_hold;
+            unsigned want = c->next[0] * 1000u + c->next[1] * 100u + c->next[2] * 10u +
+                            c->next[3];
+
+            CHECK_EQ(id + got, id + c->events);
+            CHECK_EQ(id + st, id + want);
+            CHECK_EQ(id + (p.down ? p.owner : 0u), id + c->next[4]);
+        }
+    }
+}
+
+TEST(push_gone)
+{
+    pipos_ctl_push_t p = push();
+    pipos_ctl_ev_t o[N];
+
+    CHECK_EQ(pipos_ctl_push_gone(&p, 1000, o), 0);
+    pipos_ctl_push_key(&p, INPUT_SRC_GPIO, INPUT_PRESS, 1000, 600, o);
+    CHECK_EQ(pipos_ctl_push_gone(&p, 9000, o), 1);
+    CHECK_EQ(o[0].value, PIP_EV_RELEASE);
+    CHECK_EQ(o[0].time_ms, 9000);
+    CHECK_EQ(pipos_ctl_push_poll(&p, 9600, 600, o), 0);
+    CHECK_EQ(pipos_ctl_push_key(&p, INPUT_SRC_GPIO, INPUT_RELEASE, 9700, 600, o), 0);
+    check_click(&p, 10000, 10100, 600);
+}
+
+TEST(push_gone_after_long)
+{
+    pipos_ctl_push_t p = push();
+    pipos_ctl_ev_t o[N];
+
+    pipos_ctl_push_key(&p, INPUT_SRC_GPIO, INPUT_PRESS, 1000, 600, o);
+    CHECK_EQ(pipos_ctl_push_poll(&p, 1600, 600, o), 1);
+    CHECK_EQ(pipos_ctl_push_gone(&p, 2000, o), 1);
+    CHECK_EQ(o[0].value, PIP_EV_RELEASE);
+}
+
+TEST(push_gone_across_image)
+{
+    pipos_ctl_push_t p = push();
+    pipos_ctl_ev_t o[N];
+
+    pipos_ctl_push_key(&p, INPUT_SRC_GPIO, INPUT_PRESS, 1000, 600, o);
+    pipos_ctl_push_image(&p);
+    CHECK_EQ(pipos_ctl_push_gone(&p, 2000, o), 0);
+    check_click(&p, 3000, 3100, 600);
+}
+
+/* A press the kernel never got: a press stamped when found, then as any press. */
+TEST(push_found)
+{
+    pipos_ctl_push_t p = push();
+    pipos_ctl_ev_t o[N];
+
+    CHECK_EQ(pipos_ctl_push_found(&p, 1000, o), 1);
+    CHECK_EQ(o[0].value, PIP_EV_PRESS);
+    CHECK_EQ(o[0].time_ms, 1000);
+    CHECK_EQ(pipos_ctl_push_poll(&p, 1599, 600, o), 0);
+    CHECK_EQ(pipos_ctl_push_poll(&p, 1600, 600, o), 1);
+    CHECK_EQ(o[0].value, PIP_EV_LONG);
+    CHECK_EQ(pipos_ctl_push_key(&p, INPUT_SRC_GPIO, INPUT_RELEASE, 2000, 600, o), 1);
+    CHECK_EQ(o[0].value, PIP_EV_RELEASE);
+    CHECK_EQ(pipos_ctl_push_found(&p, 3000, o), 1);
+    CHECK_EQ(pipos_ctl_push_key(&p, INPUT_SRC_GPIO, INPUT_RELEASE, 3100, 600, o), 2);
+    CHECK_EQ(o[1].value, PIP_EV_CLICK);
+}
+
+/* A push already down, as a synthetic hold or a dead push, is left alone. */
+TEST(push_found_when_down)
+{
+    pipos_ctl_push_t p = push();
+    pipos_ctl_ev_t o[N];
+
+    pipos_ctl_push_hold(&p, 1000, 600, o);
+    CHECK_EQ(pipos_ctl_push_found(&p, 1200, o), 0);
+    CHECK(p.key_hold);
+    CHECK_EQ(p.press_ms, 1000);
+    pipos_ctl_push_image(&p);
+    CHECK_EQ(pipos_ctl_push_found(&p, 1300, o), 0);
+    CHECK(p.dead);
+}
+
+/* A press found at an image edge belongs to the image before. */
+TEST(push_found_across_image)
+{
+    pipos_ctl_push_t p = push();
+    pipos_ctl_ev_t o[N];
+
+    pipos_ctl_push_found(&p, 1000, o);
+    pipos_ctl_push_image(&p);
+    CHECK_EQ(pipos_ctl_push_found(&p, 1100, o), 0);
+    CHECK_EQ(pipos_ctl_push_poll(&p, 9000, 600, o), 0);
+    CHECK_EQ(pipos_ctl_push_key(&p, INPUT_SRC_GPIO, INPUT_RELEASE, 9100, 600, o), 0);
     check_click(&p, 10000, 10100, 600);
 }
 
@@ -217,9 +617,9 @@ TEST(push_repeat_and_second_press)
     pipos_ctl_push_t p = push();
     pipos_ctl_ev_t o[N];
 
-    pipos_ctl_push_key(&p, INPUT_PRESS, 1000, 600, o);
-    CHECK_EQ(pipos_ctl_push_key(&p, INPUT_REPEAT, 1200, 600, o), 0);
-    CHECK_EQ(pipos_ctl_push_key(&p, INPUT_PRESS, 1500, 600, o), 0);
+    pipos_ctl_push_key(&p, INPUT_SRC_GPIO, INPUT_PRESS, 1000, 600, o);
+    CHECK_EQ(pipos_ctl_push_key(&p, INPUT_SRC_GPIO, INPUT_REPEAT, 1200, 600, o), 0);
+    CHECK_EQ(pipos_ctl_push_key(&p, INPUT_SRC_GPIO, INPUT_PRESS, 1500, 600, o), 0);
     CHECK_EQ(p.press_ms, 1000);
     CHECK_EQ(pipos_ctl_push_poll(&p, 1600, 600, o), 1);
     CHECK_EQ(o[0].time_ms, 1600);
@@ -230,7 +630,7 @@ TEST(push_clock_wrap)
     pipos_ctl_push_t p = push();
     pipos_ctl_ev_t o[N];
 
-    pipos_ctl_push_key(&p, INPUT_PRESS, 0xFFFFFF00u, 600, o);
+    pipos_ctl_push_key(&p, INPUT_SRC_GPIO, INPUT_PRESS, 0xFFFFFF00u, 600, o);
     CHECK_EQ(pipos_ctl_push_poll(&p, 0x00000200u, 600, o), 1);
     CHECK_EQ(o[0].value, PIP_EV_LONG);
     CHECK_EQ(o[0].time_ms, 0x00000200u);
@@ -401,6 +801,29 @@ TEST(mode_position)
     CHECK_EQ(kept, 3);
     CHECK_EQ(pipos_ctl_mode_take(&kept, 0), 1);
     CHECK_EQ(kept, 0);
+}
+
+TEST(switch_seen)
+{
+    int seen = INPUT_SWITCH_NONE;
+    int kept = PIPOS_CTL_MODE_NONE;
+
+    /* No position yet from the library: nothing new. */
+    CHECK_EQ(pipos_ctl_switch_seen(&seen, INPUT_SWITCH_NONE), 0);
+    CHECK_EQ(seen, INPUT_SWITCH_NONE);
+    CHECK_EQ(pipos_ctl_switch_seen(&seen, 2), 1);
+    CHECK_EQ(seen, 2);
+    CHECK_EQ(pipos_ctl_switch_seen(&seen, 2), 0);
+    CHECK_EQ(seen, 2);
+
+    /* A library position taken this way changes the kept mode. */
+    CHECK_EQ(pipos_ctl_mode_take(&kept, seen), 1);
+    CHECK_EQ(kept, 2);
+    /* A position above 4 is new to the library but changes no mode. */
+    CHECK_EQ(pipos_ctl_switch_seen(&seen, 7), 1);
+    CHECK_EQ(seen, 7);
+    CHECK_EQ(pipos_ctl_mode_take(&kept, seen), 0);
+    CHECK_EQ(kept, 2);
 }
 
 TEST(mode_timer)

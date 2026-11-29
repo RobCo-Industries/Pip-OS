@@ -51,17 +51,17 @@ void run_interactive(void);
 /* Empties the event queue. */
 void drain_events(void);
 /* What a person answered. wait_answer() ignores every event that is no answer. */
-enum { ANS_TIMEOUT = -1, ANS_YES, ANS_NO, ANS_PREV, ANS_NEXT, ANS_OTHER };
-/* Waits up to ms for an answer. answer_of() in interact.c maps the buttons. */
+enum { ANS_TIMEOUT = -1, ANS_YES, ANS_NO, ANS_PREV, ANS_NEXT };
+/* Waits up to ms for an answer. answer_of() in interact.c maps the events. */
 int wait_answer(uint32_t ms);
 
-/* Every hint that names a button. */
-#define HINT_YES_NO     "SELECT = yes    LEFT = no"
-#define HINT_AGAIN      "UP: play again"
-#define HINT_START      "SELECT: start   LEFT: skip this part"
-#define HINT_PAGE       "DOWN next  UP back  SELECT summary"
-#define HINT_SUMMARY    "UP or LEFT: back   SELECT: end"
-#define HINT_SUMMARY_2  "DOWN and RIGHT do nothing"
+/* Every hint that names a control. */
+#define HINT_YES_NO     "PUSH = yes    HOLD = no"
+#define HINT_AGAIN      "TURN: play again"
+#define HINT_START      "PUSH: start   HOLD: skip this part"
+#define HINT_PAGE       "TURN: next or back   PUSH: summary"
+#define HINT_SUMMARY    "TURN back or HOLD: back   PUSH: end"
+#define HINT_SUMMARY_2  "TURN clockwise does nothing"
 /* Draws the scene of the "is the picture right" prompt. */
 void draw_scene(void);
 

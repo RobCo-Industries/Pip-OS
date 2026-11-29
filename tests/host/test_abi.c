@@ -117,7 +117,7 @@ static const struct {
     { 0x08, "arc" }, { 0x09, "blit_1bpp" }, { 0x0A, "blit_rgb" }, { 0x0B, "set_clip" },
     { 0x0C, "set_color" }, { 0x0D, "text_metrics" }, { 0x0E, "present" },
     { 0x0F, "set_font" }, { 0x10, "read_buttons" }, { 0x11, "read_dial" },
-    { 0x12, "poll_event" }, { 0x13, "wait_event" }, { 0x20, "tone" }, { 0x21, "sample" },
+    { 0x12, "poll_event" }, { 0x13, "wait_event" }, { 0x14, "read_mode" }, { 0x20, "tone" }, { 0x21, "sample" },
     { 0x22, "audio_stop" }, { 0x23, "volume" }, { 0x24, "audio_status" },
     { 0x25, "play_seq" }, { 0x26, "sample_queue" }, { 0x27, "sample_rate" },
     { 0x28, "sound_kind" }, { 0x29, "sound_level" }, { 0x2A, "sound_store" },
@@ -158,15 +158,7 @@ TEST(constants)
     CHECK_EQ(PIP_COLOR_NONE, 0x01000000u);
     CHECK_EQ(PIP_EV_BUTTON, 1);
     CHECK_EQ(PIP_EV_DIAL, 2);
-    CHECK_EQ(PIP_BTN_UP_BIT, 0x01u);
-    CHECK_EQ(PIP_BTN_DOWN_BIT, 0x02u);
-    CHECK_EQ(PIP_BTN_LEFT_BIT, 0x04u);
-    CHECK_EQ(PIP_BTN_RIGHT_BIT, 0x08u);
-    CHECK_EQ(PIP_BTN_SELECT_BIT, 0x10u);
-    CHECK_EQ(PIP_BTN_DIAL_BIT, 0x20u);
-    CHECK_EQ(PIP_BTN_BACK, 6);
-    CHECK_EQ(PIP_BTN_BACK_BIT, 0x40u);
-    CHECK_EQ(PIP_BTN_COUNT, 7);
+    CHECK_EQ(PIP_BTN_BIT(0), 0x01u);
     CHECK_EQ(PIP_SENSOR_RTC, 0);
     CHECK_EQ(PIP_SENSOR_HEART, 6);
     CHECK_EQ(PIP_POWER_REBOOT, 0);
@@ -197,12 +189,54 @@ TEST(constants)
     CHECK_EQ(PIP_LOG_MAX, 256);
 }
 
+/* ABI 2.0: the input of the control layout. */
+TEST(abi_2_0)
+{
+    CHECK_EQ(PIP_ABI_VERSION, 0x00020000);
+    /* Not set by the build, the target is the headers' ABI. */
+    CHECK_EQ(PIPOS_ABI_TARGET, PIP_ABI_VERSION);
+    CHECK_EQ(PIP_ECANCELED, 43);
+    CHECK_EQ(PIP_SYS_READ_MODE, 0x14);
+    CHECK_EQ(PIP_SYSCALL_COUNT, 56);
+    CHECK_EQ(PIP_BTN_PUSH, 0);
+    CHECK_EQ(PIP_BTN_COUNT, 1);
+    CHECK_EQ(PIP_DIAL_LIST, 0);
+    CHECK_EQ(PIP_DIAL_SUB, 1);
+    CHECK_EQ(PIP_DIAL_TUNE, 2);
+    CHECK_EQ(PIP_DIAL_COUNT, 3);
+    CHECK_EQ(PIP_DIAL_MAX, 359);
+    CHECK_EQ(PIP_DIAL_DETENT_DEG, 15);
+    CHECK_EQ(PIP_MODE_STAT, 0);
+    CHECK_EQ(PIP_MODE_INV, 1);
+    CHECK_EQ(PIP_MODE_DATA, 2);
+    CHECK_EQ(PIP_MODE_MAP, 3);
+    CHECK_EQ(PIP_MODE_RADIO, 4);
+    CHECK_EQ(PIP_MODE_COUNT, 5);
+    CHECK_EQ(PIP_EV_BUTTON, 1);
+    CHECK_EQ(PIP_EV_DIAL, 2);
+    CHECK_EQ(PIP_EV_TAPE, 3);
+    CHECK_EQ(PIP_EV_MODE, 4);
+    CHECK_EQ(PIP_EV_SYSTEM, 5);
+    CHECK_EQ(PIP_EV_RELEASE, 0);
+    CHECK_EQ(PIP_EV_PRESS, 1);
+    CHECK_EQ(PIP_EV_LONG, 2);
+    CHECK_EQ(PIP_EV_CLICK, 3);
+    CHECK_EQ(PIP_SYSEV_SCREEN, 0);
+    CHECK_EQ(PIP_SYSEV_MASTER, 1);
+    CHECK_EQ(PIP_SCREEN_OFF, 0);
+    CHECK_EQ(PIP_SCREEN_ON, 1);
+    CHECK_EQ(PIP_SCREEN_LIGHT, 2);
+    CHECK_EQ(PIP_LONG_PUSH_MS, 600);
+    CHECK_EQ(PIP_POWER_HOLD_MS, 3000);
+    CHECK_EQ(PIP_VOLUME_STEP, 5);
+    CHECK_EQ(PIP_MODE_EXIT_MS, 1000);
+    CHECK_EQ(PIP_EVENT_QUEUE, 32);
+    CHECK_EQ(PIP_HW_CONTROLS, 0x20u);
+}
+
 /* ABI 1.6: sound kinds and levels. */
 TEST(abi_1_6)
 {
-    CHECK_EQ(PIP_ABI_VERSION, 0x00010006);
-    /* Not set by the build, the target is the headers' ABI. */
-    CHECK_EQ(PIPOS_ABI_TARGET, PIP_ABI_VERSION);
     CHECK_EQ(PIP_SYS_SOUND_KIND, 0x28);
     CHECK_EQ(PIP_SYS_SOUND_LEVEL, 0x29);
     CHECK_EQ(PIP_SYS_SOUND_STORE, 0x2A);

@@ -151,7 +151,7 @@ static void unknown(void)
     rt_dec("n7f", pip_syscall(0x7f, 0, 0, 0, 0));
     rt_dec("nffffffff", pip_syscall(0xffffffffu, 0, 0, 0, 0));
     rt_dec("n80", pip_syscall(0x80, 0, 0, 0, 0));
-    rt_dec("n14", pip_syscall(0x14, 0, 0, 0, 0));     /* a gap in the table */
+    rt_dec("n15", pip_syscall(0x15, 0, 0, 0, 0));     /* a gap in the table */
     rt_end();
 }
 

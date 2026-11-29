@@ -631,6 +631,8 @@ def test_tape_event_wakes_wait_event(board, holo_build, test_rom, test_holo, tmp
         insert(vm)
         pull(vm)
         assert tape_events(vm) == [INS, REM]
+        # The ROM prints ev=wait after the event's marker, so wait for it.
+        wait_rom(vm, "wait", waits + 2)
         assert len(rom_markers(vm, "wait")) == waits + 2
         no_exception(vm)
 
