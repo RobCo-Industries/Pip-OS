@@ -381,6 +381,11 @@ uint32_t pipos_poll_passes(void)
     return poll_passes;
 }
 
+/*
+ * First every waiting event, then the group polls: a poll that acts on time
+ * must not run while an older event still waits. main_loop() keeps the
+ * same order.
+ */
 void pipos_poll(void)
 {
     input_event_t ev;
@@ -393,17 +398,24 @@ void pipos_poll(void)
     pipos_sys_poll();
 }
 
+/*
+ * First every waiting event, then the group polls: a poll that acts on time
+ * must not run while an older event still waits. pipos_poll() keeps the
+ * same order.
+ */
 static void main_loop(void)
 {
     input_event_t ev;
 
     for (;;) {
+        if (input_wait(&ev, 20)) {
+            report_event(&ev);
+            while (input_poll(&ev)) {
+                report_event(&ev);
+            }
+        }
         audio_poll();
         pipos_sys_poll();
-        if (!input_wait(&ev, 20)) {
-            continue;
-        }
-        report_event(&ev);
     }
 }
 
