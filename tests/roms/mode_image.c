@@ -3,8 +3,9 @@
  * test_mode_after_a_dropped_switch_event in tests/test_holo.py. Each round
  * spins with no input call while the test fills both UART FIFOs, then
  * launches TAPE.HTP, which reads the mode first. The ROM reads it after
- * the launch. A turn of the list knob starts the next round, a click ends
- * the ROM.
+ * the launch. A turn of the list knob starts the next round, a turn of the
+ * tuner ends the ROM. A click does nothing: Enter bytes that come late
+ * make one, and the next rounds must still run.
  */
 #include "rt.h"
 
@@ -33,7 +34,7 @@ int pip_main(const pipos_startup_t *startup)
             if (ev.type == PIP_EV_DIAL && ev.code == PIP_DIAL_LIST) {
                 break;
             }
-            if (ev.type == PIP_EV_BUTTON && ev.code == RT_BTN_PUSH && ev.value == PIP_EV_CLICK) {
+            if (ev.type == PIP_EV_DIAL && ev.code == PIP_DIAL_TUNE) {
                 return 0;
             }
         }

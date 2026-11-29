@@ -8,6 +8,7 @@ picks what it does. The launcher ROMs are tests/roms/holo_*.c.
 import os
 import re
 import struct
+import time
 
 from harness.boot import boot, parse_markers
 from harness.pigpio import PiGpio
@@ -419,8 +420,11 @@ def test_mode_after_a_dropped_switch_event(board, kernel_image, test_rom, test_h
     and the script FIFO the line "switch 0 <p>". The pass at the image
     start takes 32 events. When the last bytes of the line come inside that
     pass, the switch event is number 33 and input_flush() drops it. The
-    host decides when they come, so the test runs rounds until one drops
-    its event. A round that kept its event proves nothing.
+    host decides when they come, so the test runs rounds until one proves
+    the rule. A round proves it only when no switch marker of its position
+    shows, even after a settle step, and the kernel's mode marker comes
+    before the tape starts. A slow host can bring the bytes after the launch,
+    and such a round proves nothing.
     """
     sd = make_card(tmp_path / "sd.img", {
         ROM: test_rom("mode_image"),
@@ -437,19 +441,32 @@ def test_mode_after_a_dropped_switch_event(board, kernel_image, test_rom, test_h
             reply = vm.script(f"switch 0 {pos}", timeout=TIMEOUT)
             assert reply.status in ("ok", "ok dropped"), reply
             wait_count(vm, "@RC stage=testrom ev=rom_mode ", n + 1)
-            text = vm.serial[start:]
-            marks = [m for m in parse_markers(text) if m.get("stage") in ("pipos", "testrom")]
-            seen = [m for m in marks if m.get("ev") == "key" and m.get("type") == "switch"
-                    and m.get("value") == str(pos)]
-            if not seen:
+            # A late switch event prints its marker soon: one round trip
+            # that changes nothing, then a short look at the text.
+            assert vm.script("state", timeout=TIMEOUT).status == "ok"
+            deadline = time.monotonic() + 0.5
+            while True:
+                text = vm.serial[start:]
+                marks = [m for m in parse_markers(text) if m.get("stage") in ("pipos", "testrom")]
+                seen = [m for m in marks if m.get("ev") == "key" and m.get("type") == "switch"
+                        and m.get("value") == str(pos)]
+                if seen or time.monotonic() >= deadline:
+                    break
+                time.sleep(0.05)
+            evs = [m.get("ev") + ":" + m.get("what", "") for m in marks]
+            # Only the image start sets the mode before the tape starts. A
+            # sync at the tape's first poll prints it after holo_start.
+            control_first = ("control:mode" in evs and "holo_start:" in evs
+                             and evs.index("control:mode") < evs.index("holo_start:"))
+            if not seen and control_first:
                 dropped = (n + 1, pos, marks)
                 break
             assert vm.script("dial 1", timeout=TIMEOUT).status == "ok"
         assert dropped is not None, (
-            f"no round of {MODE_ROUNDS} dropped its switch event: the last bytes of the "
-            f"line never came inside the pass at the image start on this host\n{vm.serial}")
+            f"no round of {MODE_ROUNDS} dropped its switch event at the image start: the "
+            f"last bytes of the line never came inside that pass on this host\n{vm.serial}")
         rounds, pos, marks = dropped
-        assert vm.script("key dial_push", timeout=TIMEOUT).status == "ok"
+        assert vm.script("dial 2 1", timeout=TIMEOUT).status == "ok"
         vm.wait_for("ev=rom_exit", timeout=TIMEOUT, line=True)
         no_exception(vm)
     tape = [m for m in marks if m.get("ev") == "tape_mode"]
