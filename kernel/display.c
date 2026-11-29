@@ -310,6 +310,25 @@ void pipos_display_blank(int on)
     }
 }
 
+/*
+ * The console frame holds the white frame: the next console redraw draws
+ * all of that buffer again, so nothing in it is lost. After the send the
+ * shadow holds white, and the next frame goes out as a change against it.
+ */
+void pipos_display_light(void)
+{
+    uint32_t *bb = (uint32_t *)(uintptr_t)GFX_CONSOLE_BASE;
+    unsigned i;
+
+    if (!panel) {
+        return;
+    }
+    for (i = 0; i < FRAME_W * FRAME_H; i++) {
+        bb[i] = 0x00FFFFFFu;
+    }
+    (void)pipos_display_send(bb);
+}
+
 /* Draws the held lines into the console frame and sends the change. */
 void pipos_display_console(void)
 {

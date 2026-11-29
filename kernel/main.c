@@ -113,7 +113,8 @@ static void dump_char(char c)
 
 /*
  * Project commands on the script channel: dump, state, rtc, kill,
- * panic <reason>, and tftdump and holo in test builds.
+ * screen [off|on|light], panic <reason>, and tftdump and holo in test
+ * builds. screen reads or sets the screen state and replies state=<name>.
  */
 static int script_command(int argc, char *argv[], input_script_reply_t *reply, void *ctx)
 {
@@ -154,6 +155,26 @@ static int script_command(int argc, char *argv[], input_script_reply_t *reply, v
     /* Ends the innermost running image, as a watchdog would. */
     if (k_strcmp(argv[0], "kill") == 0 && argc == 1) {
         umode_request_kill(PIPOS_KILL_SCRIPT);
+        return 0;
+    }
+    if (k_strcmp(argv[0], "screen") == 0) {
+        static const char *const names[] = { "off", "on", "light" }; /* by PIP_SCREEN_ value */
+        int s;
+
+        if (argc == 2) {
+            for (s = 0; s < 3 && k_strcmp(argv[1], names[s]) != 0; s++) {
+            }
+            if (s == 3) {
+                reply->reason = "bad screen state";
+                return -1;
+            }
+            pipos_gfx_screen_set(s);
+        } else if (argc != 1) {
+            reply->reason = "bad screen state";
+            return -1;
+        }
+        k_snprintf(line, sizeof(line), "state=%s\n", names[pipos_gfx_screen()]);
+        reply->write(line);
         return 0;
     }
     /* Test builds: the panel transcript since tft_init(). */

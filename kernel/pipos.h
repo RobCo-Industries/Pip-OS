@@ -167,8 +167,12 @@ void pipos_dsound_delay(uint32_t ms);
  * back buffer; off, the last presented frame (or the console) comes back.
  */
 void pipos_gfx_blank(int on);
-/* Wakes a blanked screen, which shows the console. Does nothing otherwise. */
+/* Ends a blank or the light: the screen goes on and shows the console. Does nothing when on. */
 void pipos_gfx_wake(void);
+/* The screen state: PIP_SCREEN_OFF, PIP_SCREEN_ON or PIP_SCREEN_LIGHT. */
+int pipos_gfx_screen(void);
+/* Sets the screen state and shows it. A state the screen already has, or a bad value, does nothing. */
+void pipos_gfx_screen_set(int state);
 
 /* sys_input.c: queues PIP_EV_TAPE with `bits` for the ROM, never for a holotape. */
 void pipos_input_tape(uint32_t bits);

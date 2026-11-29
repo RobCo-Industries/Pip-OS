@@ -89,10 +89,10 @@ int gfx_screen_present(gfx_screen_t *sc)
 
 int gfx_screen_state(const gfx_screen_t *sc)
 {
-    if (sc->blanked) {
-        return PIP_SCREEN_OFF;
+    if (sc->light) {
+        return PIP_SCREEN_LIGHT;
     }
-    return sc->light ? PIP_SCREEN_LIGHT : PIP_SCREEN_ON;
+    return sc->blanked ? PIP_SCREEN_OFF : PIP_SCREEN_ON;
 }
 
 int gfx_screen_set(gfx_screen_t *sc, int state)

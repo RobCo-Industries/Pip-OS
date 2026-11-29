@@ -39,6 +39,8 @@ int32_t pipos_display_send(const uint32_t *bb);
 void pipos_display_full(void);
 /* Panel display and sleep: on is blanked. */
 void pipos_display_blank(int on);
+/* The light: a white frame on the panel, sent as a change against the last frame sent. */
+void pipos_display_light(void);
 
 /* Panel console: a line of boot text, the console redraw, the panic text. */
 void pipos_display_line(const char *text);
