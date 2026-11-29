@@ -34,19 +34,20 @@ The firmware loads `PIPOS.IMG` at `0x8000` and enters it. RobCo-Core's start-up 
 2. `start_display()`: `mmu_init()`, `mmu_enable()`, `fb_init(640, 480, 32)`, `console_init()` in green.
 3. `start_heap()`: `k_heap_init()` on the region `robco_heap_slot()` returns.
 4. `start_tick()`: `irq_init()`, `tick_init(PIPOS_TICK_HZ)` at 100 Hz, interrupts on.
-5. `start_input()`: mini UART, the six GPIO buttons and the dial, the serial console, the script channel with `script_command()` as handler.
-6. `start_audio()`: `audio_init()`, PWM or the trace backend.
-7. `start_clock()`: `i2c_init()` and `rtc_init()`.
-8. `pipos_card_mount()` in `card.c`: `sd_init()`, then `fs_mount_boot()`.
-9. `pipos_config_load()` reads `/PIPBOY/PIPOS.CFG` through `pipos_settings_parse()`.
-10. `apply_settings()`: scheme, volume, line delay, power-on beep. `pipos_dsound_start()` in `dsound.c` then starts the disk click when the system sound runs. Then `pipos_display_start()` in `display.c` starts the SPI panel when `[display] backend` asks for it.
-11. `pipos_sys_init()` in `syscall.c`: builds the call index, runs every group's `init`, installs the `svc` handler.
-12. `boot_screen()`: the head lines, `pipos_holo_count()`, `pipos_rom_load()`, the ROM line, the tail lines.
-13. `pipos_rom_run()` in `rom.c` when the ROM passed the check.
-14. `main_loop()`, after the `ev=ready` marker.
+5. `start_i2c()`: `i2c_init()`. The bus belongs to more than the clock, so it starts on its own.
+6. `start_input()`: mini UART, the six GPIO buttons and the dial, the serial console, the script channel with `script_command()` as handler.
+7. `start_audio()`: `audio_init()`, PWM or the trace backend.
+8. `start_clock()`: `rtc_init()` when the bus started.
+9. `pipos_card_mount()` in `card.c`: `sd_init()`, then `fs_mount_boot()`.
+10. `pipos_config_load()` reads `/PIPBOY/PIPOS.CFG` through `pipos_settings_parse()`.
+11. `apply_settings()`: scheme, volume, line delay, power-on beep. `pipos_dsound_start()` in `dsound.c` then starts the disk click when the system sound runs. Then `pipos_display_start()` in `display.c` starts the SPI panel when `[display] backend` asks for it.
+12. `pipos_sys_init()` in `syscall.c`: builds the call index, runs every group's `init`, installs the `svc` handler.
+13. `boot_screen()`: the head lines, `pipos_holo_count()`, `pipos_rom_load()`, the ROM line, the tail lines.
+14. `pipos_rom_run()` in `rom.c` when the ROM passed the check.
+15. `main_loop()`, after the `ev=ready` marker.
 
 ```
-firmware -> robco_main -> uart, mmu, fb, heap, tick, input, audio, clock
+firmware -> robco_main -> uart, mmu, fb, heap, tick, i2c, input, audio, clock
          -> card, config, settings -> sys_init -> boot screen + ROM check
          -> ROM in USR mode (may launch a holotape) -> main loop
 ```

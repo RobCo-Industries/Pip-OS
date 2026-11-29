@@ -253,11 +253,17 @@ static void start_audio(void)
              audio_backend(), audio_probe_name(audio_probe_result()));
 }
 
-static void start_clock(void)
+/* The bus belongs to more than the clock, so it starts on its own. */
+static int start_i2c(void)
+{
+    return i2c_init(100000);
+}
+
+/* `i2c` is the result of start_i2c(). */
+static void start_clock(int i2c)
 {
     datetime_t now;
     char iso[DT_ISO_SIZE];
-    int i2c = i2c_init(100000);
     const char *rtc = "absent";
 
     if (i2c == 0 && rtc_init() == 0) {
@@ -438,6 +444,7 @@ void robco_main(void)
     int card;
     int rom;
     int sound;
+    int i2c;
     uint64_t rng_start;
 
     uart_init(115200);
@@ -453,9 +460,10 @@ void robco_main(void)
     start_display();
     start_heap();
     start_tick();
+    i2c = start_i2c();
     start_input();
     start_audio();
-    start_clock();
+    start_clock(i2c);
 
     card = pipos_card_mount();
     pipos_config_load(card, &settings);
