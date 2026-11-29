@@ -130,6 +130,7 @@ The queue, the event layout and the time stamps are in the spec's [Input](https:
 - At image start the kernel reads every byte that waits in the UARTs and keeps those events. Bytes that reach a UART later belong to the image, even if the host sent them earlier. The mini UART holds 8 bytes and the console UART 16. QEMU keeps the rest until the kernel reads.
 - No button repeats.
 - A push that is down at an image start or end sends nothing more, as the spec says. `read_buttons` still shows it until the release.
+- An image end treats waiting input the way an image start does. Input that waits in RobCo-Core or in the UARTs when an image ends happened before the hand-back: the kernel takes it with no image running, so the image that runs on, the ROM after a holotape, gets none of it. A push down at that point, its press taken then or read from the library's state, sends nothing more to the ROM. A holotape slot change found then still reaches the ROM.
 - `read_buttons` shows the push while any source holds it. A release clears only what its own source pressed.
 - The development key for a long push holds the push until its long push. Any event that ends the push first, from any source, also ends that hold.
 - Each dial starts at 0 at boot. Its position counts the turns of the development keys too.

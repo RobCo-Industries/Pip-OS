@@ -30,6 +30,9 @@
  *               go up and checks that its release sends nothing. Returns 0.
  *   push_end    logs ev=tape_press, waits for a press of the push, then
  *               returns 0 at once, the push still down
+ *   push_spin   logs ev=tape_spin, then spins 2 s with no input call and
+ *               returns 0, so a press made meanwhile still waits in
+ *               RobCo-Core's queue when the tape ends
  *   mode_start  logs ev=tape_mode value=<read_mode()> and returns 0
  *
  * Checks print "@RC stage=testrom ev=tcheck name=<name> ok=<0|1>", apart
@@ -340,6 +343,15 @@ int pip_main(const pipos_startup_t *startup)
     if (starts(a, "push_end")) {
         pip_log("@RC stage=testrom ev=tape_press\n");
         rt_wait_push();
+        return 0;
+    }
+    if (starts(a, "push_spin")) {
+        int32_t t0;
+
+        pip_log("@RC stage=testrom ev=tape_spin\n");
+        t0 = pip_ticks_ms();
+        while (pip_ticks_ms() - t0 < 2000) {
+        }
         return 0;
     }
     if (starts(a, "mode_start")) {

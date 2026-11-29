@@ -10,6 +10,7 @@ import re
 import struct
 
 from harness.boot import boot, parse_markers
+from harness.pigpio import PiGpio
 
 from pipos_helpers import (TIMEOUT, _mtools, assert_rom_checks, booted, corrupt,
                            make_card, make_rom, no_exception, one, pipos_markers, reseal,
@@ -19,6 +20,9 @@ from test_rom import ARM1176_BOARDS, first_privileged_pc
 ROM = "PIPBOY/ROM1.ROM"
 HOLO = "PIPBOY/HOLO/"
 PART_OFFSET = 2048 * 512
+# kernel/robco_config.h: the default input pins, BCM numbers, all active low.
+GPIO_PINS = {"up": 5, "down": 6, "left": 17, "right": 22, "select": 26, "back": 27,
+             "dial_push": 16, "dial_a": 23, "dial_b": 24}
 
 
 def state(vm):
@@ -336,6 +340,32 @@ def test_push_across_images(board, kernel_image, test_rom, test_holo, tmp_path, 
         no_exception(vm)
     assert_rom_checks(vm, PUSH_ROM_CHECKS)
     assert tchecks(vm) == [(n, "1") for n in PUSH_TAPE_CHECKS], vm.serial
+    assert one(vm, "rom_exit")["status"] == "0", vm.serial
+
+
+def test_press_waiting_at_tape_end(board, kernel_image, test_rom, test_holo, tmp_path,
+                                   need_mtools):
+    """A press that waits in RobCo-Core's queue when a holotape ends belongs to the tape.
+
+    The tape spins 2 s with no input call. The test drives the push pin
+    down once the tape logs ev=tape_spin. The timer tick samples the pin
+    and queues the press, which no input call takes before the tape ends.
+    The ROM must get no event of that push and still see it held.
+    """
+    sd = make_card(tmp_path / "sd.img", {
+        ROM: test_rom("push_pending"),
+        HOLO + "TAPE.HTP": test_holo("tape"),
+    })
+    lines = list(GPIO_PINS.values())
+    with booted(kernel_image, board, sd=sd, wait="jump", qtest=True, gpio_high=lines) as vm:
+        io = PiGpio(vm, board, names=GPIO_PINS)
+        vm.wait_for("@RC stage=testrom ev=tape_spin", timeout=TIMEOUT, line=True)
+        io.press("dial_push")
+        vm.wait_for("@RC stage=testrom ev=rom_release", timeout=TIMEOUT, line=True)
+        io.release("dial_push")
+        vm.wait_for("ev=rom_exit", timeout=TIMEOUT, line=True)
+        no_exception(vm)
+    assert_rom_checks(vm, ["launch", "down", "no_event", "up", "no_release"])
     assert one(vm, "rom_exit")["status"] == "0", vm.serial
 
 

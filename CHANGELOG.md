@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- An image end takes the input that waits, the way an image start does. A press of the push that waited in the library's queue when a holotape ended reached the ROM as a new press and later a click. Now the push is dead for the ROM. `test_press_waiting_at_tape_end` checks it.
 - A press of the push that the library's queue dropped while the push stays held is read from the library's state: the kernel takes a press when it notices, and the long push and release follow as for any press. A push held across an image start or end stays the image before's. `test_lost_press` and `test_controls.c` check it.
 - A mode key of the serial console or the script channel keeps its mode when the library's queue dropped an older switch event. `test_mode_key_after_lost_switch` checks it.
 - `test_input_calls` checks the click with the time of its release, a held push with one long push and no repeat, no click after a long push, and a flood of 16 Enter bytes and a dial step that the library's queue cuts to the newest 32.

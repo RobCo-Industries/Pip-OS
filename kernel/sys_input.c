@@ -21,6 +21,7 @@
 static pipos_input_state_t state;
 static int image_running;
 static int holotape_running;
+static int tape_to_rom;     /* a holotape ends: its slot events go to the ROM */
 
 /* The control state. No image hook resets the kept mode or the totals. */
 static struct {
@@ -194,7 +195,7 @@ void pipos_input_event(const input_event_t *ev)
 void pipos_input_tape(uint32_t bits)
 {
     /* The ROM's queue only: a running holotape never gets PIP_EV_TAPE. */
-    if (image_running && !holotape_running) {
+    if ((image_running && !holotape_running) || tape_to_rom) {
         pipos_input_queue_push(&state, PIP_EV_TAPE, 0, (int32_t)bits, stamp_now());
     }
 }
@@ -328,19 +329,25 @@ void pipos_input_image_start(int kind)
 }
 
 /*
- * After a holotape the ROM still runs and keeps getting events. A push
- * held at the end whose press the queue dropped belongs to the tape too.
+ * After a holotape the ROM still runs and keeps getting events. Input that
+ * waits at the end happened before the hand-back, so the end takes it the
+ * way the start does: as kernel events, with no image running. A push down
+ * then, its press taken now or read from the library's state, belongs to
+ * the image that ended. The kernel queue is emptied before that pass, so a
+ * slot change the pass finds still reaches the ROM.
  */
 void pipos_input_image_end(int kind)
 {
     image_running = 0;
     holotape_running = 0;
+    tape_to_rom = kind == PIP_KIND_HOLOTAPE;
     pipos_input_flush();
+    pipos_poll();
+    input_flush();
     release_key_hold();
-    if (input_pending() == 0) {
-        find_press();
-    }
+    sync_with_library();
     pipos_ctl_push_image(&ctl.push);
+    tape_to_rom = 0;
     image_running = kind == PIP_KIND_HOLOTAPE;
 }
 
