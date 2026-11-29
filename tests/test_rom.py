@@ -14,8 +14,8 @@ import pytest
 from harness.boot import boot
 from harness.qemu import QemuError
 
-from pipos_helpers import (TIMEOUT, booted, dump, make_card, no_exception, one,
-                           pipos_markers, assert_rom_checks, rom_markers,
+from pipos_helpers import (TIMEOUT, abi_version, booted, dump, make_card, no_exception,
+                           one, pipos_markers, assert_rom_checks, rom_markers,
                            reseal, rom_one)
 
 ROM = "PIPBOY/ROM1.ROM"
@@ -84,7 +84,7 @@ def test_entry_state(board, kernel_image, test_rom, tmp_path, need_mtools):
         s = rom_one(vm, "startup")
         fields = {k: int(v, 16) for k, v in s.items()
                   if k not in ("stage", "ev", "args_zero")}
-        assert fields == {"abi_version": 0x00010006, "size": 128, "heap_base": HEAP_BASE,
+        assert fields == {"abi_version": abi_version(), "size": 128, "heap_base": HEAP_BASE,
                           "heap_size": HEAP_SIZE, "stack_top": STACK_TOP, "kind": 0,
                           "flags": 0}, vm.serial
         assert s["args_zero"] == "1"
@@ -92,16 +92,36 @@ def test_entry_state(board, kernel_image, test_rom, tmp_path, need_mtools):
 
 
 
-@pytest.mark.parametrize("sealed", [0x00010000, 0x00010001, 0x00010002, 0x00010003])
-def test_older_abi_image_runs(board, kernel_image, test_rom, tmp_path, need_mtools, sealed):
-    """The loader checks only the major: an image sealed for ABI 1.0 to 1.3
-    runs and reads the version it runs on, 1.5, in its startup block."""
+def entry_patched(test_rom, version):
+    """The entry ROM with its image abi_version set to `version`, resealed."""
     rom = bytearray(test_rom("entry"))
-    assert struct.unpack_from("<I", rom, 0x40)[0] == 0x00010006
-    struct.pack_into("<I", rom, 0x40, sealed)
-    with booted(kernel_image, board, sd=card(tmp_path, reseal(rom))) as vm:
-        assert int(rom_one(vm, "startup")["abi_version"], 16) == 0x00010006, vm.serial
+    assert struct.unpack_from("<I", rom, 0x40)[0] == abi_version()
+    struct.pack_into("<I", rom, 0x40, version)
+    return reseal(rom)
+
+
+@pytest.mark.parametrize("minor", [0, "own+3"])
+def test_abi_minor_is_not_checked(board, kernel_image, test_rom, tmp_path, need_mtools, minor):
+    """The loader checks only the major: an image of any minor runs and reads
+    the version it runs on in its startup block."""
+    major, own = abi_version() >> 16, abi_version() & 0xFFFF
+    minor = own + 3 if minor == "own+3" else minor
+    rom = entry_patched(test_rom, major << 16 | minor)
+    with booted(kernel_image, board, sd=card(tmp_path, rom)) as vm:
+        assert int(rom_one(vm, "startup")["abi_version"], 16) == abi_version(), vm.serial
         assert one(vm, "rom_exit")["status"] == "0"
+
+
+@pytest.mark.parametrize("step", [1, -1])
+def test_other_abi_major_is_refused(board, kernel_image, test_rom, tmp_path, need_mtools, step):
+    """An image of another major is not run."""
+    major, minor = abi_version() >> 16, abi_version() & 0xFFFF
+    rom = entry_patched(test_rom, (major + step) << 16 | minor)
+    with booted(kernel_image, board, sd=card(tmp_path, rom)) as vm:
+        assert one(vm, "rom")["rc"] == "abi", vm.serial
+        assert one(vm, "ready")["rom"] == "0", vm.serial
+        assert not pipos_markers(vm, "jump"), vm.serial
+
 
 @pytest.fixture
 def calls(board, kernel_image, test_rom, tmp_path, need_mtools):
@@ -147,7 +167,7 @@ def test_sys_info(calls):
     s = {k: int(v, 16) for k, v in rom_one(calls, "sys_info").items()
          if k not in ("stage", "ev", "rc")}
     assert rom_one(calls, "sys_info")["rc"] == "0"
-    assert s == {"size": 32, "abi_version": 0x00010006, "pipos_version": PIPOS_VERSION,
+    assert s == {"size": 32, "abi_version": abi_version(), "pipos_version": PIPOS_VERSION,
                  "board_rev": int(boot_m["board_rev"], 16),
                  "soc": int(boot_m["soc"].removeprefix("bcm"), 16),
                  "mem_size": int(boot_m["mem"], 16), "hw_flags": HW_AUDIO, "reserved": 0}, s

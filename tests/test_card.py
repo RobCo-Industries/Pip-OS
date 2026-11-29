@@ -11,8 +11,8 @@ from harness.boot import boot
 from harness.env import minimal_env
 
 import pipos_helpers
-from pipos_helpers import (READY, SCHEME_BG, TIMEOUT, booted, config, config_issues,
-                           config_summary, corrupt, dump, make_big_rom, make_card,
+from pipos_helpers import (READY, SCHEME_BG, TIMEOUT, abi_version, booted, config,
+                           config_issues, config_summary, corrupt, dump, make_big_rom, make_card,
                            make_rom_without_meta, make_multi_card, make_rom,
                            make_superfloppy_card, no_exception,
                            one, pipos_markers, rom_crc, screenshot)
@@ -285,7 +285,7 @@ def test_default_card_runs_hello_and_tape(board, kernel_image, need_mtools, defa
         m = one(vm, "rom")
         assert (m["rc"], m["name"], m["version"]) == ("ok", "HELLO", "1.0.0"), vm.serial
         assert one(vm, "holo")["count"] == "1", vm.serial
-        assert "hello: Pip-OS ROM running, ABI 0x00010006\n" in vm.serial
+        assert f"hello: Pip-OS ROM running, ABI 0x{abi_version():08x}\n" in vm.serial
         assert "hello: heap 0x01000000, 8128 KiB, stack top 0x01800000\n" in vm.serial
         assert "hello: This line came from the heap.\n" in vm.serial
         assert "hello: slept " in vm.serial
