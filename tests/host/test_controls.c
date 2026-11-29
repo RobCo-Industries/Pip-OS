@@ -34,7 +34,7 @@ static void check_click(pipos_ctl_push_t *p, uint32_t t0, uint32_t t1, uint32_t 
     CHECK_EQ(o[1].time_ms, t1);
 }
 
-/* Press at t0, release at t1 with no poll, check a long push. */
+/* Press at t0, release at t1 with no poll, check a long push stamped at the release. */
 static void check_long(pipos_ctl_push_t *p, uint32_t t0, uint32_t t1, uint32_t hold)
 {
     pipos_ctl_ev_t o[N];
@@ -42,7 +42,7 @@ static void check_long(pipos_ctl_push_t *p, uint32_t t0, uint32_t t1, uint32_t h
     CHECK_EQ(pipos_ctl_push_key(p, INPUT_PRESS, t0, hold, o), 1);
     CHECK_EQ(pipos_ctl_push_key(p, INPUT_RELEASE, t1, hold, o), 2);
     CHECK_EQ(o[0].value, PIP_EV_LONG);
-    CHECK_EQ(o[0].time_ms, t0 + hold);
+    CHECK_EQ(o[0].time_ms, t1);
     CHECK_EQ(o[1].value, PIP_EV_RELEASE);
     CHECK_EQ(o[1].time_ms, t1);
 }
@@ -96,6 +96,49 @@ TEST(push_click)
 TEST(push_long_by_poll)
 {
     check_poll(1000, 600);
+}
+
+TEST(push_late_poll)
+{
+    pipos_ctl_push_t p = push();
+    pipos_ctl_ev_t o[N];
+
+    pipos_ctl_push_key(&p, INPUT_PRESS, 1000, 600, o);
+    CHECK_EQ(pipos_ctl_push_poll(&p, 4000, 600, o), 1);
+    CHECK_EQ(o[0].value, PIP_EV_LONG);
+    CHECK_EQ(o[0].time_ms, 4000);
+}
+
+TEST(push_late_release_stamps)
+{
+    pipos_ctl_push_t p = push();
+    pipos_ctl_ev_t o[N];
+
+    pipos_ctl_push_key(&p, INPUT_PRESS, 1000, 600, o);
+    CHECK_EQ(pipos_ctl_push_key(&p, INPUT_RELEASE, 5000, 600, o), 2);
+    CHECK_EQ(o[0].value, PIP_EV_LONG);
+    CHECK_EQ(o[0].time_ms, 5000);
+    CHECK_EQ(o[1].value, PIP_EV_RELEASE);
+    CHECK_EQ(o[1].time_ms, 5000);
+}
+
+/* Another event stamped at 3000 between the press and a late poll or release. */
+TEST(push_long_not_before_another_stamp)
+{
+    pipos_ctl_push_t p = push();
+    pipos_ctl_ev_t o[N];
+    uint32_t other = 3000;
+
+    pipos_ctl_push_key(&p, INPUT_PRESS, 1000, 600, o);
+    CHECK_EQ(pipos_ctl_push_poll(&p, 3500, 600, o), 1);
+    CHECK((int32_t)(o[0].time_ms - other) >= 0);
+    pipos_ctl_push_key(&p, INPUT_RELEASE, 3600, 600, o);
+
+    pipos_ctl_push_key(&p, INPUT_PRESS, 10000, 600, o);
+    other = 12000;
+    CHECK_EQ(pipos_ctl_push_key(&p, INPUT_RELEASE, 12500, 600, o), 2);
+    CHECK((int32_t)(o[0].time_ms - other) >= 0);
+    CHECK((int32_t)(o[1].time_ms - o[0].time_ms) >= 0);
 }
 
 TEST(push_release_taken_late)
@@ -190,7 +233,7 @@ TEST(push_clock_wrap)
     pipos_ctl_push_key(&p, INPUT_PRESS, 0xFFFFFF00u, 600, o);
     CHECK_EQ(pipos_ctl_push_poll(&p, 0x00000200u, 600, o), 1);
     CHECK_EQ(o[0].value, PIP_EV_LONG);
-    CHECK_EQ(o[0].time_ms, 0x00000158u);
+    CHECK_EQ(o[0].time_ms, 0x00000200u);
 }
 
 TEST(push_release_before_press)

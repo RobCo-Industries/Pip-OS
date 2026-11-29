@@ -57,7 +57,8 @@ unsigned pipos_ctl_push_key(pipos_ctl_push_t *p, int32_t value, uint32_t t_ms,
             n = put(out, n, PIP_EV_RELEASE, t_ms);
             return put(out, n, PIP_EV_CLICK, t_ms);
         }
-        n = put(out, n, PIP_EV_LONG, p->press_ms + long_push_ms);
+        /* Detected late, at the release: stamped then, so no stamp goes back. */
+        n = put(out, n, PIP_EV_LONG, t_ms);
         return put(out, n, PIP_EV_RELEASE, t_ms);
     }
     if (value == INPUT_LOST) {
@@ -75,7 +76,7 @@ unsigned pipos_ctl_push_poll(pipos_ctl_push_t *p, uint32_t now_ms, uint32_t long
         return 0;
     }
     p->long_sent = 1;
-    return put(out, 0, PIP_EV_LONG, p->press_ms + long_push_ms);
+    return put(out, 0, PIP_EV_LONG, now_ms);
 }
 
 void pipos_ctl_push_image(pipos_ctl_push_t *p)

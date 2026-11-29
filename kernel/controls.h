@@ -66,11 +66,17 @@ void pipos_ctl_push_init(pipos_ctl_push_t *p);
  * order and returns how many: 0, 1 or 2. A press ends as a click or as a
  * long push, never both. The spec has no rule for a lost push, since it
  * sits on a pin of the board: INPUT_LOST ends the press and sends nothing.
+ * A long push found at a release that no poll saw first goes out before
+ * the release, both with the release's stamp.
  */
 unsigned pipos_ctl_push_key(pipos_ctl_push_t *p, int32_t value, uint32_t t_ms,
                             uint32_t long_push_ms, pipos_ctl_ev_t out[PIPOS_CTL_PUSH_OUT_MAX]);
 
-/* Time passed with no key event. Writes at most one event, returns 0 or 1. */
+/*
+ * Time passed with no key event. Writes at most one event, returns 0 or 1.
+ * A long push is stamped now_ms, the time it is found: the press plus the
+ * hold time when the poll comes then, later when it comes late.
+ */
 unsigned pipos_ctl_push_poll(pipos_ctl_push_t *p, uint32_t now_ms, uint32_t long_push_ms,
                              pipos_ctl_ev_t *out);
 
