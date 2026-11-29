@@ -27,6 +27,8 @@ static int full;                /* the next send covers the whole frame */
 static int failed;              /* panel calls that failed at run time */
 static int dark;                /* blanked, or a wake that failed */
 static uint32_t panel_w, panel_h;   /* the part of the frame the panel shows */
+static int outside_white;       /* the light filled the panel outside the picture */
+static int lighting;            /* pipos_display_light() is sending */
 static uint32_t *const shadow = (uint32_t *)(uintptr_t)GFX_SHADOW_BASE;
 
 static char text[PIPOS_PANEL_ROWS][PIPOS_PANEL_COLS + 1];
@@ -226,6 +228,38 @@ void pipos_display_full(void)
     full = 1;
 }
 
+/*
+ * Fills the panel outside the picture area with one colour: the strip
+ * right of it and the strip below it. Only a panel mounted at 0 or 180
+ * degrees has one, the 240 by 80 strip below the 240 by 240 picture.
+ */
+static void fill_outside(uint16_t colour, const char *why)
+{
+    gfx_rect_t r[2];
+    unsigned i;
+    int rc;
+
+    r[0].x = panel_w;
+    r[0].y = 0;
+    r[0].w = tft_width() - panel_w;
+    r[0].h = panel_h;
+    r[1].x = 0;
+    r[1].y = panel_h;
+    r[1].w = tft_width();
+    r[1].h = tft_height() - panel_h;
+    for (i = 0; i < 2; i++) {
+        if (r[i].w == 0 || r[i].h == 0) {
+            continue;
+        }
+        send_begin();
+        rc = tft_fill_rect(r[i].x, r[i].y, r[i].w, r[i].h, colour);
+        send_end(why, &r[i]);
+        if (rc != 0) {
+            fail("fill", rc);
+        }
+    }
+}
+
 int32_t pipos_display_send(const uint32_t *bb)
 {
     gfx_rect_t r = { 0, 0, panel_w, panel_h };
@@ -234,6 +268,11 @@ int32_t pipos_display_send(const uint32_t *bb)
 
     if (!panel) {
         return 0;
+    }
+    /* The first frame after the light gives the outside back the black of the start. */
+    if (outside_white && !lighting) {
+        outside_white = 0;
+        fill_outside(0x0000u, "outside");
     }
     send_begin();
     /* Only the part the panel shows counts: changes outside it are never sent. */
@@ -314,6 +353,8 @@ void pipos_display_blank(int on)
  * The console frame holds the white frame: the next console redraw draws
  * all of that buffer again, so nothing in it is lost. After the send the
  * shadow holds white, and the next frame goes out as a change against it.
+ * The panel outside the picture area turns white too, once: the next
+ * frame sent turns it black again, as the start leaves it in the model.
  */
 void pipos_display_light(void)
 {
@@ -326,7 +367,13 @@ void pipos_display_light(void)
     for (i = 0; i < FRAME_W * FRAME_H; i++) {
         bb[i] = 0x00FFFFFFu;
     }
+    lighting = 1;
     (void)pipos_display_send(bb);
+    lighting = 0;
+    if (!outside_white) {
+        outside_white = 1;
+        fill_outside(0xFFFFu, "outside");
+    }
 }
 
 /* Draws the held lines into the console frame and sends the change. */

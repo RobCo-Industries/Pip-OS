@@ -435,3 +435,27 @@ def test_screen_light_on_the_panel(board, tft_build, test_rom, tmp_path, need_mt
         return Sends(vm.markers())
 
     judged_sends(strict)
+
+
+@pytest.mark.parametrize("rotation", [90, 0])
+def test_screen_light_fills_the_whole_panel(board, tft_build, test_rom, tmp_path, need_mtools,
+                                            rotation):
+    """Every pixel of the panel model is white in the light, the strip below a portrait
+    picture too, and after screen on the panel model is as before the light."""
+    def strict():
+        image, model = tft_build
+        sd = card(tmp_path, display_cfg(f"backend = both\ntft_rotation = {rotation}"),
+                  {ROM: test_rom("screen_states")})
+        with boot(image, board, sd=sd, serial2=True, timeout=TIMEOUT) as vm:
+            wait_rom(vm, "drawn", 1)
+            before = panel_view(vm, model, rotation=rotation)
+            assert script(vm, "screen light").lines == ["state=light"]
+            lit = panel_view(vm, model, rotation=rotation)
+            bad = [(x, y) for y, row in enumerate(lit) for x, px in enumerate(row) if px != 0xFFFF]
+            assert not bad, f"{len(bad)} pixels not white, first {bad[:5]}"
+            assert script(vm, "screen on").lines == ["state=on"]
+            assert panel_view(vm, model, rotation=rotation) == before
+            no_exception(vm)
+        return Sends(vm.markers())
+
+    judged_sends(strict)
