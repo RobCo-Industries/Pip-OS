@@ -46,7 +46,7 @@ int pip_main(const pipos_startup_t *startup)
     rt_begin("want_more");
     rt_end();
     rt_check_eq("event_after", pip_wait_event(&ev, 30000), 1);
-    rt_check("event_key", ev.type == PIP_EV_BUTTON);
+    rt_check("event_key", ev.type == PIP_EV_BUTTON && ev.code == RT_BTN_PUSH);
 
     /* Clipped to (100,100)-(149,149) in red, if the ROM's state came back. */
     pip_rect_xywh(0, 0, PIP_SCREEN_W, PIP_SCREEN_H, PIP_RECT_FILLED);
