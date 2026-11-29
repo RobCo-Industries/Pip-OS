@@ -39,7 +39,14 @@ int32_t pipos_levels_store(const pipos_levels_t *lv);
 /* rom.c: runs the loaded ROM in user mode until it ends, and reports how. */
 void pipos_rom_run(const loader_result_t *res);
 
-/* main.c: one pass of the main loop's work: audio, input, script commands, group polls. */
+/*
+ * sys_time.c: stops for good. Prints ev=halt, stops the sound, redraws the
+ * console with the halt line, then masks IRQs and FIQs and waits in wfi.
+ * A halt is the kernel's own act, not only the answer to one call.
+ */
+void pipos_halt(void) __attribute__((noreturn));
+
+/* main.c: one pass of the main loop's work: input, script commands, audio, group polls. */
 void pipos_poll(void);
 /* main.c: the pipos_poll() passes since boot. The test slot backend reports it. */
 uint32_t pipos_poll_passes(void);

@@ -48,8 +48,7 @@ static int32_t sys_get_battery(const pipos_sys_ctx_t *ctx, uint32_t a0, uint32_t
     return -PIP_ENODEV;
 }
 
-/* Stops for good: IRQs and FIQs masked, the CPU in wfi. */
-static void __attribute__((noreturn)) halt(void)
+void pipos_halt(void)
 {
     k_printf("@RC stage=" PIPOS_STAGE " ev=halt\n");
     audio_stop();
@@ -72,7 +71,7 @@ static int32_t sys_power(const pipos_sys_ctx_t *ctx, uint32_t op, uint32_t a1, u
         uart_flush();
         power_reboot();
     case PIPOS_POWER_HALT:
-        halt();
+        pipos_halt();
     case PIPOS_POWER_SCREEN_OFF:
         pipos_gfx_blank(1);
         return 0;
