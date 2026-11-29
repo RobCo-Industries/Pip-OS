@@ -16,6 +16,7 @@ void pipos_ctl_push_init(pipos_ctl_push_t *p)
     p->down = 0;
     p->long_sent = 0;
     p->dead = 0;
+    p->key_hold = 0;
     p->press_ms = 0;
 }
 
@@ -46,6 +47,7 @@ unsigned pipos_ctl_push_key(pipos_ctl_push_t *p, int32_t value, uint32_t t_ms,
             return 0;
         }
         p->down = 0;
+        p->key_hold = 0; /* the push ends, and a synthetic hold with it */
         if (p->dead) {
             p->dead = 0;
             return 0;
@@ -65,8 +67,22 @@ unsigned pipos_ctl_push_key(pipos_ctl_push_t *p, int32_t value, uint32_t t_ms,
         /* The spec has no rule for a lost push: it sends nothing. */
         p->down = 0;
         p->dead = 0;
+        p->key_hold = 0;
     }
     return 0;
+}
+
+unsigned pipos_ctl_push_hold(pipos_ctl_push_t *p, uint32_t t_ms, uint32_t long_push_ms,
+                             pipos_ctl_ev_t out[PIPOS_CTL_PUSH_OUT_MAX])
+{
+    unsigned n;
+
+    if (p->down) {
+        return 0;
+    }
+    n = pipos_ctl_push_key(p, INPUT_PRESS, t_ms, long_push_ms, out);
+    p->key_hold = 1;
+    return n;
 }
 
 unsigned pipos_ctl_push_poll(pipos_ctl_push_t *p, uint32_t now_ms, uint32_t long_push_ms,

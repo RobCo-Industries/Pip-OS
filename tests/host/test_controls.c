@@ -212,6 +212,35 @@ TEST(push_lost)
     check_click(&p, 10000, 10100, 600);
 }
 
+TEST(push_key_hold)
+{
+    pipos_ctl_push_t p = push();
+    pipos_ctl_ev_t o[N];
+
+    CHECK_EQ(pipos_ctl_push_hold(&p, 1000, 600, o), 1);
+    CHECK_EQ(o[0].value, PIP_EV_PRESS);
+    CHECK(p.key_hold);
+    /* A second hold while the push is down does nothing. */
+    CHECK_EQ(pipos_ctl_push_hold(&p, 1100, 600, o), 0);
+    CHECK_EQ(p.press_ms, 1000);
+}
+
+/* Another push event that ends the push ends the hold with it. */
+TEST(push_key_hold_ends_with_the_push)
+{
+    pipos_ctl_push_t p = push();
+    pipos_ctl_ev_t o[N];
+
+    pipos_ctl_push_hold(&p, 1000, 600, o);
+    CHECK_EQ(pipos_ctl_push_key(&p, INPUT_RELEASE, 1100, 600, o), 2);
+    CHECK_EQ(o[1].value, PIP_EV_CLICK);
+    CHECK(!p.key_hold);
+    CHECK_EQ(pipos_ctl_push_hold(&p, 2000, 600, o), 1);
+    CHECK(p.key_hold);
+    CHECK_EQ(pipos_ctl_push_key(&p, INPUT_LOST, 2100, 600, o), 0);
+    CHECK(!p.key_hold);
+}
+
 TEST(push_repeat_and_second_press)
 {
     pipos_ctl_push_t p = push();

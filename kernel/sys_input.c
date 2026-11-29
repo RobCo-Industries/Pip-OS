@@ -28,7 +28,6 @@ static struct {
     int mode;                           /* the kept mode, PIPOS_CTL_MODE_NONE before one */
     int seen_switch;                    /* the library position last acted on */
     int32_t key_total[INPUT_DIAL_COUNT]; /* detents the development keys made */
-    int key_hold;                       /* a development key holds the push */
     uint32_t long_push_ms;
     uint32_t power_hold_ms;
     unsigned volume_step;
@@ -98,9 +97,8 @@ static void release_push(void)
 
 static void release_key_hold(void)
 {
-    if (ctl.key_hold) {
+    if (ctl.push.key_hold) {
         release_push();
-        ctl.key_hold = 0;
     }
 }
 
@@ -132,9 +130,12 @@ void pipos_input_event(const input_event_t *ev)
         take(INPUT_EV_KEY, INPUT_KEY_DIAL_PUSH, INPUT_PRESS, t);
         take(INPUT_EV_KEY, INPUT_KEY_DIAL_PUSH, INPUT_RELEASE, t);
     } else if (a.code == INPUT_KEY_DIAL_PUSH && a.gesture == PIPOS_CTL_HOLD) {
-        if (!ctl.key_hold && !ctl.push.down) {
-            take(INPUT_EV_KEY, INPUT_KEY_DIAL_PUSH, INPUT_PRESS, t);
-            ctl.key_hold = 1;
+        pipos_ctl_ev_t out[PIPOS_CTL_PUSH_OUT_MAX];
+        unsigned n = pipos_ctl_push_hold(&ctl.push, t, ctl.long_push_ms, out);
+        unsigned i;
+
+        for (i = 0; i < n; i++) {
+            queue_event(PIP_EV_BUTTON, PIP_BTN_PUSH, out[i].value, out[i].time_ms);
         }
     }
     /* INPUT_KEY_LIGHT and INPUT_KEY_POWER: not handled yet. */
@@ -159,7 +160,7 @@ static int32_t sys_read_buttons(const pipos_sys_ctx_t *ctx, uint32_t a0, uint32_
     (void)ctx, (void)a0, (void)a1, (void)a2, (void)a3;
     pipos_poll();
     return (int32_t)(pipos_input_buttons(input_key_down) |
-                     (ctl.key_hold ? PIP_BTN_BIT(PIP_BTN_PUSH) : 0));
+                     (ctl.push.key_hold ? PIP_BTN_BIT(PIP_BTN_PUSH) : 0));
 }
 
 static int32_t sys_read_dial(const pipos_sys_ctx_t *ctx, uint32_t dial, uint32_t a1, uint32_t a2,
@@ -304,9 +305,8 @@ void pipos_input_poll(void)
 
     if (pipos_ctl_push_poll(&ctl.push, now, ctl.long_push_ms, &ev)) {
         queue_event(PIP_EV_BUTTON, PIP_BTN_PUSH, ev.value, ev.time_ms);
-        if (ctl.key_hold) {
+        if (ctl.push.key_hold) {
             take(INPUT_EV_KEY, INPUT_KEY_DIAL_PUSH, INPUT_RELEASE, now);
-            ctl.key_hold = 0;
         }
     }
 }
