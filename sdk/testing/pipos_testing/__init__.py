@@ -300,7 +300,15 @@ def script(vm, command):
 
 
 def press(vm, key):
-    """Presses and releases a button through the script channel."""
+    """Presses and releases a key through the script channel.
+
+    Only some names still reach an image under ABI 2.0. "dial_push" is the
+    list push itself, as sent. "up" and "down" press once: one detent of the
+    list knob, -1 and +1. "left" and "right": one detent of the submenu
+    wheel. "select": a click of the push. "back": a long push, ended after
+    the hold time. The release of each of those six does nothing, and no
+    other key reaches an image.
+    """
     script(vm, f"key {key} 1")
     script(vm, f"key {key} 0")
 
@@ -311,12 +319,24 @@ def click(vm):
     script(vm, "key dial_push")
 
 
-def turn(vm, detents):
-    """One dial event of `detents` detents. Positive is clockwise. Raises
-    ValueError for 0, and sends nothing then."""
+def turn(vm, detents, dial=0):
+    """One event of `detents` detents on `dial`, 0 the list knob, 1 the
+    submenu wheel, 2 the tuner. Positive is clockwise. Raises ValueError
+    for 0, and sends nothing then."""
     if detents == 0:
         raise ValueError("turn() needs a nonzero number of detents")
-    script(vm, f"dial {detents}")
+    script(vm, f"dial {detents}" if dial == 0 else f"dial {dial} {detents}")
+
+
+def long_push(vm):
+    """A long push of the list knob: the press now, the long push after
+    the hold time, then the release."""
+    script(vm, "key back")
+
+
+def mode(vm, pos):
+    """Sets the mode selector to `pos`, 0 to 4."""
+    script(vm, f"switch 0 {pos}")
 
 
 ABI_H = os.path.join(PIPOS_ROOT, "sdk", "include", "pipos", "abi.h")

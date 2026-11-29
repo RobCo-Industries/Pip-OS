@@ -403,6 +403,29 @@ TEST(mode_position)
     CHECK_EQ(kept, 0);
 }
 
+TEST(switch_seen)
+{
+    int seen = INPUT_SWITCH_NONE;
+    int kept = PIPOS_CTL_MODE_NONE;
+
+    /* No position yet from the library: nothing new. */
+    CHECK_EQ(pipos_ctl_switch_seen(&seen, INPUT_SWITCH_NONE), 0);
+    CHECK_EQ(seen, INPUT_SWITCH_NONE);
+    CHECK_EQ(pipos_ctl_switch_seen(&seen, 2), 1);
+    CHECK_EQ(seen, 2);
+    CHECK_EQ(pipos_ctl_switch_seen(&seen, 2), 0);
+    CHECK_EQ(seen, 2);
+
+    /* A library position taken this way changes the kept mode. */
+    CHECK_EQ(pipos_ctl_mode_take(&kept, seen), 1);
+    CHECK_EQ(kept, 2);
+    /* A position above 4 is new to the library but changes no mode. */
+    CHECK_EQ(pipos_ctl_switch_seen(&seen, 7), 1);
+    CHECK_EQ(seen, 7);
+    CHECK_EQ(pipos_ctl_mode_take(&kept, seen), 0);
+    CHECK_EQ(kept, 2);
+}
+
 TEST(mode_timer)
 {
     pipos_ctl_mode_timer_t t;

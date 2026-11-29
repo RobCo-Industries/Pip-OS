@@ -1,8 +1,7 @@
 /*
  * The rules of the control layout of ABI 2.0 as pure functions: the list
  * push, the three screen states, the flashlight and power buttons, the
- * volume wheel, the mode selector and the development keys. No kernel
- * code calls them yet: Pip-OS still implements the input of ABI 1.6.
+ * volume wheel, the mode selector and the development keys.
  * State lives in structs the caller owns. Times are on the tick_ms()
  * clock, wrap at 2^32 and compare by their signed difference.
  * The caller feeds every waiting key event before it calls a _poll
@@ -17,30 +16,6 @@
 
 #include <pipos/abi.h>
 #include <robco/input.h>
-
-/*
- * Names of PIPOS_ABI.md for ABI 2.0, with its numbers. abi.h takes them
- * over when the kernel implements that version.
- */
-#define PIP_EV_LONG 2
-#define PIP_EV_CLICK 3
-#define PIP_SCREEN_OFF 0
-#define PIP_SCREEN_ON 1
-#define PIP_SCREEN_LIGHT 2
-#define PIP_LONG_PUSH_MS 600
-#define PIP_POWER_HOLD_MS 3000
-#define PIP_VOLUME_STEP 5
-#define PIP_MODE_EXIT_MS 1000
-#define PIP_MODE_STAT 0
-#define PIP_MODE_INV 1
-#define PIP_MODE_DATA 2
-#define PIP_MODE_MAP 3
-#define PIP_MODE_RADIO 4
-#define PIP_MODE_COUNT 5
-#define PIP_DIAL_LIST 0
-#define PIP_DIAL_SUB 1
-#define PIP_DIAL_TUNE 2
-#define PIP_DIAL_COUNT 3
 
 #define PIPOS_CTL_DIAL_VOLUME   3       /* the library dial index of the volume wheel: never a dial of the ABI */
 #define PIPOS_CTL_MODE_NONE     (-1)    /* no position taken since boot */
@@ -135,6 +110,12 @@ int pipos_ctl_volume_turn(unsigned *master, int32_t net, unsigned step);
  * from *kept. Positions above PIP_MODE_COUNT - 1 are ignored.
  */
 int pipos_ctl_mode_take(int *kept, int32_t pos);
+
+/*
+ * The library's switch position the kernel last acted on. Returns 1 when
+ * pos differs from *seen, and stores pos.
+ */
+int pipos_ctl_switch_seen(int *seen, int pos);
 
 typedef struct pipos_ctl_mode_timer {
     uint8_t armed;

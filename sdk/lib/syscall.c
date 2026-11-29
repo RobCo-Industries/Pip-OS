@@ -84,9 +84,9 @@ int32_t pip_read_buttons(void)
     return pip_syscall(PIP_SYS_READ_BUTTONS, 0, 0, 0, 0);
 }
 
-int32_t pip_read_dial(void)
+int32_t pip_read_dial(uint32_t dial)
 {
-    return pip_syscall(PIP_SYS_READ_DIAL, 0, 0, 0, 0);
+    return pip_syscall(PIP_SYS_READ_DIAL, U(dial), 0, 0, 0);
 }
 
 int32_t pip_poll_event(pip_event_t *out)
@@ -97,6 +97,11 @@ int32_t pip_poll_event(pip_event_t *out)
 int32_t pip_wait_event(pip_event_t *out, uint32_t timeout_ms)
 {
     return pip_syscall(PIP_SYS_WAIT_EVENT, P(out), U(timeout_ms), 0, 0);
+}
+
+int32_t pip_read_mode(void)
+{
+    return pip_syscall(PIP_SYS_READ_MODE, 0, 0, 0, 0);
 }
 
 int32_t pip_tone(uint32_t freq_hz, uint32_t duration_ms)

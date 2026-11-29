@@ -8,5 +8,5 @@ TITLE     := Beacon sample tape
 VERSION   := 1.0.0
 ICON      := icon.pbm
 SRCS      := main.c
-ABI       := 1.4
+ABI       := 2.0
 include $(PIPOS_SDK)/pipos-app.mk

@@ -78,6 +78,10 @@ void pipos_audio_idle(void);
 /* sys_input.c: every RobCo-Core event main.c takes; empties the image's event queue. */
 void pipos_input_event(const input_event_t *ev);
 void pipos_input_flush(void);
+/* The [input] keys of PIPOS.CFG. Until this call the built-in PIP_* values hold. */
+void pipos_input_settings(const pipos_settings_t *s);
+/* The kept position of the mode selector, or PIPOS_CTL_MODE_NONE. */
+int pipos_input_mode(void);
 
 /* screen.c: boot text on the screen console and the UART. */
 void pipos_screen_delay(uint32_t ms);

@@ -1,6 +1,6 @@
 #!/bin/sh
 # The ABI variable of pipos-app.mk and PIPOS_ABI_TARGET in the headers:
-# the tape's abi_version, calls hidden above the target, the values make
+# the image's abi_version, the targets the headers refuse, the values make
 # refuses, and a libpip.a that is the same on every build.
 set -eu
 unset CI MAKEFLAGS MFLAGS MAKELEVEL BUILD ROM BOARD PIPOS_SDK ROBCO_CORE CFLAGS_EXTRA KIND WINDOW TAPE SUBTYPE ABI
@@ -30,29 +30,21 @@ hello() {
     make -s -C "$tmp/proj" PIPOS_SDK="$root/sdk" "$@" >/dev/null
 }
 
-# 1. No ABI: the headers' ABI. ABI=1.6 gives the same bytes.
+# 1. No ABI: the headers' ABI. ABI=2.0 gives the same bytes, for a ROM
+#    and a holotape.
 hello BUILD=none
-abi "$tmp/proj/none/ROM1.ROM" 0x10006
-hello BUILD=same ABI=1.6
+abi "$tmp/proj/none/ROM1.ROM" 0x20000
+hello BUILD=same ABI=2.0
+abi "$tmp/proj/same/ROM1.ROM" 0x20000
 [ "$(sum "$tmp/proj/none/ROM1.ROM")" = "$(sum "$tmp/proj/same/ROM1.ROM")" ] ||
-    fail "ABI=1.6 and no ABI give different images"
+    fail "ABI=2.0 and no ABI give different images"
+hello BUILD=nonetape KIND=holotape IMAGE=HELLO.HTP
+abi "$tmp/proj/nonetape/HELLO.HTP" 0x20000
+hello BUILD=sametape ABI=2.0 KIND=holotape IMAGE=HELLO.HTP
+abi "$tmp/proj/sametape/HELLO.HTP" 0x20000
+[ "$(sum "$tmp/proj/nonetape/HELLO.HTP")" = "$(sum "$tmp/proj/sametape/HELLO.HTP")" ] ||
+    fail "ABI=2.0 and no ABI give different holotapes"
 
-# 2. An older target goes into abi_version, for a ROM and a holotape.
-hello BUILD=old ABI=1.3
-abi "$tmp/proj/old/ROM1.ROM" 0x10003
-hello BUILD=oldtape ABI=1.3 KIND=holotape IMAGE=HELLO.HTP
-abi "$tmp/proj/oldtape/HELLO.HTP" 0x10003
-hello BUILD=zero ABI=1.0
-abi "$tmp/proj/zero/ROM1.ROM" 0x10000
-
-# 3. A change of ABI rebuilds the startup code.
-hello BUILD=old ABI=1.2
-abi "$tmp/proj/old/ROM1.ROM" 0x10002
-hello BUILD=old
-abi "$tmp/proj/old/ROM1.ROM" 0x10006
-
-# 4. A call newer than the target does not compile. Its number neither.
-#    Constants of the newer ABI stay visible.
 mkdir "$tmp/new"
 cat > "$tmp/new/Makefile" <<EOF
 PIPOS_SDK := $root/sdk
@@ -64,8 +56,8 @@ EOF
 use() {
     printf '#include <pipos/pip.h>\nint pip_main(const pipos_startup_t *s) { (void)s; %s; return 0; }\n' "$1" > "$tmp/new/main.c"
 }
-# newer WANT1 WANT2 ARGS...: make ARGS fails and prints WANT1 and WANT2.
-newer() {
+# refused WANT1 WANT2 ARGS...: make ARGS fails and prints WANT1 and WANT2.
+refused() {
     w1=$1
     w2=$2
     shift 2
@@ -77,38 +69,11 @@ newer() {
         printf '%s\n' "$out" | grep -q "$w" || fail "$*: no '$w' in: $out"
     done
 }
-use 'pip_sample_queue(0, 0)'
-newer "pip_sample_queue' is unavailable: sample_queue was added in Pip-OS ABI 1.1" "target ABI 0x00010000" ABI=1.0
-make -s -C "$tmp/new" ABI=1.1 BUILD=b11 >/dev/null || fail "sample_queue does not build at ABI 1.1"
-use 'pip_syscall(PIP_SYS_SAMPLE_QUEUE, 0, 0, 0, 0)'
-newer "sample_queue was added in Pip-OS ABI 1.1" "target ABI 0x00010000" ABI=1.0
-use 'pip_sample_rate(8000)'
-newer "pip_sample_rate' is unavailable: sample_rate was added in Pip-OS ABI 1.5" "target ABI 0x00010004" ABI=1.4
-make -s -C "$tmp/new" ABI=1.5 BUILD=b15 >/dev/null || fail "sample_rate does not build at ABI 1.5"
-use 'pip_syscall(PIP_SYS_SAMPLE_RATE, 0, 0, 0, 0)'
-newer "sample_rate was added in Pip-OS ABI 1.5" "target ABI 0x00010004" ABI=1.4
-use 'pip_log(PIP_SAMPLE_RATE_HI + PIP_HW_TAPE + PIP_EV_TAPE + PIP_HOLO_EV_BAD + PIP_BTN_BACK ? "x" : "y")'
-make -s -C "$tmp/new" ABI=1.0 BUILD=consts >/dev/null || fail "1.4 and 1.5 constants are hidden at ABI 1.0"
-for call in 'pip_sound_kind(PIP_SND_RADIO)' 'pip_sound_level(PIP_LEVEL_MASTER, PIP_LEVEL_ASK)' 'pip_sound_store()'; do
-    name=${call#pip_}
-    name=${name%%(*}
-    use "$call"
-    newer "pip_$name' is unavailable: $name was added in Pip-OS ABI 1.6" "target ABI 0x00010005" ABI=1.5
-    make -s -C "$tmp/new" ABI=1.6 BUILD=b16 >/dev/null || fail "$name does not build at ABI 1.6"
-done
-for nr in SOUND_KIND:sound_kind SOUND_LEVEL:sound_level SOUND_STORE:sound_store; do
-    use "pip_syscall(PIP_SYS_${nr%%:*}, 0, 0, 0, 0)"
-    newer "${nr#*:} was added in Pip-OS ABI 1.6" "target ABI 0x00010005" ABI=1.5
-done
-use 'pip_log(PIP_SND_RADIO + PIP_SND_SFX + PIP_SND_RECORDINGS + PIP_SND_GAMES + PIP_LEVEL_MASTER + (PIP_LEVEL_ASK != 0u) ? "x" : "y")'
-make -s -C "$tmp/new" ABI=1.5 BUILD=consts16 >/dev/null || fail "1.6 constants are hidden at ABI 1.5"
 
-# 5. A target above the headers' ABI names both versions.
+# 2. Bad values stop make before it compiles anything. A major other than
+#    2 is one.
 use '(void)0'
-newer "target ABI 0x00010007" "ABI of these headers, 0x00010006" ABI=1.7
-
-# 6. Bad values stop make before it compiles anything.
-for v in 2.0 0.9 1 1. .3 1.2.3 1.03 01.3 1.65536 x1.3 1.3x "1.3 1"; do
+for v in 1.6 1.0 3.0 2 2. 2.x .3 0.9 02.0 2.03 2.0.3 2.65536 x2.0 2.0x "2.0 1"; do
     if out=$(make -s -C "$tmp/new" ABI="$v" BUILD=bad 2>&1); then
         fail "ABI=$v did not fail"
     fi
@@ -116,7 +81,39 @@ for v in 2.0 0.9 1 1. .3 1.2.3 1.03 01.3 1.65536 x1.3 1.3x "1.3 1"; do
     [ ! -e "$tmp/new/bad" ] || fail "ABI=$v built something"
 done
 
-# 7. libpip.a is the same on two builds, with other file dates.
+# 3. A target above the headers' ABI names both versions.
+refused "target ABI 0x00020001" "is above the ABI of these headers, 0x00020000" ABI=2.1
+
+# 4. A target of another major names both versions.
+refused "target ABI 0x00010006" "has another major than the ABI of these headers, 0x00020000" \
+    CFLAGS_EXTRA=-DPIPOS_ABI_TARGET=0x00010006
+
+# 5. Nothing is newer than 2.0: the calls of 1.1 to 1.6 build at ABI=2.0.
+for call in 'pip_sample_queue(0, 0)' 'pip_sample_rate(8000)' 'pip_sound_kind(PIP_SND_RADIO)' \
+            'pip_sound_level(PIP_LEVEL_MASTER, PIP_LEVEL_ASK)' 'pip_sound_store()'; do
+    use "$call"
+    rm -rf "$tmp/new/b20"
+    make -s -C "$tmp/new" ABI=2.0 BUILD=b20 >/dev/null || fail "$call does not build at ABI 2.0"
+done
+
+# 6. A source written for 1.x does not compile: a button of 1.x, or
+#    pip_read_dial() with no argument.
+use 'pip_log(PIP_BTN_SELECT ? "x" : "y")'
+refused "PIP_BTN_SELECT" "error" ABI=2.0
+use 'pip_read_dial()'
+refused "pip_read_dial" "error" ABI=2.0
+
+# 7. A change of ABI rebuilds the startup code and the sources. 2.0 has
+#    no second valid value, so a build with no ABI, then ABI=2.1 in the
+#    same folder, must fail at compile time.
+hello BUILD=re
+if out=$(make -s -C "$tmp/proj" PIPOS_SDK="$root/sdk" BUILD=re ABI=2.1 2>&1); then
+    fail "ABI=2.1 after a build with no ABI did not fail"
+fi
+printf '%s\n' "$out" | grep -q "is above the ABI of these headers" ||
+    fail "ABI=2.1 after a build with no ABI: no message in: $out"
+
+# 8. libpip.a is the same on two builds, with other file dates.
 hello BUILD=liba
 hello BUILD=libb
 touch -t 200001020304 "$tmp/proj/libb/libpip/"*.o

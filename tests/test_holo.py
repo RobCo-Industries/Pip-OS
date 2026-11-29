@@ -6,9 +6,10 @@ picks what it does. The launcher ROMs are tests/roms/holo_*.c.
 """
 
 import os
+import re
 import struct
 
-from harness.boot import boot
+from harness.boot import boot, parse_markers
 
 from pipos_helpers import (TIMEOUT, _mtools, assert_rom_checks, booted, corrupt,
                            make_card, make_rom, no_exception, one, pipos_markers, reseal,
@@ -310,6 +311,92 @@ def test_state_handover(board, kernel_image, test_rom, test_holo, tmp_path, need
     # The ROM's clip (100,100)-(149,149) and colour came back.
     assert pixel(rom_img, 120, 120) == RED, pixel(rom_img, 120, 120)
     assert pixel(rom_img, 99, 99) == fill and pixel(rom_img, 150, 150) == fill
+
+
+# ---- the push and the mode across an image start --------------------------
+
+PUSH_ROM_CHECKS = ["start_down", "launch_start", "start_empty", "fresh_click", "launch_end",
+                   "end_down", "end_no_long", "end_up", "end_no_release"]
+PUSH_TAPE_CHECKS = ["ps_down", "ps_no_long", "ps_up", "ps_no_release"]
+
+
+def test_push_across_images(board, kernel_image, test_rom, test_holo, tmp_path, need_mtools):
+    """A push down across an image start or end sends nothing more to either image."""
+    sd = make_card(tmp_path / "sd.img", {
+        ROM: test_rom("push_image"),
+        HOLO + "TAPE.HTP": test_holo("tape"),
+    })
+    with booted(kernel_image, board, sd=sd, wait="jump") as vm:
+        for line, mark in (("key dial_push 1", "tape_release"), ("key dial_push 0", "again"),
+                           ("key dial_push", "tape_press"), ("key dial_push 1", "rom_release"),
+                           ("key dial_push 0", "checks")):
+            assert vm.script(line, timeout=TIMEOUT).status == "ok"
+            vm.wait_for(f"@RC stage=testrom ev={mark}", timeout=TIMEOUT, line=True)
+        vm.wait_for("ev=rom_exit", timeout=TIMEOUT, line=True)
+        no_exception(vm)
+    assert_rom_checks(vm, PUSH_ROM_CHECKS)
+    assert tchecks(vm) == [(n, "1") for n in PUSH_TAPE_CHECKS], vm.serial
+    assert one(vm, "rom_exit")["status"] == "0", vm.serial
+
+
+MODE_ROUNDS = 8
+
+
+def wait_count(vm, text, count):
+    """Waits until `text` shows up `count` times on the serial console."""
+    vm.wait_for(re.compile("(?:.*?" + re.escape(text) + "){%d}" % count, re.S),
+                timeout=TIMEOUT)
+
+
+def test_mode_after_a_dropped_switch_event(board, kernel_image, test_rom, test_holo, tmp_path,
+                                           need_mtools):
+    """The image start reads the mode from the library's state, not from its event.
+
+    The ROM spins while the console FIFO gets 16 Enter bytes, 32 events,
+    and the script FIFO the line "switch 0 <p>". The pass at the image
+    start takes 32 events. When the last bytes of the line come inside that
+    pass, the switch event is number 33 and input_flush() drops it. The
+    host decides when they come, so the test runs rounds until one drops
+    its event. A round that kept its event proves nothing.
+    """
+    sd = make_card(tmp_path / "sd.img", {
+        ROM: test_rom("mode_image"),
+        HOLO + "TAPE.HTP": test_holo("tape"),
+    })
+    with booted(kernel_image, board, sd=sd, wait="jump") as vm:
+        dropped = None
+        for n in range(MODE_ROUNDS):
+            pos = 1 + n % 2
+            wait_count(vm, "@RC stage=testrom ev=spin\n", n + 1)
+            start = vm.serial.rindex("@RC stage=testrom ev=spin")
+            vm.send("\r" * 16)
+            # "ok dropped" when the line came while RobCo-Core's queue was full.
+            reply = vm.script(f"switch 0 {pos}", timeout=TIMEOUT)
+            assert reply.status in ("ok", "ok dropped"), reply
+            wait_count(vm, "@RC stage=testrom ev=rom_mode ", n + 1)
+            text = vm.serial[start:]
+            marks = [m for m in parse_markers(text) if m.get("stage") in ("pipos", "testrom")]
+            seen = [m for m in marks if m.get("ev") == "key" and m.get("type") == "switch"
+                    and m.get("value") == str(pos)]
+            if not seen:
+                dropped = (n + 1, pos, marks)
+                break
+            assert vm.script("dial 1", timeout=TIMEOUT).status == "ok"
+        assert dropped is not None, (
+            f"no round of {MODE_ROUNDS} dropped its switch event: the last bytes of the "
+            f"line never came inside the pass at the image start on this host\n{vm.serial}")
+        rounds, pos, marks = dropped
+        assert vm.script("key dial_push", timeout=TIMEOUT).status == "ok"
+        vm.wait_for("ev=rom_exit", timeout=TIMEOUT, line=True)
+        no_exception(vm)
+    tape = [m for m in marks if m.get("ev") == "tape_mode"]
+    rom = [m for m in marks if m.get("ev") == "rom_mode"]
+    control = [m for m in marks if m.get("ev") == "control" and m.get("what") == "mode"]
+    print(f"mode test: {rounds} rounds, markers of the round: {marks}")
+    assert [m["value"] for m in tape] == [str(pos)], marks
+    assert [m["value"] for m in rom] == [str(pos)], marks
+    assert [m["value"] for m in control] == [str(pos)], marks
+    assert one(vm, "rom_exit")["status"] == "0", vm.serial
 
 
 # ---- card errors -----------------------------------------------------------

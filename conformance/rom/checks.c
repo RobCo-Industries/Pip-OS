@@ -153,10 +153,26 @@ void check_read_buttons(void)
 
 void check_read_dial(void)
 {
-    int32_t d = pip_read_dial();
+    static const char *const names[PIP_DIAL_COUNT] = {
+        "dial_range", "dial_sub_range", "dial_tune_range",
+    };
+    uint32_t i;
 
-    ck_res("dial_range", d >= 0 && d <= PIP_DIAL_MAX && d % PIP_DIAL_DETENT_DEG == 0 ?
-           R_PASS : R_FAIL, 1, d, 0);
+    for (i = 0; i < PIP_DIAL_COUNT; i++) {
+        int32_t d = pip_read_dial(i);
+
+        ck_res(names[i], d >= 0 && d <= PIP_DIAL_MAX && d % PIP_DIAL_DETENT_DEG == 0 ?
+               R_PASS : R_FAIL, 1, d, 0);
+    }
+    ck_eq("dial_bad", pip_read_dial(PIP_DIAL_COUNT), -PIP_EINVAL);
+}
+
+void check_read_mode(void)
+{
+    int32_t m = pip_read_mode();
+
+    ck_res("mode_range", (m >= 0 && m < PIP_MODE_COUNT) || m == -PIP_ENODEV ? R_PASS : R_FAIL,
+           1, m, 0);
 }
 
 void check_poll_event(void)
@@ -891,5 +907,5 @@ void check_holo_eject_event(void)
 void check_unknown(void)
 {
     ck_eq("unknown_number", pip_syscall(0x7F, 0, 0, 0, 0), -PIP_ENOSYS);
-    ck_eq("unknown_gap", pip_syscall(0x14, 0, 0, 0, 0), -PIP_ENOSYS);
+    ck_eq("unknown_gap", pip_syscall(0x15, 0, 0, 0, 0), -PIP_ENOSYS);
 }

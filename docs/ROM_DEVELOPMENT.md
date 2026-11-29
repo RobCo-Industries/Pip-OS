@@ -2,7 +2,7 @@
 
 A ROM is the program Pip-OS runs after boot. It is one file, `/PIPBOY/ROM1.ROM` on the SD card. Pip-OS loads it at `0x00400000`, checks it and runs it in user mode. The ROM talks to the kernel only through system calls.
 
-The file uses the `rimg` format with the `ROM1` magic and a META block for the title and icon. RobCo-Core specifies it in [IMAGE_FORMAT.md](https://github.com/RobCo-Industries/RobCo-Core/blob/dc51599eda2675bf145c0c22d402547b6c7d168d/docs/spec/IMAGE_FORMAT.md). The SDK in `sdk/` builds and seals it for you.
+The file uses the `rimg` format with the `ROM1` magic and a META block for the title and icon. RobCo-Core specifies it in [IMAGE_FORMAT.md](https://github.com/RobCo-Industries/RobCo-Core/blob/ece6d5b5716e9ba6a63eb42bb65c1dc1abcad760/docs/spec/IMAGE_FORMAT.md). The SDK in `sdk/` builds and seals it for you.
 
 ## A first ROM
 
@@ -46,7 +46,7 @@ include $(PIPOS_SDK)/pipos-app.mk
 | `ICON` | META icon: a 32x32 PBM, P1 or P4, or 128 raw bytes |
 | `VERSION` | Image version, such as `1.2.0` |
 | `SUBTYPE` | Holotape subtype: `game` or `0`, the default, or `utility` or `1`. A data tape, `2`, has no slot, so the build refuses it. A ROM takes only `0`. A change reseals the image. |
-| `ABI` | The lowest Pip-OS ABI the image needs, `MAJOR.MINOR`, such as `1.3`. See [The target ABI](#the-target-abi). Not set, the image targets the ABI of the headers, 1.6. |
+| `ABI` | The lowest Pip-OS ABI the image needs, `MAJOR.MINOR`, such as `2.0`. See [The target ABI](#the-target-abi). Not set, the image targets the ABI of the headers, 2.0. |
 | `BUILD` | Output folder, `build` by default |
 | `CFLAGS_EXTRA` | More compiler flags |
 | `ROBCO_CORE` | RobCo-Core, `$(PIPOS_SDK)/../external/robco-core` by default |
@@ -63,25 +63,16 @@ A holotape builds the same way with `KIND=holotape`. It links at `0x00800000`.
 
 ### The target ABI
 
-`ABI := 1.3` states the lowest ABI the image needs. `pipos-app.mk` passes `-DPIPOS_ABI_TARGET=0x00010003` to `crt0.S` and to every source of `SRCS`, never to `libpip.a`.
+`ABI := 2.0` states the lowest ABI the image needs. `pipos-app.mk` passes `-DPIPOS_ABI_TARGET=0x00020000` to `crt0.S` and to every source of `SRCS`, never to `libpip.a`.
 
-- `crt0.S` writes the value into the header's `abi_version`. The loader checks only the major, so the image loads on every 1.x Pip-OS.
+- `crt0.S` writes the value into the header's `abi_version`. The loader checks only the major, so the image loads on every 2.x Pip-OS and on no 1.x one.
 - The headers hide the wrapper and the `PIP_SYS_*` number of every call added after the target. A use fails to compile with an error that names the call and the ABI that added it.
 - Structs, error codes and the constants of newer ABIs stay visible, such as `PIP_HW_TAPE`, `PIP_EV_TAPE` and `PIP_HOLO_EV_*`.
-- A target above the headers' ABI fails to compile, with both versions in the error.
-- Make refuses a value that is not `MAJOR.MINOR` in decimal, a leading zero, a major other than 1 or a minor above 65535, before it compiles anything.
+- A target above the headers' ABI fails to compile, with both versions in the error. So does a target of another major, such as `-DPIPOS_ABI_TARGET=0x00010006`.
+- Make refuses a value that is not `MAJOR.MINOR` in decimal, a leading zero, a major other than 2 or a minor above 65535, before it compiles anything.
 - Without `ABI`, no define is passed and the image has the same bytes as before the variable existed.
 
-The calls hidden by target, from the spec's change list:
-
-| Target | Hidden |
-|---|---|
-| 1.0 | `sample_queue`, `sample_rate`, `sound_kind`, `sound_level`, `sound_store` |
-| 1.1 to 1.4 | `sample_rate`, `sound_kind`, `sound_level`, `sound_store` |
-| 1.5 | `sound_kind`, `sound_level`, `sound_store` |
-| 1.6 | Nothing |
-
-ABI 1.2, 1.3 and 1.4 added no call. ABI 1.5 added `sample_rate`. ABI 1.6 added `sound_kind`, `sound_level` and `sound_store`. Their constants, `PIP_SND_*`, `PIP_LEVEL_MASTER` and `PIP_LEVEL_ASK`, stay visible at every target. A change of `ABI` rebuilds the startup code and every source.
+Nothing is newer than 2.0, so the headers hide no call. The headers of 2.0 define none of the button names of 1.x and no `PIP_EV_REPEAT`, and `pip_read_dial()` takes the dial, so a source written for 1.x fails to compile until it moves to 2.0. A change of `ABI` rebuilds the startup code and every source.
 
 ### flags.json
 
@@ -95,7 +86,7 @@ The file leaves out what is the project's or `make`'s own: `CFLAGS_EXTRA`, `-Wer
 
 ## Writing a holotape
 
-A holotape is a small program the ROM starts. Start from [`sdk/examples/tape`](../sdk/examples/tape), a tape named `BEACON`. It shows its title and argument string, draws a few shapes, plays a short tune and waits. UP and DOWN change the exit status it shows, SELECT ends it with that status.
+A holotape is a small program the ROM starts. Start from [`sdk/examples/tape`](../sdk/examples/tape), a tape named `BEACON`. It shows its title and argument string, draws a few shapes, plays a short tune and waits. A turn of the list knob changes the exit status it shows, a push ends it with that status.
 
 What differs from a ROM:
 
@@ -109,7 +100,7 @@ What differs from a ROM:
 - The return value of `pip_main`, or the value given to `pip_exit()`, is the exit status, 0 to 255. The ROM gets it back from `pip_holo_launch()`. A fault ends the tape and the ROM gets `-PIP_EFAULT`.
 - Pip-OS stops the sound, empties the event queue and resets the drawing state before and after the tape. The ROM redraws its screen when the tape ends.
 
-To put a tape on the card, copy it to `/PIPBOY/HOLO/` under an 8.3 name ending in `.HTP`. `make sdimage` already puts the example there as `/PIPBOY/HOLO/BEACON.HTP`. The rules are in RobCo-Core's [PIPOS_ABI.md](https://github.com/RobCo-Industries/RobCo-Core/blob/dc51599eda2675bf145c0c22d402547b6c7d168d/docs/spec/PIPOS_ABI.md#holotapes).
+To put a tape on the card, copy it to `/PIPBOY/HOLO/` under an 8.3 name ending in `.HTP`. `make sdimage` already puts the example there as `/PIPBOY/HOLO/BEACON.HTP`. The rules are in RobCo-Core's [PIPOS_ABI.md](https://github.com/RobCo-Industries/RobCo-Core/blob/ece6d5b5716e9ba6a63eb42bb65c1dc1abcad760/docs/spec/PIPOS_ABI.md#holotapes).
 
 ### The holotape slot
 
@@ -136,7 +127,7 @@ The event is a hint: the queue is emptied around `holo_launch` and can drop even
 
 `crt0.S` puts the branch, the `rimg` header and an empty META block at the start of the image. On entry it saves r0 to r3, sp and lr in `pip_entry_regs`, clears BSS and calls `int pip_main(const pipos_startup_t *startup)`. The return value of `pip_main` goes to `exit`.
 
-The ROM starts in user mode with sp at `0x01800000` and r0 pointing at the startup block. The block names the heap: `0x007F0000` bytes from `0x01000000`. The details are in [PIPOS_ABI.md](https://github.com/RobCo-Industries/RobCo-Core/blob/dc51599eda2675bf145c0c22d402547b6c7d168d/docs/spec/PIPOS_ABI.md#entry-state).
+The ROM starts in user mode with sp at `0x01800000` and r0 pointing at the startup block. The block names the heap: `0x007F0000` bytes from `0x01000000`. The details are in [PIPOS_ABI.md](https://github.com/RobCo-Industries/RobCo-Core/blob/ece6d5b5716e9ba6a63eb42bb65c1dc1abcad760/docs/spec/PIPOS_ABI.md#entry-state).
 
 ## System calls
 
@@ -160,9 +151,10 @@ Include `<pipos/pip.h>` for everything, or the single headers in `sdk/include/pi
 | `0x0E` | `present` | `pip_present()` |
 | `0x0F` | `set_font` | `pip_set_font()` |
 | `0x10` | `read_buttons` | `pip_read_buttons()` |
-| `0x11` | `read_dial` | `pip_read_dial()` |
+| `0x11` | `read_dial` | `pip_read_dial(dial)` |
 | `0x12` | `poll_event` | `pip_poll_event()` |
 | `0x13` | `wait_event` | `pip_wait_event()` |
+| `0x14` | `read_mode` | `pip_read_mode()` |
 | `0x20` | `tone` | `pip_tone()` |
 | `0x21` | `sample` | `pip_sample()` |
 | `0x22` | `audio_stop` | `pip_audio_stop()` |

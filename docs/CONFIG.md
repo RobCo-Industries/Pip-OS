@@ -4,7 +4,7 @@ Pip-OS reads `/PIPBOY/PIPOS.CFG` from the SD card at boot. The file is optional.
 
 ## Format
 
-The file is INI text, parsed by RobCo-Core's `ini.h`. The syntax rules are in the [configuration files reference](https://github.com/RobCo-Industries/RobCo-Core/blob/dc51599eda2675bf145c0c22d402547b6c7d168d/docs/guide/api/buses.md#configuration-files-inih). Section and key names are case-sensitive. The file may hold at most 4096 bytes.
+The file is INI text, parsed by RobCo-Core's `ini.h`. The syntax rules are in the [configuration files reference](https://github.com/RobCo-Industries/RobCo-Core/blob/ece6d5b5716e9ba6a63eb42bb65c1dc1abcad760/docs/guide/api/buses.md#configuration-files-inih). Section and key names are case-sensitive. The file may hold at most 4096 bytes.
 
 ```
 [display]
@@ -35,7 +35,7 @@ beep = yes
 | `audio` | `beep` | `yes`, `no`, `true`, `false`, `on`, `off`, `1`, `0`, any case | `yes` | Beep once at power-on |
 | `audio` | `system_sound` | A boolean, as `beep` | `no` | The system sound. At power-on the kernel moves the audio rest level to the midpoint with the library's ramp, then plays the soft beep instead of the square beep if `beep` is on. Card work and typed boot lines then make disk clicks. See [BOOT.md](BOOT.md#the-system-sound) and [the disk click](BOOT.md#the-disk-click). |
 | `audio` | `key_click` | A boolean, as `beep` | `no` | The old name of `system_sound`, still read. When both are in the file, a valid `system_sound` line wins, in either order. |
-| `input` | `long_push_ms` | 300 to 2000 | `600` | In ABI 2.0, the hold time of a long push, in milliseconds. See [Control settings](https://github.com/RobCo-Industries/RobCo-Core/blob/dc51599eda2675bf145c0c22d402547b6c7d168d/docs/spec/PIPOS_ABI.md#control-settings). This version of Pip-OS reads it, checks it and shows it in `ev=config`. Nothing uses it yet. |
+| `input` | `long_push_ms` | 300 to 2000 | `600` | In ABI 2.0, the hold time of a long push, in milliseconds. See [Control settings](https://github.com/RobCo-Industries/RobCo-Core/blob/ece6d5b5716e9ba6a63eb42bb65c1dc1abcad760/docs/spec/PIPOS_ABI.md#control-settings). This version of Pip-OS reads it, checks it and shows it in `ev=config`. Nothing uses it yet. |
 | `input` | `power_hold_ms` | 0, or 1000 to 10000 | `3000` | In ABI 2.0, the time the power button stays down before Pip-OS halts, in milliseconds. 0 means the button never halts. This version of Pip-OS reads it, checks it and shows it in `ev=config`. Nothing uses it yet. |
 | `input` | `volume_step` | 1 to 25 | `5` | In ABI 2.0, the change of the master for one detent of the volume wheel. This version of Pip-OS reads it, checks it and shows it in `ev=config`. Nothing uses it yet. |
 

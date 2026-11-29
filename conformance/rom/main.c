@@ -1,7 +1,7 @@
 /*
  * The Pip-OS conformance ROM. It runs every system call of the ABI on
- * its main path and its error paths, asks a person to press buttons and
- * judge sound and picture, then shows a PASS/FAIL table and a summary.
+ * its main path and its error paths, asks a person to push and turn the
+ * knobs and judge sound and picture, then shows a PASS/FAIL table and a summary.
  *
  * Mode: /PIPBOY/CONFORM.CFG starting with "auto" makes the run automatic.
  * Interactive steps are then SKIP. Without the file, each prompt waits
@@ -377,9 +377,10 @@ static int show_summary(int pages)
 
 /*
  * The results pages, then the summary. Interactive: the pages open on the
- * first FAIL. DOWN or RIGHT turns the page, UP or LEFT goes back, SELECT
- * jumps to the summary. From the summary, UP or LEFT goes back to the last
- * page and SELECT ends the run. Every wait ends after 10 minutes.
+ * first FAIL. A clockwise turn of the list knob turns the page, a turn
+ * back or a long push goes back, a push jumps to the summary. From the
+ * summary, a turn back or a long push goes back to the last page and a
+ * push ends the run. Every wait ends after 10 minutes.
  */
 static void show_results(void)
 {

@@ -207,13 +207,11 @@ static void start_input(void)
     int gpio = 0;
     int serial;
     int script = INPUT_ERR_NO_UART;
-    int repeat;
     unsigned i;
 
     /* input_init() sets INPUT_DROP_NEWEST: choose the policy after it. */
     input_init();
     input_set_overflow(INPUT_DROP_OLDEST);
-    repeat = input_set_repeat(PIPOS_REPEAT_DELAY_MS, PIPOS_REPEAT_RATE_MS);
     for (i = 0; i < sizeof(buttons) / sizeof(buttons[0]); i++) {
         if (gpio == 0) {
             gpio = input_gpio_add_button(buttons[i].pin, buttons[i].code, 0, GPIO_PULL_UP);
@@ -234,8 +232,8 @@ static void start_input(void)
     if (script == 0) {
         uart_mini_puts("ready\n");
     }
-    k_printf("@RC stage=" PIPOS_STAGE " ev=input gpio=%d serial=%d mini=%d script=%d repeat=%d\n",
-             gpio, serial, mini, script, repeat);
+    k_printf("@RC stage=" PIPOS_STAGE " ev=input gpio=%d serial=%d mini=%d script=%d\n",
+             gpio, serial, mini, script);
 }
 
 static void start_audio(void)
@@ -499,6 +497,7 @@ void robco_main(void)
     pipos_display_start(&settings);
     pipos_slot_start(settings.holo_slot);
     pipos_sys_init();
+    pipos_input_settings(&settings);
 
     rom = boot_screen(card, &res);
     pipos_screen_end(rom);

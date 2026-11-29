@@ -26,13 +26,12 @@ HW_AUDIO_MID = 1 << 4  # ABI 1.5
 
 PART_OFFSET = 2048 * 512
 
-# (press check, short name) of each button prompt, in order.
-BUTTONS = [("btn_up", "btn_up"), ("btn_down", "btn_down"), ("btn_left", "btn_left"),
-           ("btn_right", "btn_right"), ("btn_select", "btn_select"), ("btn_dial_press", "btn_dial"),
-           ("btn_back", "btn_back")]
+# (press check, short name) of each button prompt, in order: the one push.
+BUTTONS = [("btn_push", "btn_push")]
 # The script name of each button.
-KEYS = {"btn_up": "up", "btn_down": "down", "btn_left": "left", "btn_right": "right",
-        "btn_select": "select", "btn_dial_press": "dial_push", "btn_back": "back"}
+KEYS = {"btn_push": "dial_push"}
+# (check prefix, script prefix) of each dial, in order: list, submenu, tuner.
+DIALS = [("list", "dial "), ("sub", "dial 1 "), ("tune", "dial 2 ")]
 
 # (call, [check names]) in the order the ROM runs them. "none" holds the
 # checks of unknown numbers.
@@ -53,9 +52,10 @@ CHECKS = [
     ("present", ["present_ok"]),
     ("set_font", ["font_system", "font_other"]),
     ("read_buttons", ["buttons_mask"]),
-    ("read_dial", ["dial_range"]),
+    ("read_dial", ["dial_range", "dial_sub_range", "dial_tune_range", "dial_bad"]),
     ("poll_event", ["poll_empty", "poll_bad_ptr"]),
     ("wait_event", ["wait_zero", "wait_100_rc", "wait_100_time", "wait_range"]),
+    ("read_mode", ["mode_range"]),
     ("tone", ["tone_ok", "tone_playing", "tone_freq19", "tone_ms0", "tone_refused_keeps"]),
     ("sample", ["sample_ok", "sample_playing", "sample_len0", "sample_len_first", "sample_bad_ptr"]),
     ("audio_stop", ["stop_ok", "stop_silent", "stop_idle"]),
@@ -117,7 +117,8 @@ CHECKS = [
     ("none", ["unknown_number", "unknown_gap"]),
     *[part for btn, short in BUTTONS
       for part in (("wait_event", [btn]), ("read_buttons", [f"{short}_state", f"{short}_clear"]))],
-    ("read_dial", ["dial_clockwise", "dial_cw_position", "dial_counter", "dial_ccw_position"]),
+    *[("read_dial", [f"{d}_clockwise", f"{d}_cw_position", f"{d}_counter", f"{d}_ccw_position"])
+      for d, _ in DIALS],
     ("tone", ["heard_tone"]),
     ("play_seq", ["heard_tune"]),
     ("sample", ["heard_sample"]),
@@ -125,31 +126,32 @@ CHECKS = [
     ("present", ["picture_right"]),
 ]
 NAMES = [n for _, names in CHECKS for n in names]
-INTERACTIVE = NAMES[NAMES.index("btn_up"):]
+INTERACTIVE = NAMES[NAMES.index(BUTTONS[0][0]):]
 
 # No sensor, battery or clock chip in QEMU. The clock is unset at boot.
 ABSENT = {"sensor_rtc", "sensor_battery", "sensor_geiger", "sensor_gps", "sensor_accel",
           "sensor_temp", "sensor_heart", "time_at_boot", "battery"}
 
 # The keys that answer the ROM. answer_of() in conformance/rom/interact.c
-# gives each button its meaning.
+# gives each event its meaning: "key select" is a click of the push, a yes.
+# "key up" and "key down" turn the list knob back and on.
 YES = "key select"
 AGAIN = "key up"
 NEXT_PAGE = "key down"
 BACK = "key up"
 END = "key select"
 
-# The answer the script gives to each prompt. YES is SELECT. A button is
-# held until its _state check shows: a key goes down, then up, as two lines.
-# UP is tapped first: the ROM asks again. UP replays the sample once; the
-# answer waits until the trace shows the second start, as a stop before
+# The answer the script gives to each prompt. YES is a click. The push is
+# held until its _state check shows: it goes down, then up, as two lines.
+# It is tapped first: the ROM asks again. AGAIN replays the sample once;
+# the answer waits until the trace shows the second start, as a stop before
 # then would cancel it.
 ANSWERS = {
-    **{btn: [f"key {KEYS[btn]} 1", ("wait", f"{short}_state"), f"key {KEYS[btn]} 0"]
-       for btn, short in BUTTONS},
-    "btn_up": ["key up", ("retry", "btn_up"), "key up 1", ("wait", "btn_up_state"), "key up 0"],
+    **{btn: [f"key {KEYS[btn]}", ("retry", btn), f"key {KEYS[btn]} 1",
+             ("wait", f"{short}_state"), f"key {KEYS[btn]} 0"] for btn, short in BUTTONS},
     # A turn the wrong way first: the ROM ignores it but read_dial counts it.
-    "dial_clockwise": ["dial -1", "dial 2"], "dial_counter": ["dial -3"],
+    **{k: v for d, p in DIALS
+       for k, v in ((f"{d}_clockwise", [f"{p}-1", f"{p}2"]), (f"{d}_counter", [f"{p}-3"]))},
     "heard_tone": [YES], "heard_tune": [YES],
     "heard_sample": [AGAIN, ("pcm", 2), YES],
     "heard_chain": [YES],
@@ -351,8 +353,8 @@ def test_conformance_interactive(board, kernel_image, conformance_card, tmp_path
         assert one_conform(vm, "intro_answer")["start"] == "1", vm.serial
         assert_results(vm, skip=set())
         assert one(vm, "rom_exit")["status"] == "0", vm.serial
-        assert [m["name"] for m in conform(vm, "retry")] == ["btn_up"], vm.serial
-        # The 1 s sample: once with its prompt, once more for UP.
+        assert [m["name"] for m in conform(vm, "retry")] == ["btn_push"], vm.serial
+        # The 1 s sample: once with its prompt, once more for AGAIN.
         assert len([m for m in pipos_markers(vm, "audio")
                     if m.get("op") == "pcm" and m.get("len") == "8000"]) == 2, vm.serial
         pages = int(conform(vm, "page")[0]["of"])
@@ -439,14 +441,14 @@ def test_conformance_auto_audio_fallback(board, pwm_kernel_image, conformance_ca
 
 def test_conformance_skip_interactive(board, kernel_image, conformance_card, tmp_path,
                                       need_mtools):
-    """LEFT on the intro: no prompt, every interactive check SKIP."""
+    """HOLD on the intro: no prompt, every interactive check SKIP."""
     if board not in ("raspi0", "raspi2b"):
         pytest.skip("the skip path is the same on every board")
     sd = card_copy(conformance_card, tmp_path)
     with boot(kernel_image, board, sd=sd, serial2=True, timeout=TIMEOUT) as vm:
         next_step(vm, 0)
         assert steps(vm)[0]["ev"] == "intro", vm.serial
-        reply = vm.script("key left", timeout=TIMEOUT)
+        reply = vm.script("key back", timeout=TIMEOUT)
         assert reply.status == "ok", reply
         wait_conform_ev(vm, "intro_answer")
         assert one_conform(vm, "intro_answer")["start"] == "0", vm.serial

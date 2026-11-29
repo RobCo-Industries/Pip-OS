@@ -1,6 +1,6 @@
 /*
- * The interactive part: a person presses buttons, turns the dial and
- * judges sound and picture. Each prompt waits PROMPT_MS, then the check
+ * The interactive part: a person pushes the list knob, turns the three
+ * knobs and judges sound and picture. Each prompt waits PROMPT_MS, then the check
  * is SKIP. A wrong answer is FAIL. In auto mode every check here is SKIP
  * without a prompt.
  *
@@ -36,25 +36,25 @@ static int next_event(pip_event_t *ev, int32_t start, uint32_t ms)
     return pip_wait_event(ev, (uint32_t)left) == 1;
 }
 
-/* The meaning of each button press. Any other event is no answer: -1. */
+/*
+ * The meaning of an event: a click is yes, a long push no, a turn of the
+ * list knob back or next. Any other event is no answer: -1.
+ */
 static int answer_of(const pip_event_t *ev)
 {
-    if (ev->type != PIP_EV_BUTTON || ev->value != PIP_EV_PRESS) {
+    if (ev->type == PIP_EV_BUTTON && ev->code == PIP_BTN_PUSH) {
+        if (ev->value == PIP_EV_CLICK) {
+            return ANS_YES;
+        }
+        if (ev->value == PIP_EV_LONG) {
+            return ANS_NO;
+        }
         return -1;
     }
-    switch (ev->code) {
-    case PIP_BTN_SELECT:
-        return ANS_YES;
-    case PIP_BTN_LEFT:
-        return ANS_NO;
-    case PIP_BTN_UP:
-        return ANS_PREV;
-    case PIP_BTN_DOWN:
-    case PIP_BTN_RIGHT:
-        return ANS_NEXT;
-    default:
-        return ANS_OTHER;
+    if (ev->type == PIP_EV_DIAL && ev->code == PIP_DIAL_LIST && ev->value != 0) {
+        return ev->value < 0 ? ANS_PREV : ANS_NEXT;
     }
+    return -1;
 }
 
 int wait_answer(uint32_t ms)
@@ -72,18 +72,16 @@ int wait_answer(uint32_t ms)
     return ANS_TIMEOUT;
 }
 
-/* The position of a dial. There is one dial, so dial is not read. */
+/* The position of a dial. */
 static int32_t rd_dial(int dial)
 {
-    (void)dial;
-    return pip_read_dial();
+    return pip_read_dial((uint32_t)dial);
 }
 
-/* 1 when ev is a turn of the dial. There is one dial, so dial is not read. */
+/* 1 when ev is a turn of the dial. */
 static int is_dial(const pip_event_t *ev, int dial)
 {
-    (void)dial;
-    return ev->type == PIP_EV_DIAL;
+    return ev->type == PIP_EV_DIAL && ev->code == (uint32_t)dial;
 }
 
 /*
@@ -179,15 +177,8 @@ static const struct {
     const char *label;
     int code;
 } buttons[] = {
-    { "btn_up", "btn_up_state", "btn_up_clear", "Press and hold UP", PIP_BTN_UP },
-    { "btn_down", "btn_down_state", "btn_down_clear", "Press and hold DOWN", PIP_BTN_DOWN },
-    { "btn_left", "btn_left_state", "btn_left_clear", "Press and hold LEFT", PIP_BTN_LEFT },
-    { "btn_right", "btn_right_state", "btn_right_clear", "Press and hold RIGHT", PIP_BTN_RIGHT },
-    { "btn_select", "btn_select_state", "btn_select_clear", "Press and hold SELECT",
-      PIP_BTN_SELECT },
-    { "btn_dial_press", "btn_dial_state", "btn_dial_clear", "Press and hold the dial in",
-      PIP_BTN_DIAL },
-    { "btn_back", "btn_back_state", "btn_back_clear", "Press and hold BACK", PIP_BTN_BACK },
+    { "btn_push", "btn_push_state", "btn_push_clear", "Press and hold the list knob in",
+      PIP_BTN_PUSH },
 };
 
 static int is_button(const pip_event_t *ev, int code, int32_t value)
@@ -234,7 +225,7 @@ static int held_state(int code, int32_t *mask)
 /* Shows one line of the button step, with no marker. */
 static void button_screen(int i, const char *l1)
 {
-    prompt_draw(l1, buttons[i].label, HOLD_L2, "Other buttons are ignored.");
+    prompt_draw(l1, buttons[i].label, HOLD_L2, "Turns are ignored.");
     pip_present();
 }
 
@@ -243,7 +234,7 @@ static void button_screen(int i, const char *l1)
  * (wait_event). read_buttons shows the button down after the press
  * (state), then up after the release (clear). A tap let go before the read
  * proves nothing: the screen asks again, until PROMPT_MS passes with no
- * hold, then state and clear are SKIP. Other buttons are ignored.
+ * hold, then state and clear are SKIP. Other events are ignored.
  */
 static void ask_button(int i)
 {
@@ -251,7 +242,7 @@ static void ask_button(int i)
     int32_t start, mask = 0;
     int code = buttons[i].code, pressed = 0, held = -1;
 
-    prompt(buttons[i].name, buttons[i].label, HOLD_L2, "Other buttons are ignored.");
+    prompt(buttons[i].name, buttons[i].label, HOLD_L2, "Turns are ignored.");
     start = pip_ticks_ms();
     while (held < 0 && next_event(&ev, start, PROMPT_MS)) {
         if (!is_button(&ev, code, PIP_EV_PRESS)) {
@@ -283,7 +274,7 @@ static void ask_button(int i)
         return;
     }
     ck_res(buttons[i].state, held ? R_PASS : R_FAIL, 1, mask, (int32_t)PIP_BTN_BIT(code));
-    prompt_draw("Now let go.", NULL, NULL, "Other buttons are ignored.");
+    prompt_draw("Now let go.", NULL, NULL, "Turns are ignored.");
     pip_present();
     start = pip_ticks_ms();
     while (next_event(&ev, start, PROMPT_MS)) {
@@ -314,7 +305,12 @@ static const struct {
     const char *ccw_pos;
     const char *words;
 } dials[] = {
-    { 0, "dial_clockwise", "dial_cw_position", "dial_counter", "dial_ccw_position", "the dial" },
+    { PIP_DIAL_LIST, "list_clockwise", "list_cw_position", "list_counter", "list_ccw_position",
+      "the list knob" },
+    { PIP_DIAL_SUB, "sub_clockwise", "sub_cw_position", "sub_counter",
+      "sub_ccw_position", "the submenu wheel" },
+    { PIP_DIAL_TUNE, "tune_clockwise", "tune_cw_position", "tune_counter",
+      "tune_ccw_position", "the tuner" },
 };
 
 /*
@@ -361,7 +357,7 @@ static void ask_dial(int i, int dir)
 
 /*
  * A yes or no question about a sound. The prompt shows first, then the
- * sound starts. A yes or a no answers; a step back plays the sound again
+ * sound starts. A yes or a no answers; a turn plays the sound again
  * and starts the wait over.
  */
 static void ask_heard(const char *name, const char *l1, void (*play)(void))
@@ -374,7 +370,7 @@ static void ask_heard(const char *name, const char *l1, void (*play)(void))
     start = pip_ticks_ms();
     while (next_event(&ev, start, PROMPT_MS)) {
         a = answer_of(&ev);
-        if (a == ANS_PREV) {
+        if (a == ANS_PREV || a == ANS_NEXT) {
             play();
             start = pip_ticks_ms();
         } else if (a == ANS_YES || a == ANS_NO) {
@@ -465,7 +461,7 @@ static int intro(void)
 {
     int a;
 
-    prompt_draw("Next: press buttons, turn the dial,",
+    prompt_draw("Next: push and turn the knobs,",
                 "hear four sounds, judge a picture.",
                 "Each step waits 30 s, then is SKIP.", NULL);
     pip_set_color(fg, PIP_COLOR_NONE);

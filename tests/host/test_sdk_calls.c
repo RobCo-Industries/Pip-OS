@@ -89,12 +89,14 @@ TEST(wrappers_pass_number_and_arguments)
     CHECK_CALL(PIP_SYS_SET_FONT, 0x111, 0, 0, 0);
     CHECK_EQ(pip_read_buttons(), RET);
     CHECK_CALL(PIP_SYS_READ_BUTTONS, 0, 0, 0, 0);
-    CHECK_EQ(pip_read_dial(), RET);
-    CHECK_CALL(PIP_SYS_READ_DIAL, 0, 0, 0, 0);
+    CHECK_EQ(pip_read_dial(2), RET);
+    CHECK_CALL(PIP_SYS_READ_DIAL, 2, 0, 0, 0);
     CHECK_EQ(pip_poll_event((pip_event_t *)(uintptr_t)0x111), RET);
     CHECK_CALL(PIP_SYS_POLL_EVENT, 0x111, 0, 0, 0);
     CHECK_EQ(pip_wait_event((pip_event_t *)(uintptr_t)0x111, 0x122), RET);
     CHECK_CALL(PIP_SYS_WAIT_EVENT, 0x111, 0x122, 0, 0);
+    CHECK_EQ(pip_read_mode(), RET);
+    CHECK_CALL(PIP_SYS_READ_MODE, 0, 0, 0, 0);
     CHECK_EQ(pip_tone(0x111, 0x122), RET);
     CHECK_CALL(PIP_SYS_TONE, 0x111, 0x122, 0, 0);
     CHECK_EQ(pip_sample((const uint8_t *)(uintptr_t)0x111, 0x122), RET);

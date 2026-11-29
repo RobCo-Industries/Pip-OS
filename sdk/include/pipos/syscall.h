@@ -49,14 +49,16 @@ int32_t pip_present(void);
 int32_t pip_set_font(uint32_t font_id);
 
 /* Input. */
-/* PIP_BTN_*_BIT mask of the buttons down now. */
+/* PIP_BTN_BIT mask of the buttons down now: bit 0 for PIP_BTN_PUSH. */
 int32_t pip_read_buttons(void);
-/* Dial position, 0 to 359 degrees. */
-int32_t pip_read_dial(void);
+/* Position of dial PIP_DIAL_*, 0 to 359 degrees, or -PIP_EINVAL above 2. */
+int32_t pip_read_dial(uint32_t dial);
 /* 1 if an event was read into *out, 0 if none. */
 int32_t pip_poll_event(pip_event_t *out);
 /* 1, or -PIP_ETIMEDOUT. PIP_WAIT_FOREVER waits forever. */
 int32_t pip_wait_event(pip_event_t *out, uint32_t timeout_ms);
+/* Position of the mode selector, PIP_MODE_*, or -PIP_ENODEV while none is known. */
+int32_t pip_read_mode(void);
 
 /* Audio. One voice; sounds play in the background. */
 /* 20 to 20000 Hz, 1 to 60000 ms. 0. */
@@ -73,23 +75,15 @@ int32_t pip_audio_status(void);
 int32_t pip_play_seq(const pip_note_t *notes, uint32_t count);
 /*
  * Like pip_sample, but plays right after a sample that plays, with no gap.
- * One can wait: then -PIP_EBUSY. ABI 1.1: -PIP_ENOSYS on a 1.0 Pip-OS.
+ * One can wait: then -PIP_EBUSY.
  */
-#if PIPOS_ABI_TARGET >= 0x00010001
 int32_t pip_sample_queue(const uint8_t *data, uint32_t length);
-#else
-int32_t pip_sample_queue(const uint8_t *data, uint32_t length) PIP_ABI_HIDDEN(sample_queue, "1.1");
-#endif
 /*
  * 8000 or 37500 Hz for the plays that start after it. A play keeps the
  * rate it started with. The previous rate, or -PIP_EINVAL. 8000 at every
- * image start. ABI 1.5: -PIP_ENOSYS on an older Pip-OS.
+ * image start.
  */
-#if PIPOS_ABI_TARGET >= 0x00010005
 int32_t pip_sample_rate(uint32_t hz);
-#else
-int32_t pip_sample_rate(uint32_t hz) PIP_ABI_HIDDEN(sample_rate, "1.5");
-#endif
 /*
  * The kind, PIP_SND_*, of the sounds the image starts after it. A play
  * keeps the kind it started with. The previous kind, -PIP_EINVAL for a
@@ -102,18 +96,10 @@ int32_t pip_sample_rate(uint32_t hz) PIP_ABI_HIDDEN(sample_rate, "1.5");
  *
  * sound_store: writes the master and the four levels to the boot card. 0,
  * -PIP_EPERM for a holotape, -PIP_ENOSPC for a full card or -PIP_EIO.
- *
- * ABI 1.6: -PIP_ENOSYS on an older Pip-OS.
  */
-#if PIPOS_ABI_TARGET >= 0x00010006
 int32_t pip_sound_kind(uint32_t kind);
 int32_t pip_sound_level(uint32_t which, uint32_t level);
 int32_t pip_sound_store(void);
-#else
-int32_t pip_sound_kind(uint32_t kind) PIP_ABI_HIDDEN(sound_kind, "1.6");
-int32_t pip_sound_level(uint32_t which, uint32_t level) PIP_ABI_HIDDEN(sound_level, "1.6");
-int32_t pip_sound_store(void) PIP_ABI_HIDDEN(sound_store, "1.6");
-#endif
 
 /* Time, sensors and power. */
 /* PIP_SENSOR_*. 0, or -PIP_ENODEV. */

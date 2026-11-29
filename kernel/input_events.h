@@ -1,8 +1,7 @@
 /*
- * The input group's pure state: the mapping from RobCo-Core events to
- * pip_event_t, the image's event queue and the event timestamps. The
- * button mask comes from RobCo-Core's held-key state and the dial position
- * from its dial total.
+ * The input group's pure state: the image's event queue and the event
+ * timestamps. The button mask comes from RobCo-Core's held-key state and
+ * the dial positions from its dial totals.
  * sys_input.c feeds it; the host tests drive it directly.
  */
 #ifndef PIPOS_INPUT_EVENTS_H
@@ -26,12 +25,6 @@ typedef struct pipos_input_state {
 void pipos_input_state_init(pipos_input_state_t *s);
 
 /*
- * The ABI event for a RobCo-Core event, with time_ms 0. Returns 1 when
- * images get this event, 0 when they never see it.
- */
-int pipos_input_map(const input_event_t *ev, pip_event_t *out);
-
-/*
  * The time of a RobCo-Core event on the tick_ms() clock. ev_ms is the
  * event's t_ms, on the timer_now_ms() clock. timer_now and tick_now are
  * both clocks read now. The result is tick_now minus the event's age,
@@ -42,18 +35,11 @@ uint32_t pipos_input_stamp(pipos_input_state_t *s, uint32_t ev_ms, uint32_t time
                            uint32_t tick_now);
 
 /*
- * Takes one RobCo-Core event: queues the mapped event when `deliver` is set, stamped with pipos_input_stamp()
- * masked to 31 bits. Returns 1 when it queued an event. A full queue drops
- * its oldest event.
+ * Queues one event, with time_ms masked to 31 bits. A full queue drops its
+ * oldest event.
  */
-int pipos_input_feed(pipos_input_state_t *s, const input_event_t *ev, int deliver,
-                     uint32_t timer_now, uint32_t tick_now);
-
-/*
- * Queues a PIP_EV_TAPE event with `bits` in value, stamped tick_now, never
- * before the last stamp. A full queue drops its oldest event.
- */
-void pipos_input_push_tape(pipos_input_state_t *s, uint32_t bits, uint32_t tick_now);
+void pipos_input_queue_push(pipos_input_state_t *s, uint32_t type, uint32_t code, int32_t value,
+                            uint32_t time_ms);
 
 /* Removes the oldest event into *out. Returns 1, or 0 when empty. */
 int pipos_input_pop(pipos_input_state_t *s, pip_event_t *out);
@@ -62,7 +48,8 @@ int pipos_input_pop(pipos_input_state_t *s, pip_event_t *out);
 void pipos_input_queue_flush(pipos_input_state_t *s);
 
 /*
- * The PIP_BTN_BIT mask of the buttons down now. key_down(code) is
+ * The PIP_BTN_BIT mask of the buttons down now: bit 0 while the list push
+ * is down, INPUT_KEY_DIAL_PUSH. key_down(code) is
  * RobCo-Core's input_key_down(): non-zero while any source holds the key.
  * It follows every KEY event pushed, even the ones RobCo-Core's full queue
  * dropped.

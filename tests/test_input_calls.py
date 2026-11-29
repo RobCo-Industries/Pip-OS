@@ -6,9 +6,9 @@ ready for the next step. Every injected line waits for its "ok" or "err"
 reply, and every phase waits for its marker, so no event can reach the
 wrong phase.
 
-The kernel reads the UARTs only when it polls. Two steps put bytes in the
+The kernel reads the UARTs only when it polls. One step puts bytes in the
 UART FIFOs while nothing polls, so that one poll reads them all: before
-the ROM starts (the boot screen) and the "flood" phase (the ROM spins).
+the ROM starts (the boot screen).
 The mini UART FIFO holds 8 bytes and the console FIFO 16, so each of
 these steps sends at most that much. Bytes beyond a FIFO wait in QEMU and
 come in at some later poll.
@@ -21,7 +21,8 @@ from harness.boot import boot, parse_markers
 
 CHECKS = [
     # start
-    "dial_boot", "buttons_boot", "poll_empty", "poll_empty_untouched", "wait0_empty",
+    "dial_boot", "dial_sub_boot", "dial_tune_boot", "dial_bad", "dial_bad_big", "mode_boot",
+    "buttons_boot", "poll_empty", "poll_empty_untouched", "wait0_empty",
     "wait0_untouched", "wait_short", "wait_short_untouched", "wait_short_not_short",
     "wait_short_not_long", "wait_range_first", "wait_range_last", "wait_range_untouched",
     "wait_range_before_fault",
@@ -29,15 +30,7 @@ CHECKS = [
     "poll_kernel", "poll_null", "poll_mmio1", "poll_mmio2", "wait_kernel", "wait_null_forever",
     "wait_mmio_timed", "poll_straddle", "wait_straddle", "straddle_intact",
     # sequence
-    "seq_rc", "dial_seq",
-    # hold
-    "hold_rc", "hold_value", "buttons_held", "hold2_rc", "buttons_two", "release_rc",
-    "release_value", "buttons_one", "release2_rc", "buttons_released",
-    # back
-    "back_rc", "back_code", "back_value", "buttons_back", "back_select_rc",
-    "buttons_back_select", "back_release_rc", "back_release_code", "back_release_value",
-    "buttons_select_only", "back_release2_rc", "buttons_none", "console_back_rc",
-    "console_back_press", "console_back_rc2", "console_back_release",
+    "seq_rc", "dial_seq", "dial_sub_seq", "dial_tune_seq", "mode_seq", "buttons_seq",
     # dial
     "dial_back_rc", "dial_back_value", "dial_back", "dial_big_rc", "dial_big",
     # timed
@@ -45,36 +38,30 @@ CHECKS = [
     "max_event",
     # overflow
     "overflow_count", "overflow_first", "overflow_last_dial", "overflow_in_order",
-    "overflow_last_type", "overflow_last_code", "overflow_empty",
-    # flood
-    "flood_select_rc", "flood_select_value", "flood_count", "flood_in_order",
-    "flood_last_type", "flood_last_value", "flood_released",
+    "overflow_last_type", "overflow_last_code", "overflow_last_value", "overflow_empty",
     # stamp
     "stamp_rc", "stamp_not_before", "stamp_not_after",
-    # repeat
-    "repeat_press_rc", "repeat_press_value", "repeat_codes", "repeat_count",
-    "repeat_not_early", "repeat_not_late", "repeat_release_value", "repeat_quiet",
-    "repeat_released",
 ]
 
 # Before the ROM starts: Enter on the console (select, pressed and
-# released) and one 7-byte script line. Each fits its FIFO.
+# released) and one 7-byte script line. Each fits its FIFO. The kernel's
+# ev=key markers show the raw input.
 EARLY_CONSOLE = "\r"
 EARLY_LINE = "dial 2"
 EARLY = [("key", "select", "1"), ("key", "select", "0"), ("dial", "0", "2")]
 
-# The flood phase: 16 CRs (select, pressed and released) are 32 events in
-# 16 bytes. Then "dial 1" (7 bytes) is the 33rd: RobCo-Core's queue drops
-# its oldest event, the first press, and keeps the newest 32.
-FLOOD_CONSOLE = "\r" * 16
-FLOOD_LINE = "dial 1"
-
-# Kept and dropped keys mixed: f1 and characters never reach the ROM. Back
-# does since ABI 1.2, as button 6.
-SEQ_LINES = ["key up", "key back", "key down", "key left", "key f1", "key right", "char x",
-             "key select", "key dial_push", "text ab", "dial 3", "dial -2"]
-SEQ_EVENTS = ([(1, b, v) for b in (0, 6, 1, 2, 3, 4, 5) for v in (1, 0)]
-              + [(2, 0, 3), (2, 0, -2)])
+# Every development key and control line, kept and dropped mixed: f1,
+# "x", "ab", dial 3, a repeated position and position 7 reach no image.
+SEQ_LINES = ["key up", "key down", "key left", "key right", "key f1", "char x", "char [",
+             "char ]", "key select", "key dial_push", "text ab", "dial 3", "dial 1 -2",
+             "dial 2 5", "switch 0 2", "switch 0 2", "char 4", "switch 0 7", "key back"]
+# (type, code, value): 1 button, 2 dial, 4 mode. Button values: 0 release,
+# 1 press, 2 long push, 3 click.
+SEQ_EVENTS = [(2, 0, -1), (2, 0, 1), (2, 1, -1), (2, 1, 1), (2, 2, -1), (2, 2, 1),
+              (1, 0, 1), (1, 0, 0), (1, 0, 3), (1, 0, 1), (1, 0, 0), (1, 0, 3),
+              (2, 0, 3), (2, 1, -2), (2, 2, 5), (4, 0, 2), (4, 0, 3),
+              (1, 0, 1), (1, 0, 2), (1, 0, 0)]
+LONG_PUSH_MS = 600
 
 
 def script_ok(vm, line):
@@ -118,27 +105,6 @@ def test_input_calls(board, kernel_image, test_rom, tmp_path, need_mtools):
         for line in SEQ_LINES:
             script_ok(vm, line)
 
-        at_phase(vm, "hold")
-        script_ok(vm, "key select 1")
-        at_phase(vm, "hold2")
-        script_ok(vm, "key left 1")
-        at_phase(vm, "release")
-        script_ok(vm, "key select 0")
-        at_phase(vm, "release2")
-        script_ok(vm, "key left 0")
-
-        at_phase(vm, "back")
-        script_ok(vm, "key back 1")
-        at_phase(vm, "back_select")
-        script_ok(vm, "key select 1")
-        at_phase(vm, "back_release")
-        script_ok(vm, "key back 0")
-        at_phase(vm, "back_release2")
-        script_ok(vm, "key select 0")
-        # Backspace on the console: Back pressed and released.
-        at_phase(vm, "back_console")
-        vm.send("\x7f")
-
         at_phase(vm, "dial")
         script_ok(vm, "dial -10")
         at_phase(vm, "dial2")
@@ -156,27 +122,10 @@ def test_input_calls(board, kernel_image, test_rom, tmp_path, need_mtools):
         at_phase(vm, "overflow")
         for i in range(1, 41):
             script_ok(vm, f"dial {i}")
-        script_ok(vm, "key select 1")
-
-        at_phase(vm, "flood_press")
-        script_ok(vm, "key select 0")
-        at_phase(vm, "flood")
-        # The ROM spins without polling. Its next poll reads both FIFOs in one
-        # pass, the console first: the dial step drops the oldest event.
-        vm.send(FLOOD_CONSOLE)
-        reply = vm.script(FLOOD_LINE, timeout=TIMEOUT)
-        assert reply.status == "ok dropped", (
-            "the flood bytes did not all reach the UART FIFOs while the ROM spun: "
-            f"{reply}\n{vm.serial}")
+        script_ok(vm, "switch 0 1")
 
         at_phase(vm, "stamp")
         script_ok(vm, "dial 1")
-
-        # Held until the ROM saw three repeats.
-        at_phase(vm, "repeat")
-        script_ok(vm, "key down 1")
-        at_phase(vm, "repeat_release")
-        script_ok(vm, "key down 0")
 
         vm.wait_for("ev=rom_exit", timeout=TIMEOUT, line=True)
         assert_rom_checks(vm, CHECKS)
@@ -187,4 +136,11 @@ def test_input_calls(board, kernel_image, test_rom, tmp_path, need_mtools):
             == SEQ_EVENTS, vm.serial
         times = [int(m["time"]) for m in events]
         assert times == sorted(times) and times[0] > 0, times
+        # Each click has the time of its release.
+        for i, (t, c, v) in enumerate(SEQ_EVENTS):
+            if (t, v) == (1, 3):
+                assert times[i] == times[i - 1], (i, times)
+        # The long push comes the hold time or more after its press.
+        long_at = SEQ_EVENTS.index((1, 0, 2))
+        assert times[long_at] - times[long_at - 1] >= LONG_PUSH_MS, times
         no_exception(vm)

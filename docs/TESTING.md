@@ -22,7 +22,7 @@ RobCo-Core's `mk/host.mk` builds them. The `Makefile` sets `HOST_TEST_DIR`, `HOS
 | `build_dir_test.sh` | `BUILD` reaches the target tests |
 | `sdk_example_test.sh` | `sdk/examples/hello` builds from its folder and from a copy outside the tree, with an absolute and a relative `PIPOS_SDK`, and as a holotape. Each result passes `rimg.py verify` with the right magic, subtype and load address. |
 | `flags_json_test.sh` | `make flags-json` writes every field of the spec in order with its type, and no flag holds a path. The example tape and ROM built by `make` and by `flags_json_build.py`, which reads only `flags.json`, have the same SHA-256. |
-| `sdk_abi_target_test.sh` | The `ABI` variable: `abi_version` of a ROM and a holotape, the same image with no `ABI` and with `ABI := 1.6`, a rebuild when it changes, `sample_queue` and its number refused below 1.1 and `sample_rate` and its number refused below 1.5, `sound_kind`, `sound_level`, `sound_store` and their numbers refused below 1.6 and built at 1.6, with the call and the ABI named, 1.4 and 1.5 constants still visible at 1.0, the 1.6 constants visible at 1.5, a target above 1.6 refused, bad values refused before any compile, and two builds of `libpip.a` with the same hash. |
+| `sdk_abi_target_test.sh` | The `ABI` variable: `abi_version` of a ROM and a holotape, the same image with no `ABI` and with `ABI := 2.0`, bad values and a major other than 2 refused before any compile, a target above 2.0 and a target of major 1 refused with both versions named, the calls of 1.1 to 1.6 built at 2.0, a button name of 1.x and `pip_read_dial()` with no argument refused, a rebuild when the value changes, and two builds of `libpip.a` with the same hash. |
 | `sdk_rebuild_test.sh` | A ROM project rebuilds after each change: a source removed from `SRCS` leaves the ELF, a header edit rebuilds its object, a new `TITLE` reseals, new flags rebuild `libpip.a`. `start.c` and `start.S` both link, objects stay in `BUILD`, and a failed seal leaves no image. |
 | `sdimage_rom_test.sh` | `make sdimage` puts the hello example on the card as `PIPBOY/ROM1.ROM`, `ROM=<file>` puts that file, `ROM=none` puts none. `TAPE` names that differ only in case, a name not ending in `.HTP`, or a `CARD_DIR` file with a tape's name stop the build, and a long tape name only warns. It reads the card with mtools. |
 | `outside_project_test.sh` | A ROM project in a temporary folder builds its ROM with `pipos-app.mk`, then calls `make -C <pip-os>` with an absolute `BUILD`. `kernel` builds only the kernel. `sdimage` and `bootdir` with `ROM=<file>` and `TAPE=none` build no example and write the same files. `CARD_DIR` lands on the card, a `CARD_DIR` file at a standard path stops the build in any case, `TAPE` takes a list, `SDIMAGE_DIR` is refused and `bootdir` keeps an existing `PIPOS.CFG`. |
@@ -78,7 +78,7 @@ The plugin removes a passing test's `tmp_path` when the test ends. A failing tes
 
 QEMU's random generator has a word on every status read and no warm-up. So the target tests show only that the kernel starts the generator and reads it through the new call. They cannot show a wait, a timeout or `-PIP_EIO`. The `rand` cases of `tests/host/test_sysabi.c` cover those, with RobCo-Core's `tests/host/test_rng.c` for the driver.
 
-While a test VM runs, RobCo-Core's harness sends QEMU a monitor ping every 20 ms. This keeps a rare QEMU stall on `raspi0` and `raspi1ap` from hanging a boot. `ROBCO_QEMU_KEEPALIVE=0` turns it off. When a wait times out, the error also shows a guest state dump, with function names from `build/pipos.elf` next to the image. See [QEMU keep-alive](https://github.com/RobCo-Industries/RobCo-Core/blob/dc51599eda2675bf145c0c22d402547b6c7d168d/docs/spec/TESTING.md#qemu-keep-alive).
+While a test VM runs, RobCo-Core's harness sends QEMU a monitor ping every 20 ms. This keeps a rare QEMU stall on `raspi0` and `raspi1ap` from hanging a boot. `ROBCO_QEMU_KEEPALIVE=0` turns it off. When a wait times out, the error also shows a guest state dump, with function names from `build/pipos.elf` next to the image. See [QEMU keep-alive](https://github.com/RobCo-Industries/RobCo-Core/blob/ece6d5b5716e9ba6a63eb42bb65c1dc1abcad760/docs/spec/TESTING.md#qemu-keep-alive).
 
 The helpers live in the SDK, in `sdk/testing/pipos_testing/`, so a ROM project can use them too. `tests/pipos_helpers.py` re-exports them. Each card test builds its own SD card image with mtools in a temporary directory. `make_rom()` builds a `ROM1` file with a title, an icon, a name and a version through `pack` in RobCo-Core's `tools/rimg.py`. Its payload starts with `exit(0)`, so the kernel runs it and returns to the main loop. The broken ROMs start from a valid one and change one field: a bad CRC, a size past the ROM slot, a header without the META flag.
 
@@ -90,13 +90,13 @@ QEMU has no PWM model, so nobody hears a QEMU boot. `make boot-sound` rebuilds w
 
 1. `tests/test_boot_sound_log.py` boots a card with `char_delay_ms = 20`, `line_delay_ms = 200`, `volume = 80`, the beep and `system_sound = yes`, and the sleep test ROM, which makes no sound and waits, on one board, `raspi0` unless `BOARD` names one, and saves the serial log in `build/boot_sound/serial.log`.
 2. `tools/sound_table.py --dump` writes the sound table as `.u8` files and the note as `note.voice` in `build/boot_sound/pcm`.
-3. RobCo-Core's [`tools/audio_preview.py`](https://github.com/RobCo-Industries/RobCo-Core/blob/dc51599eda2675bf145c0c22d402547b6c7d168d/tools/audio_preview.py) reads the log's `ev=audio` markers and writes `build/boot_sound.wav`.
+3. RobCo-Core's [`tools/audio_preview.py`](https://github.com/RobCo-Industries/RobCo-Core/blob/ece6d5b5716e9ba6a63eb42bb65c1dc1abcad760/tools/audio_preview.py) reads the log's `ev=audio` markers and writes `build/boot_sound.wav`.
 
 The file holds the rest ramp, the soft beep, the disk clicks, the boot note with the clicks mixed over it, the quiet second and the scroll's blips. The test waits until no sound has come for 2 s, so the log holds every click.
 
 The target removes the old log and the old file first. If the boot is skipped, for example because QEMU or mtools is missing, it stops with an error and writes no file.
 
-The tool lives in RobCo-Core with its engines and its tests. Its docstring and `--help` say what it reads, how it rounds and what it does not model. The library's [audio preview guide](https://github.com/RobCo-Industries/RobCo-Core/blob/dc51599eda2675bf145c0c22d402547b6c7d168d/docs/guide/PROJECT_LAYOUT.md#audio-preview) says how to run it. A tone in the file assumes the kernel's peak, 127, unless `--tone-peak` says else.
+The tool lives in RobCo-Core with its engines and its tests. Its docstring and `--help` say what it reads, how it rounds and what it does not model. The library's [audio preview guide](https://github.com/RobCo-Industries/RobCo-Core/blob/ece6d5b5716e9ba6a63eb42bb65c1dc1abcad760/docs/guide/PROJECT_LAYOUT.md#audio-preview) says how to run it. A tone in the file assumes the kernel's peak, 127, unless `--tone-peak` says else.
 
 How the file differs from the device:
 
@@ -188,7 +188,29 @@ A skip must not hide a failure. The session counts `host timing:` skips per boar
 
 `tests/roms/` holds small ROMs in C. `make` finds them by wildcard and builds each one through `sdk/pipos-app.mk` into `build/roms/<name>/<name>.rom`. They share one `libpip.a`. `rt.h` gives its self-check markers, `pipos/selftest.h`, the short `rt_` names. The `test_rom` fixture reads them, and each test puts one on its card as `/PIPBOY/ROM1.ROM`. The ROMs report results through the `log` call as `@RC stage=testrom` lines.
 
-A test that is not about the buttons should not depend on which button it presses. Test ROMs use only the dial and its push: `RT_BTN_PUSH` in `rt.h` is the push, `rt_dial()` reads the dial, and `rt_wait_push()` waits for a press of the push. In Python, `click(vm)` sends a push, pressed and released in one script command, and `turn(vm, detents)` sends one dial event. A test reads the ABI version from `sdk/include/pipos/abi.h` with `abi_version()` and does not repeat the number.
+A test that is not about the controls should not depend on which control it uses. Test ROMs use only the list knob and its push: `RT_BTN_PUSH` in `rt.h` is the push, `rt_dial()` reads the list knob, and `rt_wait_push()` waits for a press of the push. In Python, `click(vm)` sends a push, pressed and released in one script command, `turn(vm, detents, dial=0)` sends one dial event, `long_push(vm)` sends a long push and `mode(vm, pos)` sets the mode selector. A test reads the ABI version from `sdk/include/pipos/abi.h` with `abi_version()` and does not repeat the number.
+
+### Development keys
+
+ABI 2.0 has no up, down, left, right, select or back. The old test lines and console keys still work, as the control each one stands for. `pipos_ctl_alias()` in `kernel/controls.c` holds the table.
+
+| Line on the script port, or key on the console | What an image gets |
+|---|---|
+| `key up`, `key up 1`, Up | `PIP_EV_DIAL`, list knob, -1 |
+| `key down`, `key down 1`, Down | `PIP_EV_DIAL`, list knob, +1 |
+| `key left`, `key left 1`, Left | `PIP_EV_DIAL`, submenu wheel, -1 |
+| `key right`, `key right 1`, Right | `PIP_EV_DIAL`, submenu wheel, +1 |
+| `key select`, `key select 1`, Enter | A press, a release and a click of the push, all at one time |
+| `key back`, `key back 1`, Backspace, a lone Escape | A press of the push, its long push after the hold time, then its release |
+| `key <any of those six> 0` | Nothing |
+| `key dial_push`, `key dial_push 1`, `key dial_push 0` | The push itself, timed as sent |
+| `dial <n>`, `dial <i> <n>` for `i` 0 to 2 | `PIP_EV_DIAL` on that dial |
+| `dial 3 <n>`, `key light`, `key power`, `-`, `=`, `l`, `p`, `P` | Nothing yet |
+| `switch 0 <pos>` for 0 to 4, the characters `1` to `5` | `PIP_EV_MODE` when the position is new |
+| `switch 0 <pos>` for 5 to 31 | Nothing. The line still answers `ok`. |
+| `[`, `]` | `PIP_EV_DIAL`, tuner, -1 and +1 |
+
+So `key <name> 1` no longer holds a button for the six old names. Only `key dial_push 1` holds the push. The library stamps the press and the release of `key dial_push` one right after the other, so their times are the same millisecond or one apart.
 
 | ROM | Does |
 |---|---|
@@ -203,7 +225,7 @@ A test that is not about the buttons should not depend on which button it presse
 | `sdkcheck` | A ROM project of its own in `tests/roms/sdkcheck/`, built only with `pipos-app.mk` and `libpip.a`. It checks printf through `log`, the string functions, and heap exhaustion and recovery, and prints one `ev=check name=<name> ok=<0\|1>` line per check. |
 | `gfx_*` | The graphics calls, the scenes of the screen goldens, a ROM that never presents, and exit and fault after drawing |
 | `input` | The input calls, driven step by step from `test_input_calls.py` |
-| `input_gpio` | Prints each input event with the held buttons and the dial angle, skips repeats, and ends at the release of the dial push, for `test_input_gpio.py` |
+| `input_gpio` | Prints each input event with the held push and the list dial angle, skips the long push and the click, and ends at a `PIP_EV_MODE` event, for `test_input_gpio.py` |
 | `blank_end` | Blanks the screen with `power`, then exits with status 7 on a press of the push or faults on a dial event, for `test_boot_scroll.py` |
 | `audio_*` | The audio calls and `sample`, and sounds the kernel must stop at exit |
 | `levels_*` | `levels_kinds` reads the five levels into one marker and plays a 40 ms tone of each kind. The others: a kernel click under a radio ROM, `sound_store`, and `sound_store` with the card gone |
@@ -300,7 +322,7 @@ For self-checks inside the ROM, include `<pipos/selftest.h>`. `pip_check(name, o
 
 ## Conformance ROM
 
-`conformance/` holds a ROM that runs every system call of the [ABI](https://github.com/RobCo-Industries/RobCo-Core/blob/dc51599eda2675bf145c0c22d402547b6c7d168d/docs/spec/PIPOS_ABI.md) and shows a PASS/FAIL table. It runs in QEMU and on a real Pi. The steps for a real board are in [HARDWARE_VALIDATION.md](HARDWARE_VALIDATION.md).
+`conformance/` holds a ROM that runs every system call of the [ABI](https://github.com/RobCo-Industries/RobCo-Core/blob/ece6d5b5716e9ba6a63eb42bb65c1dc1abcad760/docs/spec/PIPOS_ABI.md) and shows a PASS/FAIL table. It runs in QEMU and on a real Pi. The steps for a real board are in [HARDWARE_VALIDATION.md](HARDWARE_VALIDATION.md).
 
 | File | Is |
 |---|---|
@@ -418,7 +440,7 @@ The boot log, exact:
 @RC stage=pipos ev=mmu on=1
 @RC stage=pipos ev=heap base=0x0006f8d0 size=3737392
 @RC stage=pipos ev=tick hz=100
-@RC stage=pipos ev=input gpio=0 serial=0 mini=0 script=0 repeat=0
+@RC stage=pipos ev=input gpio=0 serial=0 mini=0 script=0
 @RC stage=pipos ev=audio_init rc=0 backend=pwm probe=ok
 @RC stage=pipos ev=clock rtc=absent time=unset
 @RC stage=pipos ev=card rc=ok

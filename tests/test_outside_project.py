@@ -4,7 +4,7 @@ The project lives in a temporary folder: a ROM that never exits, a
 Makefile that includes sdk/pipos-app.mk, and a tests/conftest.py that
 uses only the import documented in docs/TESTING.md. Its one test boots
 the ROM with booted(..., wait="jump"), waits for the line the ROM logs,
-presses a button and waits for the ROM to log it. One board is enough:
+pushes the list knob and waits for the ROM to log it. One board is enough:
 this tests the import and the wait, not the boards.
 """
 
@@ -55,7 +55,7 @@ pytest_plugins = ["pipos_testing.plugin"]
 """
 
 TEST = """\
-from pipos_testing import booted, make_card, no_exception, press
+from pipos_testing import booted, click, make_card, no_exception
 
 KERNEL = {kernel!r}
 ROM = {rom!r}
@@ -66,9 +66,9 @@ def test_rom_starts_and_reads_a_button(board, tmp_path, need_mtools):
         sd = make_card(tmp_path / "sd.img", {{"PIPBOY/ROM1.ROM": f.read()}})
     with booted(KERNEL, board, sd=sd, wait="jump") as vm:
         vm.wait_for("outside: started\\n")
-        press(vm, "select")
-        vm.wait_for("outside: button 4 1\\n")
-        vm.wait_for("outside: button 4 0\\n")
+        click(vm)
+        vm.wait_for("outside: button 0 1\\n")
+        vm.wait_for("outside: button 0 0\\n")
         assert "ev=ready" not in vm.serial, vm.serial
         no_exception(vm)
 """

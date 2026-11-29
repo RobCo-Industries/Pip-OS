@@ -277,7 +277,7 @@ MENU = "hello: menu, 1 tapes, tape 1 selected\n"
 def test_default_card_runs_hello_and_tape(board, kernel_image, need_mtools, default_card, tmp_path):
     """`make sdimage` puts sdk/examples/hello on the card as ROM1.ROM and
     sdk/examples/tape as HOLO/BEACON.HTP. The ROM lists the tape, runs it
-    on SELECT, shows its exit status and ends on LEFT."""
+    on PUSH, shows its exit status and ends on HOLD."""
     sd = tmp_path / "sd.img"
     shutil.copyfile(default_card, sd)
     with boot(kernel_image, board, sd=sd, serial2=True, timeout=TIMEOUT) as vm:
@@ -297,15 +297,15 @@ def test_default_card_runs_hello_and_tape(board, kernel_image, need_mtools, defa
         assert one(vm, "holo_start")["name"] == "BEACON.HTP", vm.serial
         assert 'beacon: started, args "from hello, run 1"\n' in vm.serial
         check_golden(screenshot(vm, tmp_path), "card_beacon")
-        # Status 3 by default: up twice, down once gives 4.
-        for line in ("key up", "key up", "key down", "key select"):
+        # Status 3 by default: TURN clockwise twice, back once gives 4. PUSH leaves.
+        for line in ("key down", "key down", "key up", "key select"):
             assert vm.script(line, timeout=TIMEOUT).status == "ok"
         serial_count(vm, MENU, 2)
         assert one(vm, "holo_exit")["status"] == "4", vm.serial
         assert "beacon: exit status 4\n" in vm.serial
         assert "hello: BEACON.HTP: exit status 4\n" in vm.serial
 
-        # The ROM still reacts: a dial turn redraws, a second run counts, LEFT ends it.
+        # The ROM still reacts: a TURN redraws, a second run counts, HOLD ends it.
         assert vm.script("dial 1", timeout=TIMEOUT).status == "ok"
         serial_count(vm, MENU, 3)
         assert vm.script("key select", timeout=TIMEOUT).status == "ok"
@@ -315,7 +315,7 @@ def test_default_card_runs_hello_and_tape(board, kernel_image, need_mtools, defa
         serial_count(vm, "hello: BEACON.HTP: exit status 3\n", 1)
         serial_count(vm, MENU, 4)
         assert not pipos_markers(vm, "ready")
-        assert vm.script("key left", timeout=TIMEOUT).status == "ok"
+        assert vm.script("key back", timeout=TIMEOUT).status == "ok"
         vm.wait_for(READY, timeout=TIMEOUT)
         assert "hello: bye\n" in vm.serial
         assert one(vm, "rom_exit")["status"] == "0", vm.serial
@@ -325,8 +325,8 @@ def test_default_card_runs_hello_and_tape(board, kernel_image, need_mtools, defa
 
 
 def test_default_card_back_ends_hello(board, kernel_image, need_mtools, default_card, tmp_path):
-    """Back reaches the ROM since ABI 1.2: the hello example ends on it,
-    from the script channel and from the console's Escape alone."""
+    """HOLD ends the hello example: "key back" on the script channel and a
+    lone Escape on the console each give a long push after the hold time."""
     for keys in (["key back"], "\x1b"):
         sd = tmp_path / "sd.img"
         shutil.copyfile(default_card, sd)

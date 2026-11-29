@@ -192,6 +192,15 @@ int pipos_ctl_mode_take(int *kept, int32_t pos)
     return 1;
 }
 
+int pipos_ctl_switch_seen(int *seen, int pos)
+{
+    if (pos == *seen) {
+        return 0;
+    }
+    *seen = pos;
+    return 1;
+}
+
 void pipos_ctl_mode_timer_reset(pipos_ctl_mode_timer_t *t)
 {
     t->armed = 0;
