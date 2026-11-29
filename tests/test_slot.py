@@ -23,6 +23,20 @@ from pipos_helpers import (TIMEOUT, booted, config, corrupt, make_card, no_excep
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROM = "PIPBOY/ROM1.ROM"
+
+# The input that picks each action of tests/roms/holo_slot.c. The ROM reads
+# one dial event by its value, so the test does not depend on which buttons
+# a Pip-OS has.
+KEYS = {
+    "dial": "dial 1",
+    "up": "dial 2",
+    "select": "dial 3",
+    "right": "dial 4",
+    "left": "dial 5",
+    "down": "dial 6",
+    "back": "dial 7",
+    "dial_push": "key dial_push",
+}
 CFG = "PIPBOY/PIPOS.CFG"
 HOLO = "PIPBOY/HOLO/"
 # kernel/slot_test.c
@@ -96,9 +110,8 @@ def holo_at(vm, *words):
 
 
 def key(vm, name):
-    """A button press, or "dial" for one detent."""
-    command = "dial 1" if name == "dial" else f"key {name}"
-    assert vm.script(command, timeout=TIMEOUT).status == "ok"
+    """The command of KEYS for `name`. An unknown name raises KeyError."""
+    assert vm.script(KEYS[name], timeout=TIMEOUT).status == "ok"
 
 
 def wait_rom(vm, ev, count=1, **match):
