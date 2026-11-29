@@ -43,6 +43,16 @@ CHECKS = [
     "overflow_last_type", "overflow_last_code", "overflow_last_value", "overflow_empty",
     # stamp
     "stamp_rc", "stamp_not_before", "stamp_not_after",
+    # click
+    "click_events", "click_time", "click_quiet",
+    # hold
+    "hold_press", "hold_down", "hold_long", "hold_not_early", "hold_not_late",
+    "hold_still_down", "hold_no_repeat",
+    # hold_release
+    "hold_release", "hold_up", "hold_no_click",
+    # flood
+    "flood_count", "flood_first", "flood_pattern", "flood_last_type", "flood_last_value",
+    "flood_released",
 ]
 
 # Before the ROM starts: Enter on the console (select, pressed and
@@ -67,6 +77,12 @@ SEQ_EVENTS = [(2, 0, -1), (2, 0, -1), (2, 0, 1), (2, 1, -1), (2, 1, -1), (2, 1, 
               (2, 0, 3), (2, 1, -2), (2, 2, 5), (4, 0, 2), (4, 0, 3),
               (1, 0, 1), (1, 0, 2), (1, 0, 0)]
 LONG_PUSH_MS = 600
+
+# The flood phase: 16 Enter bytes are 32 library events in 16 bytes. Then
+# "dial 1" (7 bytes) is the 33rd: RobCo-Core's queue drops its oldest
+# event, the first press, and keeps the newest 32.
+FLOOD_CONSOLE = "\r" * 16
+FLOOD_LINE = "dial 1"
 
 
 def script_ok(vm, line):
@@ -131,6 +147,24 @@ def test_input_calls(board, kernel_image, test_rom, tmp_path, need_mtools):
 
         at_phase(vm, "stamp")
         script_ok(vm, "dial 1")
+
+        # A press and a release: the click follows the release.
+        at_phase(vm, "click")
+        script_ok(vm, "key dial_push")
+        # Held: one long push by time, no repeat, and no click at the release.
+        at_phase(vm, "hold")
+        script_ok(vm, "key dial_push 1")
+        at_phase(vm, "hold_release")
+        script_ok(vm, "key dial_push 0")
+
+        at_phase(vm, "flood")
+        # The ROM spins without polling. Its next poll reads both FIFOs in one
+        # pass, the console first: the dial step drops the oldest event.
+        vm.send(FLOOD_CONSOLE)
+        reply = vm.script(FLOOD_LINE, timeout=TIMEOUT)
+        assert reply.status == "ok dropped", (
+            "the flood bytes did not all reach the UART FIFOs while the ROM spun: "
+            f"{reply}\n{vm.serial}")
 
         vm.wait_for("ev=rom_exit", timeout=TIMEOUT, line=True)
         assert_rom_checks(vm, CHECKS)

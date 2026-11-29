@@ -1,8 +1,9 @@
 /*
  * The input calls, driven from tests/test_input_calls.py. The ROM prints
  * "ev=ph_<name>" when it is ready for the next injected input, and
- * "ev=event ..." for each event of the "seq" phase. Everything else is a
- * named check. Each phase waits for exactly the events the test injects
+ * "ev=event ..." for each event of the "seq" phase, with "ev=click_ev",
+ * "ev=hold_ev" and "ev=flood_ev" for the events of those phases.
+ * Everything else is a named check. Each phase waits for exactly the events the test injects
  * after its marker, so no event can land in another phase.
  */
 #include <pipos/string.h>
@@ -15,6 +16,11 @@
 #define SEQ_EVENTS      23
 #define BUSY_MS         2000    /* the test's bytes reach the UARTs meanwhile */
 #define HELD_MS         250     /* the test holds the event back 300 ms */
+#define QUIET_MS        300     /* no event may come meanwhile */
+#define LONG_MS         600     /* the built-in hold time of the long push */
+#define LONG_WAIT_MS    2600    /* the longest wait for the long push */
+#define LONG_SLACK_MS   2000    /* how late a loaded host may find the long push */
+#define REPEAT_MS       1000    /* no repeat may come meanwhile */
 
 static void phase(const char *name)
 {
@@ -264,6 +270,111 @@ static void stamp(void)
     rt_end();
 }
 
+/* One event of a phase, logged with its time. */
+static void log_event(const char *name, const pip_event_t *ev)
+{
+    rt_begin(name);
+    rt_dec("type", (int32_t)ev->type);
+    rt_dec("code", (int32_t)ev->code);
+    rt_dec("value", ev->value);
+    rt_dec("time", (int32_t)ev->time_ms);
+    rt_end();
+}
+
+static int is_push(const pip_event_t *ev, int32_t value)
+{
+    return ev->type == PIP_EV_BUTTON && ev->code == PIP_BTN_PUSH && ev->value == value;
+}
+
+/* "key dial_push": a press, a release and a click with the release's time. */
+static void click(void)
+{
+    pip_event_t ev[3];
+    int i, ok = 1;
+
+    phase("ph_click");
+    for (i = 0; i < 3; i++) {
+        if (wait_one(&ev[i]) != 1) {
+            ok = 0;
+        }
+        log_event("click_ev", &ev[i]);
+    }
+    rt_check("click_events", ok && is_push(&ev[0], PIP_EV_PRESS) &&
+             is_push(&ev[1], PIP_EV_RELEASE) && is_push(&ev[2], PIP_EV_CLICK));
+    rt_check_eq("click_time", (int32_t)(ev[2].time_ms - ev[1].time_ms), 0);
+    rt_check_eq("click_quiet", pip_wait_event(fresh(&ev[0]), QUIET_MS), -PIP_ETIMEDOUT);
+}
+
+/* "key dial_push 1": the press, one long push by time and no repeat. */
+static void hold(void)
+{
+    pip_event_t press, ev;
+    int32_t rc, dt;
+
+    phase("ph_hold");
+    rc = wait_one(&press);
+    log_event("hold_ev", &press);
+    rt_check("hold_press", rc == 1 && is_push(&press, PIP_EV_PRESS));
+    rt_check_eq("hold_down", pip_read_buttons(), (int32_t)PIP_BTN_BIT(PIP_BTN_PUSH));
+    rc = pip_wait_event(fresh(&ev), LONG_WAIT_MS);
+    if (rc == 1) {
+        log_event("hold_ev", &ev);
+    }
+    rt_check("hold_long", rc == 1 && is_push(&ev, PIP_EV_LONG));
+    dt = (int32_t)(ev.time_ms - press.time_ms);
+    rt_check("hold_not_early", rc == 1 && dt >= LONG_MS);
+    rt_check("hold_not_late", rc == 1 && dt < LONG_MS + LONG_SLACK_MS);
+    rt_check_eq("hold_still_down", pip_read_buttons(), (int32_t)PIP_BTN_BIT(PIP_BTN_PUSH));
+    rt_check_eq("hold_no_repeat", pip_wait_event(fresh(&ev), REPEAT_MS), -PIP_ETIMEDOUT);
+}
+
+/* "key dial_push 0": the release and no click after a long push. */
+static void hold_release(void)
+{
+    pip_event_t ev;
+    int32_t rc;
+
+    phase("ph_hold_release");
+    rc = wait_one(&ev);
+    log_event("hold_ev", &ev);
+    rt_check("hold_release", rc == 1 && is_push(&ev, PIP_EV_RELEASE));
+    rt_check_eq("hold_up", pip_read_buttons(), 0);
+    rt_check_eq("hold_no_click", pip_wait_event(fresh(&ev), QUIET_MS), -PIP_ETIMEDOUT);
+}
+
+/*
+ * 16 Enter bytes and "dial 1" while the ROM spins: 33 library events, so
+ * the library drops the first press. The kernel makes 46 events of the
+ * rest, and the image's queue keeps the newest 32: a click, ten times a
+ * press, a release and a click, then the dial step.
+ */
+static void flood(void)
+{
+    pip_event_t ev;
+    int32_t n = 0, first = 0, pattern = 1, last_type = 0, last_value = 0;
+    static const int32_t cycle[3] = { PIP_EV_PRESS, PIP_EV_RELEASE, PIP_EV_CLICK };
+
+    phase("ph_flood");
+    busy(BUSY_MS);
+    while (pip_poll_event(fresh(&ev)) == 1) {
+        log_event("flood_ev", &ev);
+        if (n == 0) {
+            first = is_push(&ev, PIP_EV_CLICK);
+        } else if (n <= 30 && !is_push(&ev, cycle[(n - 1) % 3])) {
+            pattern = 0;
+        }
+        last_type = (int32_t)ev.type;
+        last_value = ev.value;
+        n++;
+    }
+    rt_check_eq("flood_count", n, PIP_EVENT_QUEUE);
+    rt_check("flood_first", first);
+    rt_check("flood_pattern", pattern);
+    rt_check_eq("flood_last_type", last_type, PIP_EV_DIAL);
+    rt_check_eq("flood_last_value", last_value, 1);
+    rt_check_eq("flood_released", pip_read_buttons(), 0);
+}
+
 int pip_main(const pipos_startup_t *startup)
 {
     (void)startup;
@@ -274,6 +385,10 @@ int pip_main(const pipos_startup_t *startup)
     timed();
     overflow();
     stamp();
+    click();
+    hold();
+    hold_release();
+    flood();
     rt_checks_done();
     return 0;
 }
