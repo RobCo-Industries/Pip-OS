@@ -10,6 +10,8 @@
 
 #include <pipos/abi.h>
 
+#include "controls.h"
+
 #define GFX_W   PIP_SCREEN_W
 #define GFX_H   PIP_SCREEN_H
 
@@ -47,20 +49,31 @@ int gfx_image_end(gfx_surface_t *s, const gfx_state_t *saved, int kind);
  * Who owns the display. Each function returns what to show now:
  * GFX_SHOW_NONE leaves the display alone.
  */
-enum { GFX_SHOW_NONE, GFX_SHOW_BLACK, GFX_SHOW_BACK, GFX_SHOW_CONSOLE };
+enum { GFX_SHOW_NONE, GFX_SHOW_BLACK, GFX_SHOW_BACK, GFX_SHOW_CONSOLE, GFX_SHOW_WHITE };
 
+/* A struct of zeros is the on state with no image. */
 typedef struct gfx_screen {
     int depth;      /* images running */
     int shown;      /* the ROM called present since it started */
-    int blanked;
+    int blanked;    /* the state is PIP_SCREEN_OFF */
+    int light;      /* the state is PIP_SCREEN_LIGHT */
 } gfx_screen_t;
 
 void gfx_screen_start(gfx_screen_t *sc, int kind);
-/* GFX_SHOW_CONSOLE when a ROM ended on a lit display. */
+/* GFX_SHOW_CONSOLE when a ROM ended in the on state. */
 int gfx_screen_end(gfx_screen_t *sc, int kind);
-/* GFX_SHOW_BACK, or GFX_SHOW_NONE while blanked. */
+/* GFX_SHOW_BACK in the on state, else GFX_SHOW_NONE. */
 int gfx_screen_present(gfx_screen_t *sc);
-/* On: black. Off: the presented frame of a running image, else the console. */
+/* PIP_SCREEN_OFF, PIP_SCREEN_ON or PIP_SCREEN_LIGHT. */
+int gfx_screen_state(const gfx_screen_t *sc);
+/*
+ * Sets the state and returns what it shows: black for off, white for the
+ * light, for on the presented frame of a running ROM, else the console.
+ * The same for a state the screen already has. A bad value returns
+ * GFX_SHOW_NONE and changes nothing.
+ */
+int gfx_screen_set(gfx_screen_t *sc, int state);
+/* gfx_screen_set() with off for on, else with on. */
 int gfx_screen_blank(gfx_screen_t *sc, int on);
 
 /* The calls. Each returns what the system call returns. */
