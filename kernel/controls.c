@@ -109,6 +109,18 @@ unsigned pipos_ctl_push_gone(pipos_ctl_push_t *p, uint32_t t_ms, pipos_ctl_ev_t 
     return put(out, 0, PIP_EV_RELEASE, t_ms);
 }
 
+unsigned pipos_ctl_push_found(pipos_ctl_push_t *p, uint32_t t_ms, pipos_ctl_ev_t *out)
+{
+    if (p->down) {
+        return 0;
+    }
+    p->down = 1;
+    p->long_sent = 0;
+    p->dead = 0;
+    p->press_ms = t_ms;
+    return put(out, 0, PIP_EV_PRESS, t_ms);
+}
+
 void pipos_ctl_push_image(pipos_ctl_push_t *p)
 {
     if (p->down) {

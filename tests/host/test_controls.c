@@ -279,6 +279,54 @@ TEST(push_gone_across_image)
     check_click(&p, 3000, 3100, 600);
 }
 
+/* A press the kernel never got: a press stamped when found, then as any press. */
+TEST(push_found)
+{
+    pipos_ctl_push_t p = push();
+    pipos_ctl_ev_t o[N];
+
+    CHECK_EQ(pipos_ctl_push_found(&p, 1000, o), 1);
+    CHECK_EQ(o[0].value, PIP_EV_PRESS);
+    CHECK_EQ(o[0].time_ms, 1000);
+    CHECK_EQ(pipos_ctl_push_poll(&p, 1599, 600, o), 0);
+    CHECK_EQ(pipos_ctl_push_poll(&p, 1600, 600, o), 1);
+    CHECK_EQ(o[0].value, PIP_EV_LONG);
+    CHECK_EQ(pipos_ctl_push_key(&p, INPUT_RELEASE, 2000, 600, o), 1);
+    CHECK_EQ(o[0].value, PIP_EV_RELEASE);
+    CHECK_EQ(pipos_ctl_push_found(&p, 3000, o), 1);
+    CHECK_EQ(pipos_ctl_push_key(&p, INPUT_RELEASE, 3100, 600, o), 2);
+    CHECK_EQ(o[1].value, PIP_EV_CLICK);
+}
+
+/* A push already down, as a synthetic hold or a dead push, is left alone. */
+TEST(push_found_when_down)
+{
+    pipos_ctl_push_t p = push();
+    pipos_ctl_ev_t o[N];
+
+    pipos_ctl_push_hold(&p, 1000, 600, o);
+    CHECK_EQ(pipos_ctl_push_found(&p, 1200, o), 0);
+    CHECK(p.key_hold);
+    CHECK_EQ(p.press_ms, 1000);
+    pipos_ctl_push_image(&p);
+    CHECK_EQ(pipos_ctl_push_found(&p, 1300, o), 0);
+    CHECK(p.dead);
+}
+
+/* A press found at an image edge belongs to the image before. */
+TEST(push_found_across_image)
+{
+    pipos_ctl_push_t p = push();
+    pipos_ctl_ev_t o[N];
+
+    pipos_ctl_push_found(&p, 1000, o);
+    pipos_ctl_push_image(&p);
+    CHECK_EQ(pipos_ctl_push_found(&p, 1100, o), 0);
+    CHECK_EQ(pipos_ctl_push_poll(&p, 9000, 600, o), 0);
+    CHECK_EQ(pipos_ctl_push_key(&p, INPUT_RELEASE, 9100, 600, o), 0);
+    check_click(&p, 10000, 10100, 600);
+}
+
 TEST(push_repeat_and_second_press)
 {
     pipos_ctl_push_t p = push();

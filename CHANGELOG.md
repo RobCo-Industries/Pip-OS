@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- A press of the push that the library's queue dropped while the push stays held is read from the library's state: the kernel takes a press when it notices, and the long push and release follow as for any press. A push held across an image start or end stays the image before's. `test_lost_press` and `test_controls.c` check it.
 - A mode key of the serial console or the script channel keeps its mode when the library's queue dropped an older switch event. `test_mode_key_after_lost_switch` checks it.
 - `test_input_calls` checks the click with the time of its release, a held push with one long push and no repeat, no click after a long push, and a flood of 16 Enter bytes and a dial step that the library's queue cuts to the newest 32.
 - The docs follow the controls of ABI 2.0: the list knob, its push and long push, the three dials, the mode, the console keys, the pins and `long_push_ms`. They say that a development key the library's queue drops is lost, and what does not work yet.

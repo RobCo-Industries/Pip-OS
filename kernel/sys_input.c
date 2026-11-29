@@ -101,9 +101,26 @@ static int push_up_in_library(void)
     return ctl.push.down && !ctl.push.key_hold && input_key_down(INPUT_KEY_DIAL_PUSH) == 0;
 }
 
+/* The push is up in the kernel and down in the library. */
+static int push_down_in_library(void)
+{
+    return !ctl.push.down && input_key_down(INPUT_KEY_DIAL_PUSH) != 0;
+}
+
+/* A press the library's queue dropped: taken now, stamped now. */
+static void find_press(void)
+{
+    pipos_ctl_ev_t out;
+
+    if (push_down_in_library() && pipos_ctl_push_found(&ctl.push, stamp_now(), &out)) {
+        queue_event(PIP_EV_BUTTON, PIP_BTN_PUSH, out.value, out.time_ms);
+    }
+}
+
 /*
  * Called when no event waits in the library's queue. A push the library
- * shows up lost its release: it ends with a release and no click. A
+ * shows up lost its release: it ends with a release and no click. A push
+ * the library shows down lost its press: it starts with a press. A
  * library switch position the kernel has not seen lost its event: it is
  * taken as if the event had come. A mode key marks the library's position
  * as seen, so the older position never replaces the key's mode.
@@ -116,6 +133,7 @@ static void sync_with_library(void)
     if (push_up_in_library() && pipos_ctl_push_gone(&ctl.push, stamp_now(), &out)) {
         queue_event(PIP_EV_BUTTON, PIP_BTN_PUSH, out.value, out.time_ms);
     }
+    find_press();
     pos = input_switch_pos(0);
     if (pipos_ctl_switch_seen(&ctl.seen_switch, pos)) {
         take(INPUT_EV_SWITCH, 0, pos, stamp_now());
@@ -292,8 +310,9 @@ void pipos_input_init(void)
  * them now, as kernel events, so the image never sees them. A pass takes
  * one queue of events at most, so drop what a stream of input left behind.
  * A push that is down now belongs to no image. The flush can drop the
- * release of the push and an event of the mode selector, so read both
- * from the library's state.
+ * press or the release of the push and an event of the mode selector, so
+ * read them from the library's state with no image running: a press found
+ * there is taken first, then marked as the image before's.
  */
 void pipos_input_image_start(int kind)
 {
@@ -302,20 +321,27 @@ void pipos_input_image_start(int kind)
     pipos_poll();
     input_flush();
     pipos_input_flush();
-    pipos_ctl_push_image(&ctl.push);
     release_key_hold();
     sync_with_library();
+    pipos_ctl_push_image(&ctl.push);
     image_running = 1;
 }
 
-/* After a holotape the ROM still runs and keeps getting events. */
+/*
+ * After a holotape the ROM still runs and keeps getting events. A push
+ * held at the end whose press the queue dropped belongs to the tape too.
+ */
 void pipos_input_image_end(int kind)
 {
-    image_running = kind == PIP_KIND_HOLOTAPE;
+    image_running = 0;
     holotape_running = 0;
     pipos_input_flush();
-    pipos_ctl_push_image(&ctl.push);
     release_key_hold();
+    if (input_pending() == 0) {
+        find_press();
+    }
+    pipos_ctl_push_image(&ctl.push);
+    image_running = kind == PIP_KIND_HOLOTAPE;
 }
 
 /*

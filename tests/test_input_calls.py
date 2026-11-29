@@ -280,3 +280,58 @@ def lost_rounds(board, kernel_image, test_rom, tmp_path, mode_key):
         f"no round of {LOST_ROUNDS} dropped both kinds of event: the second line never "
         f"came before the kernel took them on this host. Lost: {lost}\n{vm.serial}")
     assert one(vm, "rom_exit")["status"] == "0", vm.serial
+
+
+def press_kept(text):
+    return any(m.get("stage") == "pipos" and m.get("ev") == "key"
+               and m.get("code") == "dial_push" and m.get("value") == "1"
+               for m in parse_markers(text))
+
+
+def send_press(vm):
+    """A long line, the press of the push and another long line, and their replies."""
+    before = replies(vm)
+    lines = [FLOOD, "key dial_push 1", FLOOD]
+    vm.send("\n".join(lines) + "\n", port=SCRIPT_PORT)
+    all_ok = re.compile(r"(?:.*?^ok[^\n]*\n){%d}" % (before + len(lines)), re.S | re.M)
+    vm.wait_for(all_ok, timeout=TIMEOUT, port=SCRIPT_PORT)
+
+
+def test_lost_press(board, kernel_image, test_rom, tmp_path, need_mtools):
+    """A press of the push that RobCo-Core's queue drops while the push stays held.
+
+    While the ROM spins, the script FIFO gets a long "text" line, "key
+    dial_push 1" and another long line. When the second line comes before
+    the kernel took the press, the queue drops it. The kernel then reads the library's state: the push is
+    down there, so it takes a press when it notices. The image gets a
+    press, a long push after the hold time of 1 s and, once the test lets
+    go, a release, in that order. The test runs rounds until one drops the
+    press. A round that kept it must give the same events.
+    """
+    sd = make_card(tmp_path / "sd.img", {
+        "PIPBOY/ROM1.ROM": test_rom("lost_press"),
+        "PIPBOY/PIPOS.CFG": config(beep="no", extra="[input]\nlong_push_ms = 1000\n")})
+    lost = 0
+    with boot(kernel_image, board, sd=sd, serial2=True, timeout=TIMEOUT) as vm:
+        for n in range(LOST_ROUNDS):
+            wait_count(vm, "@RC stage=testrom ev=ph_spin\n", n + 1)
+            start = vm.serial.rindex("@RC stage=testrom ev=ph_spin")
+            send_press(vm)
+            wait_count(vm, "@RC stage=testrom ev=ph_long\n", n + 1)
+            kept = press_kept(vm.serial[start:])
+            lost += not kept
+            script_ok(vm, "key dial_push 0")
+            wait_count(vm, "@RC stage=testrom ev=ph_next\n", n + 1)
+            got = rom_markers(vm, "round")[n]
+            # 2, 3, 1: PIP_EV_PRESS, PIP_EV_LONG and PIP_EV_RELEASE, each plus 1.
+            assert got["seq"] == "231", (n, kept, got, vm.serial[start:])
+            assert int(got["held"]) >= 1000, (n, kept, got)
+            script_ok(vm, "dial -1" if lost or n == LOST_ROUNDS - 1 else "dial 1")
+            if lost:
+                break
+        vm.wait_for("ev=rom_exit", timeout=TIMEOUT, line=True)
+        no_exception(vm)
+    print(f"lost press test: {n + 1} rounds, lost {lost}")
+    assert lost, (f"no round of {LOST_ROUNDS} dropped the press: the line never came "
+                  f"before the kernel took it on this host.\n{vm.serial}")
+    assert one(vm, "rom_exit")["status"] == "0", vm.serial

@@ -74,6 +74,15 @@ unsigned pipos_ctl_push_poll(pipos_ctl_push_t *p, uint32_t now_ms, uint32_t long
  */
 unsigned pipos_ctl_push_gone(pipos_ctl_push_t *p, uint32_t t_ms, pipos_ctl_ev_t *out);
 
+/*
+ * The push is down in the library, but its press never reached the
+ * kernel: the library's queue dropped it. Takes a press stamped t_ms, the
+ * time the kernel notices, and from there the push goes on as any press.
+ * Does nothing while the push is down, so a synthetic hold or a dead push
+ * stays as it is. Writes at most one event.
+ */
+unsigned pipos_ctl_push_found(pipos_ctl_push_t *p, uint32_t t_ms, pipos_ctl_ev_t *out);
+
 /* An image start or end: a push that is down sends nothing more. */
 void pipos_ctl_push_image(pipos_ctl_push_t *p);
 
