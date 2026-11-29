@@ -187,6 +187,9 @@ def steps(vm):
 # An answered step shows the next one within this. A lost answer waits for
 # the ROM's own timeout instead: 30 s for a prompt, 10 minutes for a page.
 STEP_S = 10
+# More steps than any run has: one intro, a prompt and a page per name at most,
+# and the summary twice. A ROM that never reaches the end fails here at once.
+MAX_STEPS = 2 * len(NAMES) + 16
 
 
 def next_step(vm, done, timeout=TIMEOUT):
@@ -218,7 +221,7 @@ def wait_conform_ev(vm, ev, timeout=STEP_S):
 
 def finish_pages(vm, done):
     """From step done + 1, the first page: turns every page, then ends on the summary."""
-    while True:
+    for _ in range(MAX_STEPS):
         step = next_step(vm, done)
         done += 1
         key = NEXT_PAGE if step["ev"] == "page" else END
@@ -226,6 +229,7 @@ def finish_pages(vm, done):
         assert reply.status == "ok", reply
         if step["ev"] == "summary":
             return
+    raise AssertionError(f"no summary after {MAX_STEPS} steps\n{vm.serial}")
 
 
 def wait_check(vm, name):
@@ -300,7 +304,7 @@ def test_conformance_interactive(board, kernel_image, conformance_card, tmp_path
         # so every answer counts and the next step comes within STEP_S.
         done = 0
         timeout = TIMEOUT
-        while True:
+        for _ in range(MAX_STEPS):
             step = next_step(vm, done, timeout)
             done += 1
             timeout = STEP_S
@@ -339,6 +343,8 @@ def test_conformance_interactive(board, kernel_image, conformance_card, tmp_path
                 reply = vm.script(END, timeout=TIMEOUT)
                 assert reply.status == "ok", reply
                 break
+        else:
+            raise AssertionError(f"no end after {MAX_STEPS} steps\n{vm.serial}")
         vm.wait_for("@RC stage=pipos ev=rom_exit ", timeout=TIMEOUT)
         vm.wait_for("@RC stage=pipos ev=ready ", timeout=TIMEOUT)
         assert answered == list(ANSWERS), answered
