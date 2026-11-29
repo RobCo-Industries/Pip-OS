@@ -34,6 +34,9 @@
  *               returns 0, so a press made meanwhile still waits in
  *               RobCo-Core's queue when the tape ends
  *   mode_start  logs ev=tape_mode value=<read_mode()> and returns 0
+ *   wheel       sets its trim to 40, logs ev=tape_wheel, waits up to 30 s
+ *               for one PIP_EV_SYSTEM event and checks that it gives the
+ *               master and that the trim did not move. Returns 0.
  *
  * Checks print "@RC stage=testrom ev=tcheck name=<name> ok=<0|1>", apart
  * from the ROM's ev=check lines. Faults print "ev=tfault pc=<hex>" first.
@@ -263,6 +266,29 @@ static int mode_start(void)
     return 0;
 }
 
+/* The volume wheel moves the master and tells the holotape, and leaves its trim. */
+static int wheel(void)
+{
+    pip_event_t ev = { 0 };
+    uint32_t t0;
+    int32_t rc = 0;
+
+    tcheck("wh_trim", pip_volume(40) >= 0);
+    pip_log("@RC stage=testrom ev=tape_wheel\n");
+    t0 = pip_ticks_ms();
+    while (pip_ticks_ms() - t0 < 30000u) {
+        rc = pip_wait_event(&ev, 100);
+        if (rc == 1 && ev.type == PIP_EV_SYSTEM) {
+            break;
+        }
+    }
+    tcheck("wh_event", rc == 1 && ev.type == PIP_EV_SYSTEM);
+    tcheck("wh_code", ev.code == PIP_SYSEV_MASTER);
+    tcheck("wh_value", ev.value == pip_sound_level(PIP_LEVEL_MASTER, PIP_LEVEL_ASK));
+    tcheck("wh_trim_kept", pip_volume(40) == 40);
+    return 0;
+}
+
 int pip_main(const pipos_startup_t *startup)
 {
     const char *a = startup->args;
@@ -353,6 +379,9 @@ int pip_main(const pipos_startup_t *startup)
         while (pip_ticks_ms() - t0 < 2000) {
         }
         return 0;
+    }
+    if (starts(a, "wheel")) {
+        return wheel();
     }
     if (starts(a, "mode_start")) {
         return mode_start();

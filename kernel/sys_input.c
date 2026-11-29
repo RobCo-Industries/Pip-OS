@@ -32,6 +32,7 @@ static struct {
     uint32_t long_push_ms;
     uint32_t power_hold_ms;
     unsigned volume_step;
+    int32_t wheel_seen;                 /* the wheel's total at the last look */
 } ctl = {
     .mode = PIPOS_CTL_MODE_NONE,
     .seen_switch = INPUT_SWITCH_NONE,
@@ -328,6 +329,30 @@ void pipos_input_image_end(int kind)
 }
 
 /*
+ * The volume wheel, a net count since the last look: the library's total
+ * of dial 3, which holds the turns whose events wait or were dropped, and
+ * the development keys taken so far. The master moves with or without an
+ * image. Only a running image gets PIP_EV_SYSTEM, with the master after it,
+ * also at a limit.
+ */
+static void wheel_look(void)
+{
+    uint32_t total = (uint32_t)input_dial_total(PIPOS_CTL_DIAL_VOLUME) +
+                     (uint32_t)ctl.key_total[PIPOS_CTL_DIAL_VOLUME];
+    int32_t net = pipos_ctl_wheel_net(&ctl.wheel_seen, (int32_t)total);
+    unsigned master;
+
+    if (net == 0) {
+        return;
+    }
+    master = pipos_audio_master_turn(net, ctl.volume_step);
+    k_printf("@RC stage=" PIPOS_STAGE " ev=control what=master value=%u\n", master);
+    if (image_running) {
+        queue_event(PIP_EV_SYSTEM, PIP_SYSEV_MASTER, (int32_t)master, stamp_now());
+    }
+}
+
+/*
  * After the waiting events: what the library's queue dropped, then a long
  * push found by time. A push that is up in the library gets no long push
  * by time: its release waits in the queue, with its own stamp, or was
@@ -357,4 +382,5 @@ void pipos_input_poll(void)
     for (i = 0; i < n; i++) {
         queue_event(PIP_EV_BUTTON, PIP_BTN_PUSH, out[i].value, out[i].time_ms);
     }
+    wheel_look();
 }

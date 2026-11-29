@@ -65,6 +65,12 @@ void pipos_audio_start_levels(unsigned master, const unsigned levels[]);
  * keeps its own gain.
  */
 int pipos_audio_kernel_gain(void);
+/*
+ * sys_audio.c: the volume wheel. Moves the master by net detents of step,
+ * kept in 0 to 100, whatever image runs, and gives the play that sounds
+ * its gain again. Returns the master after it.
+ */
+unsigned pipos_audio_master_turn(int32_t net, unsigned step);
 void pipos_audio_kernel_gain_undo(int prev, int rc);
 /* sys_audio.c: main.c reports whether a backend plays sounds after boot; PIP_HW_AUDIO reads it. */
 void pipos_audio_driver_result(int started);

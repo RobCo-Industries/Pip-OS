@@ -27,7 +27,9 @@ DIALS = {0: (23, 24), 1: (17, 27), 2: (5, 6), 3: (22, 26)}
 ALL_PINS = [PUSH_PIN] + [pin for pair in DIALS.values() for pin in pair]
 NAMES = {"dial_push": PUSH_PIN}
 VOLUME = 3
-EV_BUTTON, EV_DIAL = 1, 2
+EV_BUTTON, EV_DIAL, EV_SYSTEM = 1, 2, 5
+SYSEV_MASTER = 1
+VOLUME_STEP = 5     # PIP_VOLUME_STEP: these cards set no volume_step
 PUSH = 0    # PIP_BTN_PUSH
 DETENT_DEG = 15
 READS = ("buttons", "list", "sub", "tune")
@@ -36,6 +38,11 @@ READS = ("buttons", "list", "sub", "tune")
 def events(vm):
     return [tuple(int(m[k]) for k in ("type", "code", "value") + READS)
             for m in rom_markers(vm, "event")]
+
+
+def masters(vm):
+    """The value of each kernel marker ev=control what=master."""
+    return [int(m["value"]) for m in pipos_markers(vm, "control") if m.get("what") == "master"]
 
 
 def keys(vm):
@@ -48,6 +55,8 @@ class Run:
     def __init__(self, vm, io):
         self.vm, self.io, self.want = vm, io, []
         self.pos = [0, 0, 0]  # degrees of each dial of the ABI
+        self.master = 100     # these cards set no volume
+        self.masters = []     # the master after each detent of the volume wheel
         self.keys = []      # (type, code, value, src) of each ev=key marker wanted
 
     def key_marker(self, kind, code, value, src="gpio"):
@@ -99,6 +108,10 @@ class Run:
             if dial != VOLUME:
                 self.pos[dial] += step * DETENT_DEG
                 self.event(EV_DIAL, dial, step, 0)
+            else:
+                self.master = min(100, max(0, self.master + step * VOLUME_STEP))
+                self.masters.append(self.master)
+                self.event(EV_SYSTEM, SYSEV_MASTER, self.master, 0)
             self.key_marker("dial", str(dial), step)
 
 
@@ -136,6 +149,9 @@ def test_four_encoders_and_the_push(board, kernel_image, test_rom, tmp_path, nee
     # Each dial of the ABI moved to 345 degrees, and the volume wheel moved none of them.
     assert run.pos == [-DETENT_DEG] * 3, run.pos
     assert [e for e in events(vm) if e[0] == EV_DIAL and e[1] == VOLUME] == [], vm.serial
+    # The volume wheel moved the master: 100 and 100 at the limit, then 95, 90 and 85.
+    assert run.masters == [100, 100, 95, 90, 85], run.masters
+    assert masters(vm) == run.masters, vm.serial
 
 
 def test_other_pins_are_no_buttons(board, kernel_image, test_rom, tmp_path, need_mtools):
