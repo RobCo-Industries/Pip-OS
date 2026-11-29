@@ -76,11 +76,14 @@ TEST(map_dial)
     input_event_t ev = dial(-7);
     pip_event_t out;
 
-    ev.code = 1; /* second dial: still code 0 */
     CHECK_EQ(pipos_input_map(&ev, &out), 1);
     CHECK_EQ(out.type, PIP_EV_DIAL);
     CHECK_EQ(out.code, 0u);
     CHECK_EQ(out.value, -7);
+
+    /* A second dial is not the one read_dial() reads: its turns are dropped. */
+    ev.code = 1;
+    CHECK_EQ(pipos_input_map(&ev, &out), 0);
 }
 
 TEST(press_release_repeat)
