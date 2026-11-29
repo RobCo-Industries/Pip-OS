@@ -115,14 +115,15 @@ The queue, the event layout and the time stamps are in the spec's [Input](https:
 
 - Events come from the GPIO buttons and dial, the serial console and the script channel alike.
 - Every input call and the wait in `sleep_ms` take new input first. `wait_event` runs the kernel's main-loop work while it blocks, so script commands still answer.
-- RobCo-Core keeps a 32-event queue in front of the image's queue. It fills only while the kernel does not poll. Pip-OS sets it to drop its oldest event too, so when more than 32 events arrive between two polls, the image gets the newest 32 in order. Characters and kernel-only keys count toward the 32.
+- RobCo-Core keeps a 32-event queue in front of the image's queue. It fills while the kernel does not poll, or when one script line brings many events at once. Pip-OS sets it to drop its oldest event too, so when more than 32 events arrive between two polls, the image gets the newest 32 in order. Characters and kernel-only keys count toward the 32.
+- When that queue drops a release of the push or a switch event, the kernel reads the library's state once no event waits there. A push that is up there ends with a release, never a long push, since the release time is lost. The spec has no rule for a lost release, so it sends no click either. A new library switch position sets the mode with one `PIP_EV_MODE`, as if its event had come. A position set by a development key stays until the library's own position changes. While the library shows the push up, the kernel sends no long push by time: the release still waits in the queue with its own stamp, or was dropped.
 - At image start the kernel reads every byte that waits in the UARTs and keeps those events. Bytes that reach a UART later belong to the image, even if the host sent them earlier. The mini UART holds 8 bytes and the console UART 16. QEMU keeps the rest until the kernel reads.
 - No button repeats.
 - A push that is down at an image start or end sends nothing more, as the spec says. `read_buttons` still shows it until the release.
 - `read_buttons` shows the push while any source holds it. A release clears only what its own source pressed.
 - The development key for a long push holds the push until its long push. Any event that ends the push first, from any source, also ends that hold.
 - Each dial starts at 0 at boot. Its position counts the turns of the development keys too.
-- The kernel keeps the mode across image starts and ends. At an image start it reads the switch position from the library, so a switch event that the start dropped still sets the mode. It prints `ev=control what=mode value=<position>` for each new mode.
+- The kernel keeps the mode across image starts and ends. At an image start it reads the switch position from the library the same way, so a switch event that the start dropped still sets the mode. It prints `ev=control what=mode value=<position>` for each new mode.
 - The kernel prints an `ev=key` marker for every input event, also while an image runs.
 
 ## Audio

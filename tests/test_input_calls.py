@@ -14,10 +14,12 @@ these steps sends at most that much. Bytes beyond a FIFO wait in QEMU and
 come in at some later poll.
 """
 
+import re
+
 from pipos_helpers import (TIMEOUT, assert_rom_checks, config, make_card, no_exception, one,
                            rom_markers)
 
-from harness.boot import boot, parse_markers
+from harness.boot import SCRIPT_PORT, boot, is_script_status, parse_markers
 
 CHECKS = [
     # start
@@ -147,3 +149,81 @@ def test_input_calls(board, kernel_image, test_rom, tmp_path, need_mtools):
         long_at = SEQ_EVENTS.index((1, 0, 2))
         assert times[long_at] - times[long_at - 1] >= LONG_PUSH_MS, times
         no_exception(vm)
+
+
+# ---- input that RobCo-Core's queue drops while an image runs --------------
+
+LOST_ROUNDS = 8
+FLOOD = "text " + "x" * 100
+
+
+def wait_count(vm, text, count, port=0):
+    """Waits until `text` shows up `count` times on a serial port."""
+    vm.wait_for(re.compile("(?:.*?" + re.escape(text) + "){%d}" % count, re.S),
+                timeout=TIMEOUT, port=port)
+
+
+def replies(vm):
+    return sum(1 for line in vm.lines(SCRIPT_PORT) if is_script_status(line))
+
+
+def test_lost_input(board, kernel_image, test_rom, tmp_path, need_mtools):
+    """A switch event or a release of the push that RobCo-Core's queue drops.
+
+    The push is down, then the ROM spins 1 s while the script FIFO gets a
+    long "text" line, "switch 0 <p>", "key dial_push 0" and another long
+    line. Each "text" line pushes 100 events at once. When the second one
+    comes before the kernel took the switch and the release, the queue
+    drops both. The kernel then reads the library's state: the mode
+    changes with one event, and the push ends with a release, no click and
+    no long push. The hold time is 2 s, so a long push can only come from
+    the lost release. The host decides when the bytes come, so the test
+    runs rounds until one drops each event. A round that kept the switch
+    event must give the same mode, and one that kept the release a click.
+    """
+    sd = make_card(tmp_path / "sd.img", {
+        "PIPBOY/ROM1.ROM": test_rom("lost_input"),
+        "PIPBOY/PIPOS.CFG": config(beep="no", extra="[input]\nlong_push_ms = 2000\n")})
+    lost = {"switch": 0, "release": 0}
+    with boot(kernel_image, board, sd=sd, serial2=True, timeout=TIMEOUT) as vm:
+        for n in range(LOST_ROUNDS):
+            pos = 1 + n % 2
+            wait_count(vm, "@RC stage=testrom ev=ph_press\n", n + 1)
+            script_ok(vm, "key dial_push 1")
+            wait_count(vm, "@RC stage=testrom ev=ph_flood\n", n + 1)
+            start = vm.serial.rindex("@RC stage=testrom ev=ph_flood")
+            before = replies(vm)
+            vm.send("\n".join([FLOOD, f"switch 0 {pos}", "key dial_push 0", FLOOD]) + "\n",
+                    port=SCRIPT_PORT)
+            wait_count(vm, "@RC stage=testrom ev=ph_fresh\n", n + 1)
+            marks = [m for m in parse_markers(vm.serial[start:])
+                     if m.get("stage") in ("pipos", "testrom")]
+            switch_kept = any(m.get("ev") == "key" and m.get("type") == "switch"
+                              and m.get("value") == str(pos) for m in marks)
+            release_kept = any(m.get("ev") == "key" and m.get("code") == "dial_push"
+                               and m.get("value") == "0" for m in marks)
+            lost["switch"] += not switch_kept
+            lost["release"] += not release_kept
+            got = rom_markers(vm, "round")[n]
+            state = (got["mode"], got["mode_events"], got["mode_last"], got["press"],
+                     got["long"], got["release"], got["click"], got["buttons"])
+            want = (str(pos), "1", str(pos), "0", "0", "1", "1" if release_kept else "0", "0")
+            assert state == want, (n, switch_kept, release_kept, got, marks)
+
+            vm.wait_for(re.compile(r"(?:.*?^ok[^\n]*\n){%d}" % (before + 4), re.S | re.M),
+                        timeout=TIMEOUT, port=SCRIPT_PORT)
+            script_ok(vm, "key dial_push")
+            wait_count(vm, "@RC stage=testrom ev=ph_next\n", n + 1)
+            fresh = rom_markers(vm, "fresh")[n]
+            assert (fresh["a"], fresh["b"], fresh["c"]) == ("1", "0", "3"), (n, fresh, marks)
+            done = lost["switch"] and lost["release"]
+            script_ok(vm, "dial -1" if done or n == LOST_ROUNDS - 1 else "dial 1")
+            if done:
+                break
+        vm.wait_for("ev=rom_exit", timeout=TIMEOUT, line=True)
+        no_exception(vm)
+    print(f"lost input test: {n + 1} rounds, lost {lost}")
+    assert lost["switch"] and lost["release"], (
+        f"no round of {LOST_ROUNDS} dropped both kinds of event: the second line never "
+        f"came before the kernel took them on this host. Lost: {lost}\n{vm.serial}")
+    assert one(vm, "rom_exit")["status"] == "0", vm.serial

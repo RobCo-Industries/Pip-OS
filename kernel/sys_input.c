@@ -95,6 +95,33 @@ static void release_push(void)
     (void)pipos_ctl_push_key(&ctl.push, INPUT_RELEASE, stamp_now(), ctl.long_push_ms, out);
 }
 
+/* The push is down in the kernel, held by no development key, and up in the library. */
+static int push_up_in_library(void)
+{
+    return ctl.push.down && !ctl.push.key_hold && input_key_down(INPUT_KEY_DIAL_PUSH) == 0;
+}
+
+/*
+ * Called when no event waits in the library's queue. A push the library
+ * shows up lost its release: it ends with a release and no click. A
+ * library switch position the kernel has not seen lost its event: it is
+ * taken as if the event had come. A position set by a development key is
+ * in no library state, so the library's older position never replaces it.
+ */
+static void sync_with_library(void)
+{
+    pipos_ctl_ev_t out;
+    int pos;
+
+    if (push_up_in_library() && pipos_ctl_push_gone(&ctl.push, stamp_now(), &out)) {
+        queue_event(PIP_EV_BUTTON, PIP_BTN_PUSH, out.value, out.time_ms);
+    }
+    pos = input_switch_pos(0);
+    if (pipos_ctl_switch_seen(&ctl.seen_switch, pos)) {
+        take(INPUT_EV_SWITCH, 0, pos, stamp_now());
+    }
+}
+
 static void release_key_hold(void)
 {
     if (ctl.push.key_hold) {
@@ -265,8 +292,6 @@ void pipos_input_init(void)
  */
 void pipos_input_image_start(int kind)
 {
-    int pos;
-
     holotape_running = kind == PIP_KIND_HOLOTAPE;
     image_running = 0;
     pipos_poll();
@@ -274,13 +299,7 @@ void pipos_input_image_start(int kind)
     pipos_input_flush();
     pipos_ctl_push_image(&ctl.push);
     release_key_hold();
-    if (ctl.push.down && input_key_down(INPUT_KEY_DIAL_PUSH) == 0) {
-        release_push();
-    }
-    pos = input_switch_pos(0);
-    if (pipos_ctl_switch_seen(&ctl.seen_switch, pos)) {
-        take(INPUT_EV_SWITCH, 0, pos, stamp_now());
-    }
+    sync_with_library();
     image_running = 1;
 }
 
@@ -295,15 +314,22 @@ void pipos_input_image_end(int kind)
 }
 
 /*
- * After the waiting events: a long push found by time. A development key
- * that stands for a long push releases right after it.
+ * After the waiting events: what the library's queue dropped, then a long
+ * push found by time. A push that is up in the library gets no long push
+ * by time: its release waits in the queue, with its own stamp, or was
+ * dropped. A development key that stands for a long push releases right
+ * after it.
  */
 void pipos_input_poll(void)
 {
     pipos_ctl_ev_t ev;
-    uint32_t now = stamp_now();
+    uint32_t now;
 
-    if (pipos_ctl_push_poll(&ctl.push, now, ctl.long_push_ms, &ev)) {
+    if (input_pending() == 0) {
+        sync_with_library();
+    }
+    now = stamp_now();
+    if (!push_up_in_library() && pipos_ctl_push_poll(&ctl.push, now, ctl.long_push_ms, &ev)) {
         queue_event(PIP_EV_BUTTON, PIP_BTN_PUSH, ev.value, ev.time_ms);
         if (ctl.push.key_hold) {
             take(INPUT_EV_KEY, INPUT_KEY_DIAL_PUSH, INPUT_RELEASE, now);

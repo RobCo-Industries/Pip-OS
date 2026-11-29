@@ -65,6 +65,15 @@ unsigned pipos_ctl_push_hold(pipos_ctl_push_t *p, uint32_t t_ms, uint32_t long_p
 unsigned pipos_ctl_push_poll(pipos_ctl_push_t *p, uint32_t now_ms, uint32_t long_push_ms,
                              pipos_ctl_ev_t *out);
 
+/*
+ * The push is up in the library, but its release never reached the
+ * kernel: the library's queue dropped it. Ends the press with a
+ * PIP_EV_RELEASE stamped t_ms, or with nothing when the push is dead.
+ * Never a long push, since the release time is unknown. The spec has no
+ * rule for it, so no click either. Writes at most one event.
+ */
+unsigned pipos_ctl_push_gone(pipos_ctl_push_t *p, uint32_t t_ms, pipos_ctl_ev_t *out);
+
 /* An image start or end: a push that is down sends nothing more. */
 void pipos_ctl_push_image(pipos_ctl_push_t *p);
 
