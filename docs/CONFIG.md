@@ -159,7 +159,7 @@ No configuration problem stops the boot. The kernel prints one marker per proble
 | A line that is not INI | Defaults for every key. `line` names the bad line. | `ev=config rc=syntax line=<n>` |
 | Unknown section or key | The key is skipped | `ev=config rc=unknown key=<section>.<key> line=<n>` |
 | Bad value | The key keeps its default. `tft_hz` out of range is clamped to 1000000 or 64000000. | `ev=config rc=badvalue key=<section>.<key> line=<n>` |
-| A panel pin the list knob, its push or the six old buttons use | The key keeps its default | `ev=config rc=pin_input key=display.<key> line=<n>` |
+| A panel pin the four encoders or the list push use | The key keeps its default | `ev=config rc=pin_input key=display.<key> line=<n>` |
 | A panel pin audio uses: 18, 40, 41 or 45 | The key keeps its default | `ev=config rc=pin_audio key=display.<key> line=<n>` |
 | A panel pin of I2C, SPI0 or the PL011: 2, 3, 7 to 11, 14, 15 | The key keeps its default | `ev=config rc=pin_bus key=display.<key> line=<n>` |
 | `[holotape] slot = on` with a panel setting that clashes, see [Slot and panel](#slot-and-panel) | The slot stays off | `ev=config rc=slot_clash key=display.<key> line=0` |

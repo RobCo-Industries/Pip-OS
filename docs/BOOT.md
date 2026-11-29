@@ -13,7 +13,7 @@ The firmware loads `PIPOS.IMG` at `0x8000` and enters it. RobCo-Core's start-up 
 | 3 | Framebuffer at 640x480x32, screen console in green | none |
 | 4 | Heap from the end of the image to `0x003FFFFF` | `ev=heap` |
 | 5 | Interrupts and a 100 Hz tick | `ev=tick` |
-| 6 | Input: the list knob and its push, the six old GPIO buttons that reach no image, serial console, script channel on the mini UART | `ev=input` |
+| 6 | Input: the four encoders and the list push on GPIO, serial console, script channel on the mini UART | `ev=input gpio=<rc> dials=4 serial=<rc> mini=<rc> script=<rc>` |
 | 7 | Audio. QEMU has no PWM, so the trace backend is picked there. | `ev=audio_init` |
 | 8 | I2C and the RTC. A chip that answers sets the software clock. | `ev=clock` |
 | 9 | SD card and its boot volume, see [The card](#the-card) | `ev=card`, `ev=mount` |

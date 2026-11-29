@@ -105,11 +105,11 @@ Pip-OS implements the input of ABI 2.0 in part. What works: the list push with i
 
 What Pip-OS does not do yet:
 
-- The volume wheel. Nothing reads it and no `PIP_EV_SYSTEM` comes from it.
+- The volume wheel. The kernel counts its detents on its pins, but nothing uses the count and no `PIP_EV_SYSTEM` comes from it.
 - The flashlight button and the power button.
 - The control expander, so `PIP_HW_CONTROLS` stays clear.
 - The end of a holotape by the mode selector.
- Only the list knob and its push have pins: the submenu wheel and the tuner come from the serial console and the script channel only. The six other buttons of the board still print their `ev=key` markers and reach no image.
+ The list knob, its push, the submenu wheel and the tuner have pins, see [HARDWARE.md](HARDWARE.md#pins). They also come from the serial console and the script channel. A push held since power-on is down in `read_buttons` at the ROM's start and sends the ROM nothing: before its first ROM the kernel waits for the end of the GPIO backend's 100 ms stuck-line guard, at most 200 ms, so the boot can reach the ROM up to 100 ms later.
 
 The queue, the event layout and the time stamps are in the spec's [Input](https://github.com/RobCo-Industries/RobCo-Core/blob/7df15b2058ec19673319b2dd9fcf83c879fee31d/docs/spec/PIPOS_ABI.md#input) section.
 
@@ -119,9 +119,9 @@ The queue, the event layout and the time stamps are in the spec's [Input](https:
 | One turn of a knob | `PIP_EV_DIAL`, `code` the dial, 0 to 2, the signed detent count |
 | A new position of the mode selector | `PIP_EV_MODE`, `code` 0, `value` the position, 0 to 4 |
 | One holotape slot change | `PIP_EV_TAPE`, `code` 0, `value` the `PIP_HOLO_EV_*` bits of that change. The ROM's queue only. New in ABI 1.4. |
-| The six other buttons, F1 to F4, characters | Nothing. Only the kernel sees them. |
+| The volume wheel, F1 to F4, characters | Nothing. Only the kernel sees them. |
 
-- Events come from the GPIO buttons and dial, the serial console and the script channel alike.
+- Events come from the GPIO encoders and push, the serial console and the script channel alike.
 - Each event carries a stamp in ms on the clock of `ticks_ms`: the time the library got its input. A click has the stamp of its release. A long push has the stamp of the poll that found it. Stamps never go backwards.
 - Every input call and the wait in `sleep_ms` take new input first. `wait_event` runs the kernel's main-loop work while it blocks, so script commands still answer.
 - RobCo-Core keeps a 32-event queue in front of the image's queue. It fills while the kernel does not poll, or when one script line brings many events at once. Pip-OS sets it to drop its oldest event too, so when more than 32 events arrive between two polls, the image gets the newest 32 in order. Characters and kernel-only keys count toward the 32.

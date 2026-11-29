@@ -20,9 +20,11 @@ Pip-OS has run on one real board so far: commit `2d10c2c` on a Pi Zero W 1.1, wi
 | Control | GPIO (BCM) |
 |---|---|
 | List knob A, B, push | 23, 24, 16 |
-| Six old buttons | 5, 6, 17, 22, 26, 27. Still read, but they reach no ROM. |
+| Submenu wheel A, B | 17, 27 |
+| Radio tuner A, B | 5, 6 |
+| Volume wheel A, B | 22, 26. Counted, not used yet. |
 
-The push connects its pin to ground. [BUILD.md](BUILD.md#control-pins) shows how to build with other pins.
+Each line connects its pin to ground. Nothing here is tested on hardware. [BUILD.md](BUILD.md#control-pins) shows how to build with other pins.
 
 ## Get a card
 

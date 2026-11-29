@@ -45,7 +45,7 @@ The plugin removes a passing test's `tmp_path` when the test ends. A failing tes
 | `tests/test_syscalls.py` | The served numbers in the `ev=syscalls` marker, and `-PIP_ENOSYS` from every call of `abi.h` the kernel does not serve |
 | `tests/test_gfx.py` | The graphics calls: results, errors, limits, the screen goldens `gfx_*.png`, and who owns the screen before, during and after a ROM |
 | `tests/test_input_calls.py` | The input calls with events injected on the script channel and the console. A click with the time of its release, a held push with one long push 600 ms or more after the press and no repeat, no click after a long push, and a flood of 16 Enter bytes and a dial step of which the ROM reads the newest 32 events. Also a switch event and a release of the push that RobCo-Core's queue drops while a ROM runs, once alone and once with a mode key after them. Those two tests run rounds, at most 8, until one drops each event, since the host decides when the bytes come. |
-| `tests/test_input_gpio.py` | The GPIO buttons and the dial through pin levels set over qtest, on every board. Each press and release of the six old buttons, seen only in the kernel's `ev=key` markers since they reach no image, two detents clockwise and three back through 0 to 345 degrees, then the dial push. The test holds each line until the ROM prints the event, so a slow host only makes it slower. The kernel's `ev=key` markers show the same events with `src=gpio`. It does not show real contacts: QEMU has no pulls, no edges and no contact bounce, and the test drives every line high before the boot. Those stay on the hardware checklist. |
+| `tests/test_input_gpio.py` | The four encoders and the list push through pin levels set over qtest, on every board. Each encoder turns two detents clockwise and three back, one Gray state at a time with a tap of the push as witness: the list knob, the submenu wheel and the tuner each reach the ROM and move only their own `read_dial`, and the volume wheel gives the ROM nothing. A half state on GPIO 5 gives no button. A push held at power-on reads as down at the ROM's start and sends nothing, a script turn still passes meanwhile, and after the release the list knob turns and the next press starts fresh. The kernel's `ev=key` markers show the same events. The test holds each line until it sees the event, so a slow host only makes it slower. It does not show real contacts: QEMU has no pulls, no edges and no contact bounce, and a qtest write is far slower than a knob turned fast. Those stay on the hardware checklist. |
 | `tests/test_audio.py`, `tests/test_audio_sample.py` | The audio calls and `sample` through the trace backend |
 | `tests/test_audio_rate.py` | `sample_rate` with the `audio_rate` ROM and the test tape: one buffer at 8000 Hz then at 37500 Hz, each `op=pcm_end` on time for its rate, a queued buffer that keeps its play's 8000 Hz after a change, the next new play at 37500 Hz, bad values, a tape that starts at 8000 Hz and the ROM's 37500 Hz back after it |
 | `tests/test_audio_levels.py` | The calls of ABI 1.6 with the `audio_levels`, `levels_click`, `levels_store` and `levels_store_eio` ROMs and the test tape, on a card with levels that differ. The kind of a play on its start line, a queued sample that keeps its play's kind, one `op=gain` for a level set while a sound of that kind plays and none for another kind, the master through `sound_level` and `volume`, one `op=stop` and no `op=gain` before a start of another gain, a holotape's games gain, trim, refused calls and reads, the ROM's kind back after it and the trim at 100 again, a kernel click as sfx under a radio ROM, `PIPOS.SET` on the card after `sound_store` and its gain on the next boot's beep, and `EIO` with the card gone with the levels kept |
@@ -230,7 +230,7 @@ A development key reaches the kernel only as an event in RobCo-Core's queue of 3
 | `push_image`, `push_pending`, `mode_image` | The push held across a holotape's start and end, a press that waits in RobCo-Core's queue when a holotape ends, and the mode after a dropped switch event, for `test_holo.py` |
 | `lost_input` | Reads the mode and the push after the test made RobCo-Core's queue drop a switch event and a release of the push, driven by `test_lost_input` and `test_mode_key_after_lost_switch` in `test_input_calls.py` |
 | `lost_press` | Reads the push events, in order, after the test made RobCo-Core's queue drop the press of a held push, driven by `test_lost_press` in `test_input_calls.py`. `test_script_push_while_pin_held` in `test_holo.py` uses it too, with the push pin held |
-| `input_gpio` | Prints each input event with the held push and the list dial angle, skips the long push and the click, and ends at a `PIP_EV_MODE` event, for `test_input_gpio.py` |
+| `input_gpio` | Prints each input event with the held push and the angles of the three dials of the ABI, skips the long push and the click, and ends at a `PIP_EV_MODE` event, for `test_input_gpio.py` |
 | `blank_end` | Blanks the screen with `power`, then exits with status 7 on a press of the push or faults on a dial event, for `test_boot_scroll.py` |
 | `audio_*` | The audio calls and `sample`, and sounds the kernel must stop at exit |
 | `levels_*` | `levels_kinds` reads the five levels into one marker and plays a 40 ms tone of each kind. The others: a kernel click under a radio ROM, `sound_store`, and `sound_store` with the card gone |
@@ -446,7 +446,7 @@ The boot log, exact:
 @RC stage=pipos ev=mmu on=1
 @RC stage=pipos ev=heap base=0x0006f8d0 size=3737392
 @RC stage=pipos ev=tick hz=100
-@RC stage=pipos ev=input gpio=0 serial=0 mini=0 script=0
+@RC stage=pipos ev=input gpio=0 dials=4 serial=0 mini=0 script=0
 @RC stage=pipos ev=audio_init rc=0 backend=pwm probe=ok
 @RC stage=pipos ev=clock rtc=absent time=unset
 @RC stage=pipos ev=card rc=ok
@@ -490,7 +490,7 @@ Key lines:
 
 - `ev=boot ... board_rev=0x009000c1 entry_mode=svc`: the firmware started the kernel on a Zero W 1.1.
 - `ev=mmu on=1`: the MMU enable bit was set after `mmu_enable()`.
-- `ev=input gpio=0 serial=0 mini=0 script=0`: each input backend's start returned 0, which is success.
+- `ev=input gpio=0 dials=4 serial=0 mini=0 script=0`: each input backend's start returned 0, which is success. `dials` is the count of encoders the kernel asked for.
 - `ev=audio_init rc=0 backend=pwm probe=ok`: the PWM registers answered and kept a write.
 - `ev=mount part=0 type=0x0b ... marker=1`: the kernel mounted MBR slot 0, FAT32, and found a Pip-OS file on it.
 - `ev=rom rc=ok` and `ev=jump entry=0x00400000`: the ROM passed the check and the kernel entered it.

@@ -131,10 +131,10 @@ After a change to the parameters, run `make sound-table` and commit the three fi
 
 ## Control pins
 
-`kernel/robco_config.h` sets the GPIO pins of the list knob, its push and the six old buttons with `PIPOS_PIN_*` macros. The six old buttons reach no image. Override one on the command line:
+`kernel/robco_config.h` sets the GPIO pins of the four encoders and the list push with `PIPOS_PIN_LIST_A`, `PIPOS_PIN_LIST_B`, `PIPOS_PIN_LIST_PUSH`, `PIPOS_PIN_SUB_A`, `PIPOS_PIN_SUB_B`, `PIPOS_PIN_TUNE_A`, `PIPOS_PIN_TUNE_B`, `PIPOS_PIN_VOL_A` and `PIPOS_PIN_VOL_B`, and the transitions per detent of each with `PIPOS_LIST_PER_DETENT`, `PIPOS_SUB_PER_DETENT`, `PIPOS_TUNE_PER_DETENT` and `PIPOS_VOL_PER_DETENT`. Override one on the command line:
 
 ```sh
-make CI=1 EXTRA_CFLAGS=-DPIPOS_PIN_DIAL_PUSH=19
+make CI=1 EXTRA_CFLAGS=-DPIPOS_PIN_LIST_PUSH=19
 ```
 
 Run `make clean` first so every file sees the new value.
