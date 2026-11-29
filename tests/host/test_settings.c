@@ -601,3 +601,211 @@ TEST(system_sound_wins_over_the_old_name)
     CHECK_STR(is.text[0], "badvalue audio.system_sound 2");
     CHECK_EQ(s.system_sound, 1);
 }
+
+/* [input]: the three control settings. */
+static int input_ok(const char *text, pipos_settings_t *s, issues_t *is)
+{
+    unsigned line = 0;
+
+    return parse(text, s, is, &line) == 0 && is->count == 0;
+}
+
+static int input_bad(const char *text, pipos_settings_t *s, issues_t *is)
+{
+    unsigned line = 0;
+
+    return parse(text, s, is, &line) == 0 && is->count == 1;
+}
+
+TEST(input_defaults)
+{
+    pipos_settings_t s;
+
+    pipos_settings_default(&s);
+    CHECK_EQ(s.long_push_ms, 600);
+    CHECK_EQ(s.power_hold_ms, 3000);
+    CHECK_EQ(s.volume_step, 5);
+}
+
+TEST(input_every_key)
+{
+    pipos_settings_t s;
+    issues_t is;
+
+    CHECK(input_ok("[input]\nlong_push_ms = 900\npower_hold_ms = 5000\nvolume_step = 10\n",
+                   &s, &is));
+    CHECK_EQ(s.long_push_ms, 900);
+    CHECK_EQ(s.power_hold_ms, 5000);
+    CHECK_EQ(s.volume_step, 10);
+    CHECK_EQ(s.scheme, CONSOLE_SCHEME_GREEN);
+    CHECK_EQ(s.volume, 100);
+    CHECK_EQ(s.beep, 1);
+    CHECK_EQ(s.levels[PIPOS_SND_RADIO], 30);
+}
+
+TEST(input_long_push_edges)
+{
+    pipos_settings_t s;
+    issues_t is;
+
+    CHECK(input_ok("[input]\nlong_push_ms = 300\n", &s, &is));
+    CHECK_EQ(s.long_push_ms, 300);
+    CHECK(input_ok("[input]\nlong_push_ms = 2000\n", &s, &is));
+    CHECK_EQ(s.long_push_ms, 2000);
+    CHECK(input_bad("[input]\nlong_push_ms = 299\n", &s, &is));
+    CHECK_EQ(s.long_push_ms, 600);
+    CHECK(input_bad("[input]\nlong_push_ms = 2001\n", &s, &is));
+    CHECK_EQ(s.long_push_ms, 600);
+}
+
+TEST(input_power_hold_edges)
+{
+    pipos_settings_t s;
+    issues_t is;
+
+    CHECK(input_ok("[input]\npower_hold_ms = 0\n", &s, &is));
+    CHECK_EQ(s.power_hold_ms, 0);
+    CHECK(input_ok("[input]\npower_hold_ms = 1000\n", &s, &is));
+    CHECK_EQ(s.power_hold_ms, 1000);
+    CHECK(input_ok("[input]\npower_hold_ms = 10000\n", &s, &is));
+    CHECK_EQ(s.power_hold_ms, 10000);
+    CHECK(input_bad("[input]\npower_hold_ms = 1\n", &s, &is));
+    CHECK_EQ(s.power_hold_ms, 3000);
+    CHECK(input_bad("[input]\npower_hold_ms = 999\n", &s, &is));
+    CHECK_EQ(s.power_hold_ms, 3000);
+    CHECK(input_bad("[input]\npower_hold_ms = 10001\n", &s, &is));
+    CHECK_EQ(s.power_hold_ms, 3000);
+}
+
+TEST(input_volume_step_edges)
+{
+    pipos_settings_t s;
+    issues_t is;
+
+    CHECK(input_ok("[input]\nvolume_step = 1\n", &s, &is));
+    CHECK_EQ(s.volume_step, 1);
+    CHECK(input_ok("[input]\nvolume_step = 25\n", &s, &is));
+    CHECK_EQ(s.volume_step, 25);
+    CHECK(input_bad("[input]\nvolume_step = 0\n", &s, &is));
+    CHECK_EQ(s.volume_step, 5);
+    CHECK(input_bad("[input]\nvolume_step = 26\n", &s, &is));
+    CHECK_EQ(s.volume_step, 5);
+}
+
+TEST(input_text_is_no_number)
+{
+    static const char *const keys[] = { "long_push_ms", "power_hold_ms", "volume_step" };
+    static const char *const values[] = { "", "600ms", "-1" };
+    pipos_settings_t s;
+    issues_t is;
+    char text[64];
+    unsigned k;
+    unsigned v;
+
+    for (k = 0; k < 3; k++) {
+        for (v = 0; v < 3; v++) {
+            snprintf(text, sizeof(text), "[input]\n%s =%s%s\n", keys[k], v ? " " : "",
+                     values[v]);
+            CHECK(input_bad(text, &s, &is));
+            CHECK_EQ(s.long_push_ms, 600);
+            CHECK_EQ(s.power_hold_ms, 3000);
+            CHECK_EQ(s.volume_step, 5);
+        }
+    }
+}
+
+TEST(input_bad_value_is_reported)
+{
+    pipos_settings_t s;
+    issues_t is;
+    unsigned line = 0;
+
+    CHECK_EQ(parse("[input]\nlong_push_ms = 1\npower_hold_ms = 500\nvolume_step = 26\n",
+                   &s, &is, &line), 0);
+    CHECK_EQ(is.count, 3);
+    CHECK_STR(is.text[0], "badvalue input.long_push_ms 2");
+    CHECK_STR(is.text[1], "badvalue input.power_hold_ms 3");
+    CHECK_STR(is.text[2], "badvalue input.volume_step 4");
+    CHECK_EQ(s.long_push_ms, 600);
+    CHECK_EQ(s.power_hold_ms, 3000);
+    CHECK_EQ(s.volume_step, 5);
+}
+
+TEST(input_bad_line_keeps_the_good_one)
+{
+    pipos_settings_t s;
+    issues_t is;
+    unsigned line = 0;
+
+    CHECK_EQ(parse("[input]\nlong_push_ms = 900\npower_hold_ms = 0\nvolume_step = 10\n"
+                   "long_push_ms = 5\npower_hold_ms = 5\nvolume_step = 50\n",
+                   &s, &is, &line), 0);
+    CHECK_EQ(is.count, 3);
+    CHECK_STR(is.text[0], "badvalue input.long_push_ms 5");
+    CHECK_EQ(s.long_push_ms, 900);
+    CHECK_EQ(s.power_hold_ms, 0);
+    CHECK_EQ(s.volume_step, 10);
+}
+
+TEST(input_later_key_wins)
+{
+    pipos_settings_t s;
+    issues_t is;
+
+    CHECK(input_ok("[input]\nvolume_step = 10\nvolume_step = 20\n"
+                   "long_push_ms = 900\nlong_push_ms = 1200\n"
+                   "power_hold_ms = 0\npower_hold_ms = 4000\n", &s, &is));
+    CHECK_EQ(s.volume_step, 20);
+    CHECK_EQ(s.long_push_ms, 1200);
+    CHECK_EQ(s.power_hold_ms, 4000);
+}
+
+TEST(input_sections)
+{
+    pipos_settings_t s;
+    issues_t is;
+
+    CHECK(input_bad("[audio]\nvolume_step = 7\n", &s, &is));
+    CHECK_STR(is.text[0], "unknown audio.volume_step 2");
+    CHECK_EQ(s.volume_step, 5);
+    CHECK_EQ(s.volume, 100);
+    CHECK(input_bad("[display]\nlong_push_ms = 900\n", &s, &is));
+    CHECK_STR(is.text[0], "unknown display.long_push_ms 2");
+    CHECK_EQ(s.long_push_ms, 600);
+    CHECK(input_bad("[input]\nvolume = 5\n", &s, &is));
+    CHECK_STR(is.text[0], "unknown input.volume 2");
+    CHECK_EQ(s.volume, 100);
+    CHECK_EQ(s.volume_step, 5);
+}
+
+TEST(input_syntax_error_applies_nothing)
+{
+    pipos_settings_t s;
+    issues_t is;
+    unsigned line = 0;
+
+    CHECK_EQ(parse("[input]\nlong_push_ms = 900\npower_hold_ms = 0\nvolume_step = 10\n"
+                   "not a key line\n", &s, &is, &line), INI_ERR_SYNTAX);
+    CHECK_EQ(line, 5);
+    CHECK_EQ(s.long_push_ms, 600);
+    CHECK_EQ(s.power_hold_ms, 3000);
+    CHECK_EQ(s.volume_step, 5);
+}
+
+TEST(input_and_other_sections)
+{
+    pipos_settings_t s;
+    issues_t is;
+
+    CHECK(input_ok("[display]\nscheme = amber\nline_delay_ms = 150\n"
+                   "[input]\nlong_push_ms = 900\npower_hold_ms = 0\nvolume_step = 10\n"
+                   "[audio]\nvolume = 40\nsfx = 20\nbeep = off\n", &s, &is));
+    CHECK_EQ(s.scheme, CONSOLE_SCHEME_AMBER);
+    CHECK_EQ(s.line_delay_ms, 150);
+    CHECK_EQ(s.volume, 40);
+    CHECK_EQ(s.levels[PIPOS_SND_SFX], 20);
+    CHECK_EQ(s.beep, 0);
+    CHECK_EQ(s.long_push_ms, 900);
+    CHECK_EQ(s.power_hold_ms, 0);
+    CHECK_EQ(s.volume_step, 10);
+}
