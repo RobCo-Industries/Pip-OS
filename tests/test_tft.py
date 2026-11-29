@@ -28,8 +28,8 @@ from hosttiming import judge_stream, judged
 from panelsends import (FULL_BYTES, H, W, Sends, both_sends, end_sends, judged_sends,
                         panic_sends, restore_sends, window_sends)
 
-from pipos_helpers import (TIMEOUT, assert_rom_checks, booted, config, config_issues, dump,
-                           make_card, no_exception, one, pipos_markers, press, rom_markers,
+from pipos_helpers import (TIMEOUT, assert_rom_checks, booted, click, config, config_issues,
+                           dump, make_card, no_exception, one, pipos_markers, rom_markers,
                            screenshot, script, wait_markers)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -197,11 +197,11 @@ def test_both_panel_matches_hdmi(board, tft_build, test_rom, test_holo, tmp_path
             assert (disp["backend"], disp["tft"]) == ("both", "absent"), disp
             assert_panel_is_hdmi(vm, model, tmp_path)
             for n in range(1, 5):
-                press(vm, "select")
+                click(vm)
                 wait_rom(vm, "shown", n + 1)
                 if n == 2:
                     assert_panel_is_hdmi(vm, model, tmp_path)
-            press(vm, "select")
+            click(vm)
             vm.wait_for("@RC stage=pipos ev=rom_exit", timeout=TIMEOUT)
             assert_rom_checks(vm, ["holo", "off", "on"])
             no_exception(vm)
@@ -272,7 +272,7 @@ def test_rotation_0_sends_only_the_visible_window(board, tft_build, test_rom, tm
         with boot(image, board, sd=sd, serial2=True, timeout=TIMEOUT) as vm:
             wait_rom(vm, "shown", 1)
             for n in range(1, 3):
-                press(vm, "select")
+                click(vm)
                 wait_rom(vm, "shown", n + 1)
             img = screenshot(vm, tmp_path)
             view = panel_view(vm, model, rotation=0)
@@ -296,9 +296,9 @@ def test_panic_wakes_a_blanked_panel(board, tft_build, test_rom, tmp_path, need_
         with boot(image, board, sd=sd, serial2=True, timeout=TIMEOUT) as vm:
             wait_rom(vm, "shown", 1)
             for n in range(1, 3):
-                press(vm, "select")
+                click(vm)
                 wait_rom(vm, "shown", n + 1)
-            press(vm, "select")
+            click(vm)
             wait_rom(vm, "dark", 1)
             assert_rom_checks(vm, ["off"])
             assert screenshot(vm, tmp_path).getcolors() == [(640 * 480, (0, 0, 0))]
@@ -326,9 +326,9 @@ def test_boot_text_wakes_a_blanked_panel(board, tft_build, test_rom, tmp_path, n
             vm.wait_for("ev=scroll", timeout=TIMEOUT)
             wait_rom(vm, "shown", 1)
             for n in range(1, 3):
-                press(vm, "select")
+                click(vm)
                 wait_rom(vm, "shown", n + 1)
-            press(vm, "select")
+            click(vm)
             wait_rom(vm, "dark", 1)
             assert screenshot(vm, tmp_path).getcolors() == [(640 * 480, (0, 0, 0))]
             vm.script("kill", timeout=TIMEOUT)
@@ -354,9 +354,9 @@ def test_typing_off_wakes_a_blanked_panel(board, tft_build, test_rom, tmp_path, 
         with boot(image, board, sd=sd, serial2=True, timeout=TIMEOUT) as vm:
             wait_rom(vm, "shown", 1)
             for n in range(1, 3):
-                press(vm, "select")
+                click(vm)
                 wait_rom(vm, "shown", n + 1)
-            press(vm, "select")
+            click(vm)
             wait_rom(vm, "dark", 1)
             assert screenshot(vm, tmp_path).getcolors() == [(640 * 480, (0, 0, 0))]
             vm.script("kill", timeout=TIMEOUT)
@@ -382,7 +382,7 @@ def test_boot_text_after_a_rom_is_one_frame(board, tft_build, test_rom, tmp_path
             vm.wait_for("ev=scroll", timeout=TIMEOUT)
             wait_rom(vm, "shown", 1)
             vm.script("kill", timeout=TIMEOUT)
-            press(vm, "select")  # the kill lands when the ROM's wait returns
+            click(vm)  # the kill lands when the ROM's wait returns
             vm.wait_for("ev=ready", timeout=TIMEOUT)
             # The panel model shows the text, read back from the bytes sent.
             view = panel_view(vm, model)
