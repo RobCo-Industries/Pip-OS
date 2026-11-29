@@ -426,7 +426,7 @@ Every marker is one line on the PL011 that starts with `@RC stage=pipos`. The fo
 | `halt` | none | `power(1)`, right before the halt |
 | `error` | `code=umode rc` | `umode_run()` refused the ROM or holotape task |
 | `ready` | `rom` | The kernel is in its main loop. `rom=1` when the ROM passed the check. |
-| `key` | `type src code value` | One input event, also while an image runs. `type` is `key`, `dial` or `char`. `src` is `gpio`, `serial` or `script`. |
+| `key` | `type src code value` | One input event, also while an image runs. `type` is `key`, `dial`, `switch` or `char`. A `switch` event has the switch index as `code` and its position as `value`, and reaches no image. `src` is `gpio`, `gpiox`, `serial` or `script`. |
 | `screen`, `screen_end` | `cols rows cx cy scheme` | Screen dump |
 | `panic` | `msg` | Fatal kernel error |
 | `exception` | `type pc lr spsr ...` | A CPU exception in the kernel. Printed by RobCo-Core. |

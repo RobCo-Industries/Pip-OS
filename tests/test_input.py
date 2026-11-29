@@ -11,17 +11,18 @@ def keys(vm, src):
 def test_script_channel(board, kernel_image):
     with booted(kernel_image, board, serial2=True) as vm:
         vm.wait_for("ready\n", timeout=TIMEOUT, port=1)
-        for line in ("key up", "key select", "dial -2", "char x"):
+        for line in ("key up", "key select", "dial -2", "char x", "switch 0 2"):
             vm.send(line + "\n", port=1)
-        wait_markers(vm, "key", count=6, src="script")
+        wait_markers(vm, "key", count=7, src="script")
         assert keys(vm, "script") == [
             ("key", "up", "1"), ("key", "up", "0"),
             ("key", "select", "1"), ("key", "select", "0"),
             ("dial", "0", "-2"),
             ("char", str(ord("x")), "0"),
+            ("switch", "0", "2"),
         ], vm.serial
         replies = [line for line in vm.lines(port=1) if line.startswith(("ok", "err"))]
-        assert replies == ["ok"] * 4, vm.serial2
+        assert replies == ["ok"] * 5, vm.serial2
         no_exception(vm)
 
 

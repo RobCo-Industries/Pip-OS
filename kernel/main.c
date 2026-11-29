@@ -352,6 +352,7 @@ static const char *source_name(unsigned source)
     case INPUT_SRC_GPIO:   return "gpio";
     case INPUT_SRC_SERIAL: return "serial";
     case INPUT_SRC_SCRIPT: return "script";
+    case INPUT_SRC_GPIOX:  return "gpiox";
     default:               return "other";
     }
 }
@@ -367,6 +368,9 @@ static void report_event(const input_event_t *ev)
                  source_name(ev->source), name != NULL ? name : "unknown", (int)ev->value);
     } else if (ev->type == INPUT_EV_DIAL) {
         k_printf("@RC stage=" PIPOS_STAGE " ev=key type=dial src=%s code=%u value=%d\n",
+                 source_name(ev->source), (unsigned)ev->code, (int)ev->value);
+    } else if (ev->type == INPUT_EV_SWITCH) {
+        k_printf("@RC stage=" PIPOS_STAGE " ev=key type=switch src=%s code=%u value=%d\n",
                  source_name(ev->source), (unsigned)ev->code, (int)ev->value);
     } else {
         k_printf("@RC stage=" PIPOS_STAGE " ev=key type=char src=%s code=%u value=%d\n",
