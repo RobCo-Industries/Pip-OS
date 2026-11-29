@@ -12,7 +12,7 @@
 #define KERNEL_ADDR     0x00008000u
 #define PERIPH_BCM2835  0x20000000u
 #define PERIPH_BCM2836  0x3F000000u
-#define SEQ_EVENTS      20
+#define SEQ_EVENTS      23
 #define BUSY_MS         2000    /* the test's bytes reach the UARTs meanwhile */
 #define HELD_MS         250     /* the test holds the event back 300 ms */
 
@@ -132,14 +132,14 @@ static void sequence(void)
     }
     rt_check("seq_rc", all);
     /*
-     * List: 2 at boot, then up -1, down +1 and "dial 3": 2 - 1 + 1 + 3 = 5
-     * detents, 75 degrees. Submenu: left -1, right +1 and "dial 1 -2":
-     * -1 + 1 - 2 = -2, 330 degrees. Tuner: "[" -1, "]" +1 and "dial 2 5":
-     * -1 + 1 + 5 = 5, 75 degrees.
+     * List: 2 at boot, then up twice, down once and "dial 3": 2 - 2 + 1 + 3
+     * = 4 detents, 60 degrees. Submenu: left twice, right once and
+     * "dial 1 -2": -2 + 1 - 2 = -3, 315 degrees. Tuner: "[" twice, "]" once
+     * and "dial 2 5": -2 + 1 + 5 = 4, 60 degrees.
      */
-    rt_check_eq("dial_seq", pip_read_dial(PIP_DIAL_LIST), 75);
-    rt_check_eq("dial_sub_seq", pip_read_dial(PIP_DIAL_SUB), 330);
-    rt_check_eq("dial_tune_seq", pip_read_dial(PIP_DIAL_TUNE), 75);
+    rt_check_eq("dial_seq", pip_read_dial(PIP_DIAL_LIST), 60);
+    rt_check_eq("dial_sub_seq", pip_read_dial(PIP_DIAL_SUB), 315);
+    rt_check_eq("dial_tune_seq", pip_read_dial(PIP_DIAL_TUNE), 60);
     /* "switch 0 2", then "4" for position 3. "switch 0 7" is no position. */
     rt_check_eq("mode_seq", pip_read_mode(), 3);
     /* "key back" released the push after its long push. */
@@ -158,12 +158,12 @@ static void dial(void)
     phase("ph_dial");
     rt_check_eq("dial_back_rc", wait_one(&ev), 1);
     rt_check_eq("dial_back_value", ev.value, -10);
-    /* 5 after the sequence, then -10: -5 detents, 285 degrees. */
-    rt_check_eq("dial_back", pip_read_dial(PIP_DIAL_LIST), 285);
+    /* 4 after the sequence, then -10: -6 detents, 270 degrees. */
+    rt_check_eq("dial_back", pip_read_dial(PIP_DIAL_LIST), 270);
     phase("ph_dial2");
     rt_check_eq("dial_big_rc", wait_one(&ev), 1);
-    /* -5 + 1000000 = 999995, and 999995 % 24 = 11: 165 degrees. */
-    rt_check_eq("dial_big", pip_read_dial(PIP_DIAL_LIST), 165);
+    /* -6 + 1000000 = 999994, and 999994 % 24 = 10: 150 degrees. */
+    rt_check_eq("dial_big", pip_read_dial(PIP_DIAL_LIST), 150);
 }
 
 /*

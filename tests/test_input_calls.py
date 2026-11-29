@@ -52,12 +52,15 @@ EARLY = [("key", "select", "1"), ("key", "select", "0"), ("dial", "0", "2")]
 
 # Every development key and control line, kept and dropped mixed: f1,
 # "x", "ab", dial 3, a repeated position and position 7 reach no image.
-SEQ_LINES = ["key up", "key down", "key left", "key right", "key f1", "char x", "char [",
-             "char ]", "key select", "key dial_push", "text ab", "dial 3", "dial 1 -2",
+# One more "key up", "key left" and "char [" than their opposites, so each
+# dial's position counts the development keys.
+SEQ_LINES = ["key up", "key up", "key down", "key left", "key left", "key right", "key f1",
+             "char x", "char [", "char [", "char ]", "key select", "key dial_push", "text ab", "dial 3", "dial 1 -2",
              "dial 2 5", "switch 0 2", "switch 0 2", "char 4", "switch 0 7", "key back"]
 # (type, code, value): 1 button, 2 dial, 4 mode. Button values: 0 release,
 # 1 press, 2 long push, 3 click.
-SEQ_EVENTS = [(2, 0, -1), (2, 0, 1), (2, 1, -1), (2, 1, 1), (2, 2, -1), (2, 2, 1),
+SEQ_EVENTS = [(2, 0, -1), (2, 0, -1), (2, 0, 1), (2, 1, -1), (2, 1, -1), (2, 1, 1),
+              (2, 2, -1), (2, 2, -1), (2, 2, 1),
               (1, 0, 1), (1, 0, 0), (1, 0, 3), (1, 0, 1), (1, 0, 0), (1, 0, 3),
               (2, 0, 3), (2, 1, -2), (2, 2, 5), (4, 0, 2), (4, 0, 3),
               (1, 0, 1), (1, 0, 2), (1, 0, 0)]
