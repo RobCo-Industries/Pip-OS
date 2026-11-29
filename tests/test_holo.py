@@ -284,14 +284,14 @@ def test_state_handover(board, kernel_image, test_rom, test_holo, tmp_path, need
     })
     with boot(kernel_image, board, sd=sd, serial2=True, timeout=TIMEOUT) as vm:
         vm.wait_for("ev=want_keys", timeout=TIMEOUT, line=True)
-        for line in ("key left 1", "key left 0", "dial 3"):
+        for line in ("key dial_push 1", "key dial_push 0", "dial 3"):
             assert vm.script(line, timeout=TIMEOUT).status == "ok"
         vm.wait_for("ev=tape_drawn", timeout=TIMEOUT, line=True)
         during = state(vm)
         tape_img = screenshot(vm, tmp_path)
         assert vm.script("kill", timeout=TIMEOUT).status == "ok"
         vm.wait_for("ev=want_more", timeout=TIMEOUT, line=True)
-        assert vm.script("key right 1", timeout=TIMEOUT).status == "ok"
+        assert vm.script("key dial_push 1", timeout=TIMEOUT).status == "ok"
         vm.wait_for("ev=parked", timeout=TIMEOUT, line=True)
         after = state(vm)
         rom_img = screenshot(vm, tmp_path)

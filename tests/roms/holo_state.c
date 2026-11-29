@@ -25,11 +25,11 @@ int pip_main(const pipos_startup_t *startup)
     rt_check_eq("tone", pip_tone(440, 10000), 0);
     rt_check_eq("busy", pip_audio_status(), 1);
 
-    /* The test sends key left press, release, then 3 dial steps: all wait in the queue. */
-    dial = pip_read_dial();
+    /* The test sends a push, pressed and released, then 3 dial steps: all wait in the queue. */
+    dial = rt_dial();
     rt_begin("want_keys");
     rt_end();
-    while (pip_read_dial() == dial) {
+    while (rt_dial() == dial) {
         pip_sleep_ms(20);
     }
     rt_check("keys", 1);
