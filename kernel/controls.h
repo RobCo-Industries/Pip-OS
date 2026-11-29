@@ -176,6 +176,14 @@ unsigned pipos_ctl_power_poll(pipos_ctl_power_t *p, uint32_t now_ms, uint32_t po
 int32_t pipos_ctl_wheel_net(int32_t *seen, int32_t total);
 
 /*
+ * The wheel's look in a poll pass: 0 and *seen kept while `pending` events
+ * still wait in the library's queue, else pipos_ctl_wheel_net(). An event
+ * of the look takes the time now, and an older event that waits would be
+ * held to that later time. A turn made meanwhile stays in the total.
+ */
+int32_t pipos_ctl_wheel_look(int32_t *seen, int32_t total, unsigned pending);
+
+/*
  * Moves *master by net * step, kept in 0 to PIP_VOLUME_MAX. Returns 0 for
  * net 0, else 1, also at a limit.
  */

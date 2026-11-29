@@ -281,6 +281,14 @@ int32_t pipos_ctl_wheel_net(int32_t *seen, int32_t total)
     return (int32_t)d;
 }
 
+int32_t pipos_ctl_wheel_look(int32_t *seen, int32_t total, unsigned pending)
+{
+    if (pending != 0) {
+        return 0;
+    }
+    return pipos_ctl_wheel_net(seen, total);
+}
+
 int pipos_ctl_volume_turn(unsigned *master, int32_t net, unsigned step)
 {
     int64_t v;

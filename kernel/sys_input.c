@@ -123,11 +123,18 @@ static void sync_with_library(void)
     sync_switch();
 }
 
-/* An image start or end, after the waiting input: see pipos_ctl_push_image_change(). */
+static void wheel_look(void);
+
+/*
+ * An image start or end, after the waiting input: see
+ * pipos_ctl_push_image_change(). A wheel turn that waited moves the master
+ * here, with no image running, so no image gets its event.
+ */
 static void image_change(void)
 {
     pipos_ctl_push_image_change(&ctl.push, push_lib_down(), stamp_now(), ctl.long_push_ms);
     sync_switch();
+    wheel_look();
 }
 
 void pipos_input_event(const input_event_t *ev)
@@ -333,13 +340,14 @@ void pipos_input_image_end(int kind)
  * of dial 3, which holds the turns whose events wait or were dropped, and
  * the development keys taken so far. The master moves with or without an
  * image. Only a running image gets PIP_EV_SYSTEM, with the master after it,
- * also at a limit.
+ * also at a limit. The look waits while events wait in the library's
+ * queue: its event takes the time now, see pipos_ctl_wheel_look().
  */
 static void wheel_look(void)
 {
     uint32_t total = (uint32_t)input_dial_total(PIPOS_CTL_DIAL_VOLUME) +
                      (uint32_t)ctl.key_total[PIPOS_CTL_DIAL_VOLUME];
-    int32_t net = pipos_ctl_wheel_net(&ctl.wheel_seen, (int32_t)total);
+    int32_t net = pipos_ctl_wheel_look(&ctl.wheel_seen, (int32_t)total, input_pending());
     unsigned master;
 
     if (net == 0) {

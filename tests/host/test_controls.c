@@ -753,6 +753,21 @@ TEST(wheel_net)
     CHECK_EQ(seen == INT32_MIN, 1);
 }
 
+TEST(wheel_look_waits_for_the_queue)
+{
+    int32_t seen = 10;
+
+    /* Events wait: no look, and the turn stays in the total. */
+    CHECK_EQ(pipos_ctl_wheel_look(&seen, 13, 1), 0);
+    CHECK_EQ(seen, 10);
+    CHECK_EQ(pipos_ctl_wheel_look(&seen, 12, 32), 0);
+    CHECK_EQ(seen, 10);
+    /* The queue is empty: one net step for both turns. */
+    CHECK_EQ(pipos_ctl_wheel_look(&seen, 12, 0), 2);
+    CHECK_EQ(seen, 12);
+    CHECK_EQ(pipos_ctl_wheel_look(&seen, 12, 0), 0);
+}
+
 TEST(volume_master)
 {
     unsigned m = 50;
