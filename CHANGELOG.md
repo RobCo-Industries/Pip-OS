@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- Tests that are not about the buttons use only the dial and its push: `click()`, `turn()` and `abi_version()` in `pipos_testing`, and `RT_BTN_PUSH`, `rt_dial()` and `rt_wait_push()` in `tests/roms/rt.h`. The `blank_end`, `holo_slot` and `holo_state` ROMs and their tests follow, and the tests read the ABI version from `abi.h`. `test_rom.py` checks that any minor of the kernel's major runs and that another major is refused.
 - The built-in sound levels are now 30 for `radio`, 100 for `sfx`, 80 for `recordings` and 50 for `games`. The master stays 100. A long tune at full level is far louder than the short interface sounds. On a card with no level key and no `PIPOS.SET`, holotapes play 12 dB lower, radio tunes about 21 dB lower and recordings about 4 dB lower. Effects do not change. A card with a `PIPOS.SET` keeps the levels stored there. `tests/host/test_levels.c`, `tests/test_levels.py`, `tests/test_levels_file.py` and the new `levels_kinds` ROM check it. Not heard on a board.
 - The kernel starts the hardware random generator right after `ev=boot`, so it warms up during the boot. After the boot text and before any image runs, it reads one word, waits at most 3 s from the start of the generator in steps of 100 ms, drops the word and prints `ev=rng rc=<n> us=<n> wait_us=<n>`.
 - `rand` waits at most one tick period, 10 ms, for a word, then returns `-PIP_EIO`. A later call reads again, and the main-loop work waits no longer than one tick.
