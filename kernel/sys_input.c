@@ -67,14 +67,14 @@ static void queue_event(uint32_t type, uint32_t code, int32_t value, uint32_t t_
 }
 
 /* One control event: the push, a dial or the mode selector. */
-static void take(unsigned type, unsigned code, int32_t value, uint32_t t_ms)
+static void take(unsigned source, unsigned type, unsigned code, int32_t value, uint32_t t_ms)
 {
     pipos_ctl_ev_t out[PIPOS_CTL_PUSH_OUT_MAX];
     unsigned n;
     unsigned i;
 
     if (type == INPUT_EV_KEY && code == INPUT_KEY_DIAL_PUSH) {
-        n = pipos_ctl_push_key(&ctl.push, value, t_ms, ctl.long_push_ms, out);
+        n = pipos_ctl_push_key(&ctl.push, source, value, t_ms, ctl.long_push_ms, out);
         for (i = 0; i < n; i++) {
             queue_event(PIP_EV_BUTTON, PIP_BTN_PUSH, out[i].value, out[i].time_ms);
         }
@@ -104,7 +104,7 @@ static void sync_switch(void)
     int pos = input_switch_pos(0);
 
     if (pipos_ctl_switch_seen(&ctl.seen_switch, pos)) {
-        take(INPUT_EV_SWITCH, 0, pos, stamp_now());
+        take(INPUT_SRC_GPIO, INPUT_EV_SWITCH, 0, pos, stamp_now());
     }
 }
 
@@ -141,7 +141,7 @@ void pipos_input_event(const input_event_t *ev)
         if (ev->type == INPUT_EV_SWITCH && ev->code == 0) {
             (void)pipos_ctl_switch_seen(&ctl.seen_switch, ev->value);
         }
-        take(ev->type, ev->code, ev->value, t);
+        take(ev->source, ev->type, ev->code, ev->value, t);
         return;
     default:
         break;
@@ -150,14 +150,14 @@ void pipos_input_event(const input_event_t *ev)
         if (a.code < INPUT_DIAL_COUNT) {
             ctl.key_total[a.code] += a.value;
         }
-        take(INPUT_EV_DIAL, a.code, a.value, t);
+        take(ev->source, INPUT_EV_DIAL, a.code, a.value, t);
     } else if (a.type == INPUT_EV_SWITCH) {
         /*
          * The queue drops its oldest events first, so a switch event it
          * dropped is older than this key: the library's position is seen.
          */
         (void)pipos_ctl_switch_seen(&ctl.seen_switch, input_switch_pos(0));
-        take(INPUT_EV_SWITCH, 0, a.value, t);
+        take(ev->source, INPUT_EV_SWITCH, 0, a.value, t);
     } else if (a.code == INPUT_KEY_DIAL_PUSH) {
         pipos_ctl_ev_t out[PIPOS_CTL_TAP_OUT_MAX];
         unsigned n = a.gesture == PIPOS_CTL_TAP

@@ -17,6 +17,7 @@ void pipos_ctl_push_init(pipos_ctl_push_t *p)
     p->long_sent = 0;
     p->dead = 0;
     p->key_hold = 0;
+    p->owner = PIPOS_CTL_OWNER_NONE;
     p->press_ms = 0;
 }
 
@@ -27,11 +28,40 @@ static unsigned put(pipos_ctl_ev_t *out, unsigned n, int32_t value, uint32_t t)
     return n + 1;
 }
 
-unsigned pipos_ctl_push_key(pipos_ctl_push_t *p, int32_t value, uint32_t t_ms,
-                            uint32_t long_push_ms, pipos_ctl_ev_t out[PIPOS_CTL_PUSH_OUT_MAX])
+/* Ends the press: a click, a long push found late or a release alone. */
+static unsigned end_press(pipos_ctl_push_t *p, uint32_t t_ms, uint32_t long_push_ms,
+                          pipos_ctl_ev_t out[PIPOS_CTL_PUSH_OUT_MAX])
 {
     unsigned n = 0;
 
+    p->down = 0;
+    p->key_hold = 0;
+    p->owner = PIPOS_CTL_OWNER_NONE;
+    if (p->dead) {
+        p->dead = 0;
+        return 0;
+    }
+    if (p->long_sent) {
+        return put(out, 0, PIP_EV_RELEASE, t_ms);
+    }
+    if (held_ms(p->press_ms, t_ms) < long_push_ms) {
+        n = put(out, n, PIP_EV_RELEASE, t_ms);
+        return put(out, n, PIP_EV_CLICK, t_ms);
+    }
+    /* Detected late, at the release: stamped then, so no stamp goes back. */
+    n = put(out, n, PIP_EV_LONG, t_ms);
+    return put(out, n, PIP_EV_RELEASE, t_ms);
+}
+
+/* 1 when an event from source may end the press: its owner's, or any for a found press. */
+static int owned_by(const pipos_ctl_push_t *p, unsigned source)
+{
+    return p->owner == PIPOS_CTL_OWNER_FOUND || p->owner == source;
+}
+
+unsigned pipos_ctl_push_key(pipos_ctl_push_t *p, unsigned source, int32_t value, uint32_t t_ms,
+                            uint32_t long_push_ms, pipos_ctl_ev_t out[PIPOS_CTL_PUSH_OUT_MAX])
+{
     if (value == INPUT_PRESS) {
         if (p->down) {
             return 0; /* the first press keeps its time */
@@ -39,35 +69,22 @@ unsigned pipos_ctl_push_key(pipos_ctl_push_t *p, int32_t value, uint32_t t_ms,
         p->down = 1;
         p->long_sent = 0;
         p->dead = 0;
+        p->owner = (uint8_t)source;
         p->press_ms = t_ms;
         return put(out, 0, PIP_EV_PRESS, t_ms);
     }
+    if (!p->down || !owned_by(p, source)) {
+        return 0; /* only the owner ends a press */
+    }
     if (value == INPUT_RELEASE) {
-        if (!p->down) {
-            return 0;
-        }
-        p->down = 0;
-        p->key_hold = 0; /* the push ends, and a synthetic hold with it */
-        if (p->dead) {
-            p->dead = 0;
-            return 0;
-        }
-        if (p->long_sent) {
-            return put(out, 0, PIP_EV_RELEASE, t_ms);
-        }
-        if (held_ms(p->press_ms, t_ms) < long_push_ms) {
-            n = put(out, n, PIP_EV_RELEASE, t_ms);
-            return put(out, n, PIP_EV_CLICK, t_ms);
-        }
-        /* Detected late, at the release: stamped then, so no stamp goes back. */
-        n = put(out, n, PIP_EV_LONG, t_ms);
-        return put(out, n, PIP_EV_RELEASE, t_ms);
+        return end_press(p, t_ms, long_push_ms, out);
     }
     if (value == INPUT_LOST) {
         /* The spec has no rule for a lost push: it sends nothing. */
         p->down = 0;
         p->dead = 0;
         p->key_hold = 0;
+        p->owner = PIPOS_CTL_OWNER_NONE;
     }
     return 0;
 }
@@ -80,7 +97,7 @@ unsigned pipos_ctl_push_hold(pipos_ctl_push_t *p, uint32_t t_ms, uint32_t long_p
     if (p->down) {
         return 0;
     }
-    n = pipos_ctl_push_key(p, INPUT_PRESS, t_ms, long_push_ms, out);
+    n = pipos_ctl_push_key(p, PIPOS_CTL_OWNER_HOLD, INPUT_PRESS, t_ms, long_push_ms, out);
     p->key_hold = 1;
     return n;
 }
@@ -93,8 +110,8 @@ unsigned pipos_ctl_push_tap(pipos_ctl_push_t *p, uint32_t t_ms, uint32_t long_pu
     if (p->down) {
         return 0; /* the push has one owner: a tap never ends another's press */
     }
-    n = pipos_ctl_push_key(p, INPUT_PRESS, t_ms, long_push_ms, out);
-    return n + pipos_ctl_push_key(p, INPUT_RELEASE, t_ms, long_push_ms, out + n);
+    n = pipos_ctl_push_key(p, PIPOS_CTL_OWNER_KEY, INPUT_PRESS, t_ms, long_push_ms, out);
+    return n + end_press(p, t_ms, long_push_ms, out + n);
 }
 
 unsigned pipos_ctl_push_poll(pipos_ctl_push_t *p, uint32_t now_ms, uint32_t long_push_ms,
@@ -114,6 +131,7 @@ unsigned pipos_ctl_push_gone(pipos_ctl_push_t *p, uint32_t t_ms, pipos_ctl_ev_t 
     }
     p->down = 0;
     p->key_hold = 0;
+    p->owner = PIPOS_CTL_OWNER_NONE;
     if (p->dead) {
         p->dead = 0;
         return 0;
@@ -129,6 +147,7 @@ unsigned pipos_ctl_push_found(pipos_ctl_push_t *p, uint32_t t_ms, pipos_ctl_ev_t
     p->down = 1;
     p->long_sent = 0;
     p->dead = 0;
+    p->owner = PIPOS_CTL_OWNER_FOUND;
     p->press_ms = t_ms;
     return put(out, 0, PIP_EV_PRESS, t_ms);
 }
@@ -164,7 +183,7 @@ unsigned pipos_ctl_push_tick(pipos_ctl_push_t *p, int lib_down, uint32_t now_ms,
         return 0;
     }
     /* After a long push the release makes one event. */
-    if (p->key_hold && pipos_ctl_push_key(p, INPUT_RELEASE, now_ms, long_push_ms, rel) != 0) {
+    if (p->key_hold && end_press(p, now_ms, long_push_ms, rel) != 0) {
         out[1] = rel[0];
         return 2;
     }
@@ -177,7 +196,7 @@ void pipos_ctl_push_image_change(pipos_ctl_push_t *p, int lib_down, uint32_t t_m
     pipos_ctl_ev_t out[PIPOS_CTL_PUSH_OUT_MAX];
 
     if (p->key_hold) {
-        (void)pipos_ctl_push_key(p, INPUT_RELEASE, t_ms, long_push_ms, out);
+        (void)end_press(p, t_ms, long_push_ms, out);
     }
     (void)pipos_ctl_push_repair(p, lib_down, t_ms, out);
     pipos_ctl_push_image(p);

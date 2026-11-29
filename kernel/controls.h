@@ -22,6 +22,12 @@
 #define PIPOS_CTL_PUSH_OUT_MAX  2       /* events one key value of the push can make */
 #define PIPOS_CTL_TAP_OUT_MAX   3       /* events a synthetic tap can make */
 
+/* The owners of a press of the push that are no library source. */
+#define PIPOS_CTL_OWNER_NONE    0xFFu   /* the push is up */
+#define PIPOS_CTL_OWNER_FOUND   0xFEu   /* the lost-press repair: the source is not known */
+#define PIPOS_CTL_OWNER_HOLD    0xFDu   /* a development key for a long push */
+#define PIPOS_CTL_OWNER_KEY     0xFCu   /* a development key for a tap */
+
 /* The list push. */
 typedef struct pipos_ctl_ev {
     int32_t value;      /* PIP_EV_RELEASE, PIP_EV_PRESS, PIP_EV_LONG or PIP_EV_CLICK */
@@ -33,6 +39,7 @@ typedef struct pipos_ctl_push {
     uint8_t long_sent;  /* its PIP_EV_LONG went out */
     uint8_t dead;       /* it was down at an image start or end: it sends nothing more */
     uint8_t key_hold;   /* a development key holds it: see pipos_ctl_push_hold() */
+    uint8_t owner;      /* who started the press: an INPUT_SRC_* or a PIPOS_CTL_OWNER_* */
     uint32_t press_ms;  /* the stamp of the press */
 } pipos_ctl_push_t;
 
@@ -44,16 +51,21 @@ void pipos_ctl_push_init(pipos_ctl_push_t *p);
  * long push, never both. The spec has no rule for a lost push, since it
  * sits on a pin of the board: INPUT_LOST ends the press and sends nothing.
  * A long push found at a release that no poll saw first goes out before
- * the release, both with the release's stamp. A release or a loss also
- * ends a synthetic hold: the push has one owner.
+ * the release, both with the release's stamp. A press has one owner:
+ * source, the library source that started it. While the push is down, a
+ * press from any source does nothing, and a release or a loss ends it only
+ * from its owner. A press found by pipos_ctl_push_found() has no known
+ * owner: the first release or loss from any source ends it. Nothing here
+ * ends a synthetic hold.
  */
-unsigned pipos_ctl_push_key(pipos_ctl_push_t *p, int32_t value, uint32_t t_ms,
+unsigned pipos_ctl_push_key(pipos_ctl_push_t *p, unsigned source, int32_t value, uint32_t t_ms,
                             uint32_t long_push_ms, pipos_ctl_ev_t out[PIPOS_CTL_PUSH_OUT_MAX]);
 
 /*
  * A development key that stands for a long push: a press that the push
  * owns as a synthetic hold, so read_buttons shows it. Does nothing while
- * the push is down. The hold ends with the push, at whatever release ends it.
+ * the push is down. Library events never end the hold: it ends by its own
+ * time, with its long push and its release, see pipos_ctl_push_tick().
  */
 unsigned pipos_ctl_push_hold(pipos_ctl_push_t *p, uint32_t t_ms, uint32_t long_push_ms,
                              pipos_ctl_ev_t out[PIPOS_CTL_PUSH_OUT_MAX]);

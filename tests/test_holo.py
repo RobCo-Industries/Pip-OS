@@ -12,7 +12,7 @@ import struct
 from harness.boot import boot, parse_markers
 from harness.pigpio import PiGpio
 
-from pipos_helpers import (TIMEOUT, _mtools, assert_rom_checks, booted, corrupt,
+from pipos_helpers import (TIMEOUT, _mtools, assert_rom_checks, booted, config, corrupt,
                            make_card, make_rom, no_exception, one, pipos_markers, reseal,
                            rom_markers, rom_one, screenshot)
 from test_rom import ARM1176_BOARDS, first_privileged_pc
@@ -366,6 +366,39 @@ def test_press_waiting_at_tape_end(board, kernel_image, test_rom, test_holo, tmp
         vm.wait_for("ev=rom_exit", timeout=TIMEOUT, line=True)
         no_exception(vm)
     assert_rom_checks(vm, ["launch", "down", "no_event", "up", "no_release"])
+    assert one(vm, "rom_exit")["status"] == "0", vm.serial
+
+
+def test_script_push_while_pin_held(board, kernel_image, test_rom, tmp_path, need_mtools):
+    """Only the source that started a press ends it.
+
+    The test drives the push pin down while the lost_press ROM spins, waits
+    for the kernel's marker of that press, then sends "key dial_push" on the
+    script channel: a press and a release from another source. The ROM must
+    get one press, one long push after the hold time of 1 s and, once the
+    pin goes up, one release, with no click.
+    """
+    sd = make_card(tmp_path / "sd.img", {
+        ROM: test_rom("lost_press"),
+        "PIPBOY/PIPOS.CFG": config(beep="no", extra="[input]\nlong_push_ms = 1000\n")})
+    lines = list(GPIO_PINS.values())
+    with booted(kernel_image, board, sd=sd, wait="jump", qtest=True, gpio_high=lines) as vm:
+        io = PiGpio(vm, board, names=GPIO_PINS)
+        vm.wait_for("@RC stage=testrom ev=ph_spin", timeout=TIMEOUT, line=True)
+        io.press("dial_push")
+        vm.wait_for("ev=key type=key src=gpio code=dial_push value=1", timeout=TIMEOUT,
+                    line=True)
+        assert vm.script("key dial_push", timeout=TIMEOUT).status == "ok"
+        vm.wait_for("@RC stage=testrom ev=ph_long", timeout=TIMEOUT, line=True)
+        io.release("dial_push")
+        vm.wait_for("@RC stage=testrom ev=ph_next", timeout=TIMEOUT, line=True)
+        assert vm.script("dial -1", timeout=TIMEOUT).status == "ok"
+        vm.wait_for("ev=rom_exit", timeout=TIMEOUT, line=True)
+        no_exception(vm)
+    got = rom_one(vm, "round")
+    # 2, 3, 1: PIP_EV_PRESS, PIP_EV_LONG and PIP_EV_RELEASE, each plus 1.
+    assert got["seq"] == "231", (got, vm.serial)
+    assert int(got["held"]) >= 1000, got
     assert one(vm, "rom_exit")["status"] == "0", vm.serial
 
 
