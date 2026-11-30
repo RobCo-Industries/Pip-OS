@@ -487,7 +487,11 @@ static void ask_mode(int pos)
     start = pip_ticks_ms();
     while (next_event(&ev, start, PROMPT_MS)) {
         if (ev.type == PIP_EV_MODE && ev.value == pos) {
-            ck_eq(modes[pos].name, pip_read_mode(), pos);
+            if (ev.code != 0) {
+                ck(modes[pos].name, 0); /* a mode event carries code 0 */
+            } else {
+                ck_eq(modes[pos].name, pip_read_mode(), pos);
+            }
             return;
         }
     }
