@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- The runner ROM prints `result=mode rc=-43` for a tape that the mode selector ended. Before, it printed `result=error rc=-43`. `test_mode_selector_ends_the_tape` in `tests/test_runner.py` checks it with the new tape `run_spin`.
 - RobCo-Core moves to `2883d6c`. Its specs now say that Pip-OS implements ABI 2.0 and reads every Pip-Boy control in QEMU, that the Pip-Boy board fits a TCA9554, the twin of the PCA9554 with the same registers, and that the runner's result table gains `mode` for `-PIP_ECANCELED`, -43. No library code changes.
 - The kernel version is 8.0.0, and `sys_info` reports `0x00080000`. The major rises because an image built for 7.1.0 no longer loads. The first boot line keeps its fixed text `V7.1.0.8`.
 - The sample `boot/PIPOS.CFG` shows the three `[input]` keys as comments at their built-in values. `test_the_sample_keys_are_the_built_in_values` checks them.

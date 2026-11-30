@@ -19,7 +19,7 @@ import pytest
 
 from harness.sdimage import make_sd_image
 
-from pipos_helpers import _mtools, booted, corrupt, no_exception, one
+from pipos_helpers import READY, TIMEOUT, _mtools, booted, corrupt, mode, no_exception, one
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PART_OFFSET = 2048 * 512
@@ -41,7 +41,7 @@ def runner_cfg(name):
 NAME = r"[\x21-\x7e]{1,12}"
 KEY = r"[0-9a-f]{16}"
 RC = r"-?[0-9]{1,10}"
-RESULT = r"exit|fault|missing|bad|io|eject|error|config"
+RESULT = r"exit|fault|missing|bad|io|eject|mode|error|config"
 RUN_LINE = re.compile(rf"@RC stage=runner ev=run tape=(?P<tape>{NAME}) key=(?P<key>{KEY})")
 DONE_KEY = re.compile(rf"@RC stage=runner ev=done result=(?P<result>{RESULT}) rc=(?P<rc>{RC})"
                       rf" key=(?P<key>{KEY})")
@@ -216,6 +216,28 @@ def test_card_read_error(board, kernel_image, test_holo, tmp_path, need_mtools):
     key = RUN_LINE.fullmatch(ours[0])["key"]
     done = f"@RC stage=runner ev=done result=io rc=-5 key={key}"
     assert ours == [ours[0], done], lines
+    assert_done_then_ready(lines, done)
+    assert rom_exit["status"] == "1"
+
+
+def test_mode_selector_ends_the_tape(board, kernel_image, test_holo, tmp_path, need_mtools):
+    """A tape that still runs 1000 ms after the mode selector moved ends,
+    and the runner prints result=mode rc=-43."""
+    sd = sim_card(tmp_path / "sd.img", kernel_image, runner_cfg(TAPE), test_holo("run_spin"))
+    with booted(kernel_image, board, sd=sd, wait="jump") as vm:
+        vm.wait_for("tape: spin", timeout=TIMEOUT, line=True)
+        mode(vm, 2)
+        vm.wait_for(READY, timeout=TIMEOUT)
+        lines = vm.lines()
+        no_exception(vm)
+        kill = one(vm, "holo_kill")
+        rom_exit = one(vm, "rom_exit")
+    assert kill["reason"] == "mode", lines
+    ours = runner_lines(lines)
+    key = RUN_LINE.fullmatch(ours[0])["key"]
+    done = f"@RC stage=runner ev=done result=mode rc=-43 key={key}"
+    assert ours == [ours[0], done], lines
+    assert read_run(lines) == (("done", done), key)
     assert_done_then_ready(lines, done)
     assert rom_exit["status"] == "1"
 
