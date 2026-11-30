@@ -37,6 +37,18 @@ def pytest_ignore_collect(collection_path, config):
     return None
 
 
+def pytest_collection_modifyitems(config, items):
+    """A file named on the command line skips pytest_ignore_collect. Without
+    --sdk-zip, test_sdk_boot.py then skips each test instead of failing in
+    its package fixture."""
+    if config.getoption("--sdk-zip"):
+        return
+    skip = pytest.mark.skip(reason="test_sdk_boot.py needs --sdk-zip, the SDK package to boot")
+    for item in items:
+        if item.path.name == "test_sdk_boot.py":
+            item.add_marker(skip)
+
+
 def build_args(build_dir):
     """robco_build() arguments that build into build_dir and return its image."""
     path = os.path.join(ROOT, build_dir)
