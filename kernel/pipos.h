@@ -88,6 +88,13 @@ void pipos_input_flush(void);
 void pipos_input_settings(const pipos_settings_t *s);
 /* The kept position of the mode selector, or PIPOS_CTL_MODE_NONE. */
 int pipos_input_mode(void);
+/* The control expander answered at boot. Nothing clears it: PIP_HW_CONTROLS reads it. */
+void pipos_input_controls_found(void);
+int pipos_input_controls(void);
+/* Boot, no image: takes the selector's position at power-on, with no event. */
+void pipos_input_mode_boot(void);
+/* The expander's status after start_input(), so the poll reports a change. */
+void pipos_input_xpad_status(int status);
 
 /* screen.c: boot text on the screen console and the UART. */
 void pipos_screen_delay(uint32_t ms);

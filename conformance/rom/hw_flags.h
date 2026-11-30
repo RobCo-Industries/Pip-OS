@@ -50,10 +50,14 @@ static inline int conform_hw_audio_mid_ok(uint32_t hw_flags)
     return (hw_flags & PIP_HW_AUDIO_MID) == 0 || (hw_flags & PIP_HW_AUDIO) != 0;
 }
 
-/* Bit 1 and bits 5 to 31 are 0. Bit 3 is PIP_HW_TAPE, ABI 1.4. Bit 4 is PIP_HW_AUDIO_MID, ABI 1.5. */
+/*
+ * Bit 1 and bits 6 to 31 are 0. Bit 3 is PIP_HW_TAPE, ABI 1.4. Bit 4 is
+ * PIP_HW_AUDIO_MID, ABI 1.5. Bit 5 is PIP_HW_CONTROLS, ABI 2.0.
+ */
 static inline int conform_hw_reserved_ok(uint32_t hw_flags)
 {
-    return (hw_flags & ~(PIP_HW_RTC | PIP_HW_AUDIO | PIP_HW_TAPE | PIP_HW_AUDIO_MID)) == 0;
+    return (hw_flags & ~(PIP_HW_RTC | PIP_HW_AUDIO | PIP_HW_TAPE | PIP_HW_AUDIO_MID |
+                         PIP_HW_CONTROLS)) == 0;
 }
 
 /*

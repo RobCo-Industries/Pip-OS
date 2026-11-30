@@ -12,6 +12,7 @@
 #include <robco/datetime.h>
 #include <robco/fb.h>
 #include <robco/gpio.h>
+#include <robco/gpiox.h>
 #include <robco/i2c.h>
 #include <robco/input.h>
 #include <robco/irq.h>
@@ -177,6 +178,24 @@ static int script_command(int argc, char *argv[], input_script_reply_t *reply, v
         return pipos_slot_test_command(argc, argv, reply);
     }
 #endif
+#ifdef PIPOS_XPAD_TEST
+    /* Test builds: QEMU's expander always answers, so a test makes it lost. */
+    if (k_strcmp(argv[0], "xpad") == 0 && argc == 2) {
+        int rc;
+
+        if (k_strcmp(argv[1], "detach") == 0) {
+            rc = gpiox_detach(PIPOS_XPAD_CHIP);
+        } else if (k_strcmp(argv[1], "attach") == 0) {
+            rc = gpiox_attach(PIPOS_XPAD_CHIP, PIPOS_XPAD_ADDR);
+        } else {
+            reply->reason = "bad xpad command";
+            return -1;
+        }
+        k_snprintf(line, sizeof(line), "rc=%d\n", rc);
+        reply->write(line);
+        return 0;
+    }
+#endif
     if (k_strcmp(argv[0], "panic") == 0 && argc >= 2) {
         for (i = 1; i < argc; i++) {
             n += (size_t)k_snprintf(why + n, sizeof(why) - n, "%s%s", i > 1 ? " " : "",
@@ -191,12 +210,16 @@ static int script_command(int argc, char *argv[], input_script_reply_t *reply, v
     return -1;
 }
 
-static void start_input(void)
+/* `i2c` is the result of start_i2c(). */
+static void start_input(int i2c)
 {
     int mini = uart_mini_init(115200);
     int gpio = 0;
     int serial;
     int script = INPUT_ERR_NO_UART;
+    int xpad;
+    int xmode;
+    char xmode_s[8];
 
     /* input_init() sets INPUT_DROP_NEWEST: choose the policy after it. */
     input_init();
@@ -228,8 +251,31 @@ static void start_input(void)
     if (script == 0) {
         uart_mini_puts("ready\n");
     }
-    k_printf("@RC stage=" PIPOS_STAGE " ev=input gpio=%d dials=4 serial=%d mini=%d script=%d\n",
-             gpio, serial, mini, script);
+    /*
+     * The control expander, looked for once. Each call runs also when one
+     * before it failed: the start then finds no chip. The start reads the
+     * port at once, so the selector's position at power-on is known here.
+     */
+    (void)gpiox_attach(PIPOS_XPAD_CHIP, PIPOS_XPAD_ADDR);
+    (void)input_gpiox_add_switch(PIPOS_XPIN_MODE, PIP_MODE_COUNT);
+    (void)input_gpiox_add_button(PIPOS_XPIN_LIGHT, INPUT_KEY_LIGHT);
+    (void)input_gpiox_add_button(PIPOS_XPIN_POWER, INPUT_KEY_POWER);
+    xpad = input_gpiox_start(PIPOS_XPAD_CHIP, PIPOS_XPAD_PERIOD_MS, PIPOS_XPAD_DEBOUNCE_MS);
+    if (xpad == 0) {
+        pipos_input_controls_found();
+        pipos_input_mode_boot();
+    }
+    pipos_input_xpad_status(input_gpiox_status());
+    xmode = pipos_input_mode();
+    if (xmode == PIPOS_CTL_MODE_NONE) {
+        k_snprintf(xmode_s, sizeof(xmode_s), "none");
+    } else {
+        k_snprintf(xmode_s, sizeof(xmode_s), "%d", xmode);
+    }
+    k_printf("@RC stage=" PIPOS_STAGE " ev=input gpio=%d dials=4 serial=%d mini=%d script=%d "
+             "expander=%s addr=0x%02x mode=%s\n",
+             gpio, serial, mini, script,
+             xpad == 0 ? "ok" : (i2c != 0 ? "bus" : "absent"), PIPOS_XPAD_ADDR, xmode_s);
 }
 
 static void start_audio(void)
@@ -497,7 +543,7 @@ void robco_main(void)
     start_heap();
     start_tick();
     i2c = start_i2c();
-    start_input();
+    start_input(i2c);
     start_audio();
     start_clock(i2c);
 

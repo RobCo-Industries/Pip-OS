@@ -1,10 +1,12 @@
 /*
  * The system controls, for tests/test_system_controls.py. Presents one
  * frame of 0x203040, neither black nor white, then prints
- * "ev=sys_ready master=<m>", then every event it reads as
- * "ev=event type code value master buttons", the master and read_buttons
- * read right after it. An event of the list dial is a command by its value:
+ * "ev=sys_ready master=<m> hw=<hw_flags> mode=<read_mode>", then every
+ * event it reads as "ev=event type code value master buttons mode", the
+ * master, read_buttons and read_mode read right after it. An event of the
+ * list dial is a command by its value:
  *
+ *   4   prints ev=state hw=<hw_flags> mode=<read_mode>
  *   5   launches TAPE.HTP with the argument "screen 2"
  *   6   calls power with op 2, then prints ev=power_rc rc=<rc>
  *   8   plays a tone of 440 Hz for 10 s
@@ -25,6 +27,13 @@ static int32_t master(void)
     return pip_sound_level(PIP_LEVEL_MASTER, PIP_LEVEL_ASK);
 }
 
+static int32_t hw_flags(void)
+{
+    pip_sys_info_t si;
+
+    return pip_sys_info(&si) == 0 ? (int32_t)si.hw_flags : -1;
+}
+
 static void print_event(const pip_event_t *ev)
 {
     rt_begin("event");
@@ -33,6 +42,7 @@ static void print_event(const pip_event_t *ev)
     rt_dec("value", ev->value);
     rt_dec("master", master());
     rt_dec("buttons", pip_read_buttons());
+    rt_dec("mode", pip_read_mode());
     rt_end();
 }
 
@@ -72,6 +82,8 @@ int pip_main(const pipos_startup_t *startup)
     pip_present();
     rt_begin("sys_ready");
     rt_dec("master", master());
+    rt_dec("hw", hw_flags());
+    rt_dec("mode", pip_read_mode());
     rt_end();
     for (;;) {
         if (pip_wait_event(&ev, PIP_WAIT_FOREVER) != 1) {
@@ -82,6 +94,12 @@ int pip_main(const pipos_startup_t *startup)
             continue;
         }
         switch (ev.value) {
+        case 4:
+            rt_begin("state");
+            rt_dec("hw", hw_flags());
+            rt_dec("mode", pip_read_mode());
+            rt_end();
+            break;
         case 5:
             launch("screen 2");
             break;

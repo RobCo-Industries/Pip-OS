@@ -81,15 +81,15 @@ TEST(info_structs)
 
 TEST(hw_flags)
 {
-    CHECK_EQ(pipos_hw_flags(0, 0, 0, 0), 0u);
-    CHECK_EQ(pipos_hw_flags(1, 0, 0, 0), PIP_HW_RTC);
-    CHECK_EQ(pipos_hw_flags(0, 1, 0, 0), PIP_HW_AUDIO);
-    CHECK_EQ(pipos_hw_flags(1, 1, 0, 0), PIP_HW_RTC | PIP_HW_AUDIO);
-    /* Any non-zero answer sets only its own bit: bit 1 and bits 5 to 31 stay 0. */
-    CHECK_EQ(pipos_hw_flags(-1, 7, 0, 0), 0x5u);
-    CHECK_EQ(pipos_hw_flags(0, 0, 1, 0), PIP_HW_TAPE);
-    CHECK_EQ(pipos_hw_flags(1, 1, 1, 0), 0xDu);
-    CHECK_EQ(pipos_hw_flags(1, 1, 1, 9), 0x1Du);
+    CHECK_EQ(pipos_hw_flags(0, 0, 0, 0, 0), 0u);
+    CHECK_EQ(pipos_hw_flags(1, 0, 0, 0, 0), PIP_HW_RTC);
+    CHECK_EQ(pipos_hw_flags(0, 1, 0, 0, 0), PIP_HW_AUDIO);
+    CHECK_EQ(pipos_hw_flags(1, 1, 0, 0, 0), PIP_HW_RTC | PIP_HW_AUDIO);
+    /* Any non-zero answer sets only its own bit: bit 1 and bits 6 to 31 stay 0. */
+    CHECK_EQ(pipos_hw_flags(-1, 7, 0, 0, 0), 0x5u);
+    CHECK_EQ(pipos_hw_flags(0, 0, 1, 0, 0), PIP_HW_TAPE);
+    CHECK_EQ(pipos_hw_flags(1, 1, 1, 0, 0), 0xDu);
+    CHECK_EQ(pipos_hw_flags(1, 1, 1, 9, 0), 0x1Du);
 }
 
 /*
@@ -99,10 +99,18 @@ TEST(hw_flags)
  */
 TEST(hw_flags_audio_mid)
 {
-    CHECK_EQ(pipos_hw_flags(0, 1, 0, 1), PIP_HW_AUDIO | PIP_HW_AUDIO_MID);
-    CHECK_EQ(pipos_hw_flags(0, 1, 0, 0), PIP_HW_AUDIO);
-    CHECK_EQ(pipos_hw_flags(0, 0, 0, 1), 0u);
-    CHECK_EQ(pipos_hw_flags(1, 0, 1, 1), PIP_HW_RTC | PIP_HW_TAPE);
+    CHECK_EQ(pipos_hw_flags(0, 1, 0, 1, 0), PIP_HW_AUDIO | PIP_HW_AUDIO_MID);
+    CHECK_EQ(pipos_hw_flags(0, 1, 0, 0, 0), PIP_HW_AUDIO);
+    CHECK_EQ(pipos_hw_flags(0, 0, 0, 1, 0), 0u);
+    CHECK_EQ(pipos_hw_flags(1, 0, 1, 1, 0), PIP_HW_RTC | PIP_HW_TAPE);
+}
+
+/* PIP_HW_CONTROLS, ABI 2.0: the control expander answered at boot. */
+TEST(hw_flags_controls)
+{
+    CHECK_EQ(pipos_hw_flags(0, 0, 0, 0, 1), PIP_HW_CONTROLS);
+    CHECK_EQ(pipos_hw_flags(0, 0, 0, 0, 3), PIP_HW_CONTROLS);
+    CHECK_EQ(pipos_hw_flags(1, 1, 1, 1, 1), 0x3Du);
 }
 
 TEST(log_char)

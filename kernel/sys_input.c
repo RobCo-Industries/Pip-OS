@@ -24,6 +24,8 @@ static pipos_input_state_t state;
 static int image_running;
 static int holotape_running;
 static int tape_to_rom;     /* a holotape ends: its slot events go to the ROM */
+static int controls_found;  /* the control expander answered at boot */
+static int xpad_status;     /* the expander's status at the last poll */
 
 /* The control state. No image hook resets the kept mode or the totals. */
 static struct {
@@ -54,6 +56,21 @@ void pipos_input_settings(const pipos_settings_t *s)
 int pipos_input_mode(void)
 {
     return ctl.mode;
+}
+
+void pipos_input_controls_found(void)
+{
+    controls_found = 1;
+}
+
+int pipos_input_controls(void)
+{
+    return controls_found;
+}
+
+void pipos_input_xpad_status(int status)
+{
+    xpad_status = status;
 }
 
 /* The stamp of an event of age 0, now. */
@@ -151,6 +168,17 @@ static void sync_switch(void)
  * pipos_ctl_push_repair(), the power button's of pipos_ctl_power_repair(),
  * then the switch.
  */
+/*
+ * The selector's position at power-on, before the boot text. No image
+ * runs, so no event is queued. The library also queued the switch event
+ * of its first read: the first pass takes it, and pipos_ctl_mode_take()
+ * returns 0 for the same position.
+ */
+void pipos_input_mode_boot(void)
+{
+    sync_switch();
+}
+
 static void sync_with_library(void)
 {
     pipos_ctl_ev_t out;
@@ -430,7 +458,16 @@ void pipos_input_poll(void)
     pipos_ctl_ev_t out[PIPOS_CTL_PUSH_OUT_MAX];
     unsigned n;
     unsigned i;
+    int xs = input_gpiox_status();
 
+    /* The expander went lost or came back: the library does the rest. */
+    if (xs != xpad_status &&
+        (xs == INPUT_GPIOX_LOST || xs == INPUT_GPIOX_ACTIVE) &&
+        (xpad_status == INPUT_GPIOX_LOST || xpad_status == INPUT_GPIOX_ACTIVE)) {
+        k_printf("@RC stage=" PIPOS_STAGE " ev=expander status=%s lost=%u\n",
+                 xs == INPUT_GPIOX_LOST ? "lost" : "active", input_gpiox_lost_count());
+    }
+    xpad_status = xs;
     if (input_pending() == 0) {
         sync_with_library();
     }

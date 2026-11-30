@@ -27,6 +27,19 @@
 #define PIPOS_DEBOUNCE_MS       20
 
 /*
+ * The control expander, a PCA9554 on I2C bus 1: the mode selector on
+ * expander bits 0 to 4, the flashlight on bit 5 and the power button on
+ * bit 6. The library reads it from the main loop every PIPOS_XPAD_PERIOD_MS.
+ */
+#define PIPOS_XPAD_CHIP         0
+#define PIPOS_XPAD_ADDR         0x20
+#define PIPOS_XPIN_MODE         0
+#define PIPOS_XPIN_LIGHT        5
+#define PIPOS_XPIN_POWER        6
+#define PIPOS_XPAD_PERIOD_MS    20
+#define PIPOS_XPAD_DEBOUNCE_MS  40
+
+/*
  * Encoder pins (BCM numbers). They follow the table "Pip-Boy controls" of
  * RobCo-Core's docs/spec/BOARD_SUPPORT.md. Each line ties its pin to ground
  * through the part's contact and uses the internal pull-up. Swapping A and
