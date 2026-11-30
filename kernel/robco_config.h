@@ -10,8 +10,8 @@
 #define ROBCO_IMG_SUBTYPE       RIMG_BOOT_PIPOS
 #define ROBCO_IMG_ABI_VERSION   (2 << 16)
 /* Pip-OS version. Header image version: (major << 16) | (minor << 8) | patch. */
-#define PIPOS_VERSION_MAJOR     7
-#define PIPOS_VERSION_MINOR     1
+#define PIPOS_VERSION_MAJOR     8
+#define PIPOS_VERSION_MINOR     0
 #define PIPOS_VERSION_PATCH     0
 #define ROBCO_IMG_VERSION       ((PIPOS_VERSION_MAJOR << 16) | (PIPOS_VERSION_MINOR << 8) | \
                                  PIPOS_VERSION_PATCH)
