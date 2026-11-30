@@ -491,23 +491,55 @@ static const struct {
     { "mode_radio", "to RADIO." },
 };
 
+#define MODE_LATER_MS 200u  /* a later turn shows its event within this */
+
+/* Waits up to MODE_LATER_MS for another mode event. Returns 1 with *ev, or 0. */
+static int later_mode(pip_event_t *ev)
+{
+    int32_t start = pip_ticks_ms();
+
+    while (next_event(ev, start, MODE_LATER_MS)) {
+        if (ev->type == PIP_EV_MODE) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/*
+ * The event of the asked position, then read_mode. A person who turns
+ * through the position and on reads the later one: its event follows
+ * within MODE_LATER_MS, and the prompt waits on for the asked position.
+ * With no later event, read_mode must give the asked position.
+ */
 static void ask_mode(int pos)
 {
     pip_event_t ev;
-    int32_t start;
+    int32_t start, m;
+    int have = 0;
 
     prompt(modes[pos].name, "Turn the mode selector", modes[pos].label,
            "Other positions are ignored.");
     start = pip_ticks_ms();
-    while (next_event(&ev, start, PROMPT_MS)) {
-        if (ev.type == PIP_EV_MODE && ev.value == pos) {
-            if (ev.code != 0) {
-                ck(modes[pos].name, 0); /* a mode event carries code 0 */
-            } else {
-                ck_eq(modes[pos].name, pip_read_mode(), pos);
-            }
+    while (have || next_event(&ev, start, PROMPT_MS)) {
+        have = 0;
+        if (ev.type != PIP_EV_MODE || ev.value != pos) {
+            continue;
+        }
+        if (ev.code != 0) {
+            ck(modes[pos].name, 0); /* a mode event carries code 0 */
             return;
         }
+        m = pip_read_mode();
+        if (m != pos) {
+            have = later_mode(&ev);
+            if (have) {
+                continue;   /* turned on: this event is looked at next */
+            }
+            m = pip_read_mode();
+        }
+        ck_eq(modes[pos].name, m, pos);
+        return;
     }
     skip(modes[pos].name);
 }
@@ -777,6 +809,32 @@ static void ask_screen(void)
     screen_back_on("power_on");
 }
 
+#define CANCEL_LATE_MS 150   /* the tape polls every 50 ms: it may note a turn late */
+
+/*
+ * cancel_delay: from the turn the tape saw to the return of the launch.
+ * The tape wrote TURN_NONE to TURN_SAVE at its start, which the ROM had
+ * removed before the launch, then the turn's ticks_ms. TURN_NONE left
+ * means the kernel ended the tape at its first call after the turn: FAIL
+ * with got 0. SKIP when the launch did not end by the mode or the save is
+ * missing, as on a card that cannot be written.
+ */
+static void ck_cancel_delay(int32_t rc, int32_t back)
+{
+    int32_t first = TURN_NONE, d;
+
+    if (rc != -PIP_ECANCELED || pip_read_save(TURN_SAVE, &first, sizeof(first)) !=
+                                    (int32_t)sizeof(first)) {
+        skip("cancel_delay");
+        return;
+    }
+    d = first == TURN_NONE ? 0 : elapsed_ms(first, back);
+    ck_res("cancel_delay",
+           d >= PIP_MODE_EXIT_MS - CANCEL_LATE_MS && d < 2 * PIP_MODE_EXIT_MS + CANCEL_LATE_MS
+               ? R_PASS : R_FAIL,
+           1, d, PIP_MODE_EXIT_MS);
+}
+
 /*
  * The tape draws its own prompt and prints its marker. A new position ends
  * it 1000 ms later: holo_launch returns -PIP_ECANCELED. A tape not ended
@@ -787,24 +845,32 @@ static void ask_screen(void)
  */
 static void ask_tape_mode(void)
 {
-    int32_t rc, m;
+    int32_t rc, m, back;
 
+    (void)pip_save_delete(TURN_SAVE);   /* no value from an earlier run */
     drain_events();
     rc = pip_holo_launch(TAPE_FILE, "mode");
+    back = pip_ticks_ms();
     m = pip_read_mode();
     if (rc == TAPE_MODE_NONE) {
         cur_call = "holo_launch";
         skip("launch_canceled");
         cur_call = "holo_last_status";
         skip("last_canceled");
+        cur_call = "holo_launch";
+        skip("cancel_delay");
         cur_call = "read_mode";
         skip("mode_after_tape");
+        (void)pip_save_delete(TURN_SAVE);
         return;
     }
     cur_call = "holo_launch";
     ck_eq("launch_canceled", rc, -PIP_ECANCELED);
     cur_call = "holo_last_status";
     ck_eq("last_canceled", pip_holo_last_status(), -PIP_ECANCELED);
+    cur_call = "holo_launch";
+    ck_cancel_delay(rc, back);
+    (void)pip_save_delete(TURN_SAVE);
     cur_call = "read_mode";
     ck_res("mode_after_tape", m >= 0 && m < PIP_MODE_COUNT ? R_PASS : R_FAIL, 1, m, 0);
 }
@@ -834,6 +900,7 @@ static const struct {
     { "power_no_button", "wait_event" },
     { "launch_canceled", "holo_launch" },
     { "last_canceled", "holo_last_status" },
+    { "cancel_delay", "holo_launch" },
     { "mode_after_tape", "read_mode" },
 };
 

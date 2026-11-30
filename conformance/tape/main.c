@@ -21,7 +21,10 @@
  *             position other than the one at its start counts as a turn.
  *             Not ended, it returns TAPE_MODE_SEEN 2 x PIP_MODE_EXIT_MS
  *             after the first turn, even past 30 s, or TAPE_MODE_NONE
- *             after 30 s with no turn.
+ *             after 30 s with no turn. Before its marker it writes
+ *             TURN_NONE to the save TURN_SAVE, and at the first turn the
+ *             ticks_ms of that turn: the ROM reads it after the kernel
+ *             ended the tape.
  *
  * Each check prints "@RC stage=conform ev=tape_check name=<name> ok=<0|1>".
  */
@@ -31,6 +34,9 @@
 /* The exit status of "mode" when not ended. conformance/rom/conform.h has the same values. */
 #define TAPE_MODE_NONE 0
 #define TAPE_MODE_SEEN 44
+/* The save of the first turn's time, and its value before a turn. As in conform.h. */
+#define TURN_SAVE "CONFTURN"
+#define TURN_NONE (-1)
 
 static int failures;
 
@@ -146,10 +152,19 @@ static int check(const pipos_startup_t *su, uint32_t rom_text)
  * Waits to be ended by the mode selector. Short waits: a call in progress
  * runs to its end before the kernel ends the tape.
  */
+/* Notes the first turn at t and leaves its time for the ROM. */
+static void turned(int *seen, int32_t *first, int32_t t)
+{
+    *seen = 1;
+    *first = t;
+    /* A card that cannot be written leaves no save: the ROM's check is SKIP. */
+    (void)pip_write_save(TURN_SAVE, first, sizeof(*first));
+}
+
 static int mode(void)
 {
     pip_event_t ev;
-    int32_t start, first = 0, m0, m;
+    int32_t start, first = TURN_NONE, m0, m;
     int seen = 0;
 
     pip_clear(0);
@@ -158,6 +173,9 @@ static int mode(void)
     pip_draw_text(8, 100, "to another position.", 1);
     pip_draw_text(8, 204, "No turn in 30 s: SKIP", 1);
     pip_present();
+    /* Before any turn: a kernel that ends the tape at its first call after
+     * the turn leaves this value, and the ROM sees the end came too soon. */
+    (void)pip_write_save(TURN_SAVE, &first, sizeof(first));
     pip_printf("@RC stage=conform ev=prompt name=tape_mode\n");
     /* A change made while the tape loaded is not seen here: no time runs for it. */
     m0 = pip_read_mode();
@@ -174,15 +192,14 @@ static int mode(void)
                  : (uint32_t)(now - start) >= 30000u) {
             break;
         }
+        /* By its event, the turn's time is the event's stamp. */
         if (pip_wait_event(&ev, 50) == 1 && ev.type == PIP_EV_MODE && !seen) {
-            seen = 1;
-            first = pip_ticks_ms();
+            turned(&seen, &first, (int32_t)ev.time_ms);
         }
         /* Two reads that fail with -PIP_ENODEV are no change. */
         m = pip_read_mode();
         if (!seen && m != m0) {
-            seen = 1;
-            first = pip_ticks_ms();
+            turned(&seen, &first, pip_ticks_ms());
         }
     }
     return seen ? TAPE_MODE_SEEN : TAPE_MODE_NONE;

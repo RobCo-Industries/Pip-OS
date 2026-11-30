@@ -12,7 +12,7 @@ import subprocess
 import time
 
 import pytest
-from harness.boot import boot
+from harness.boot import SCRIPT_PORT, boot, is_script_status
 
 from conftest import ROOT
 from pipos_helpers import (TIMEOUT, _mtools, abi_syscalls, booted, no_exception, one,
@@ -131,6 +131,7 @@ CHECKS = [
                     "power_no_button"]),
     ("holo_launch", ["launch_canceled"]),
     ("holo_last_status", ["last_canceled"]),
+    ("holo_launch", ["cancel_delay"]),
     ("read_mode", ["mode_after_tape"]),
     ("tone", ["heard_tone"]),
     ("play_seq", ["heard_tune"]),
@@ -171,6 +172,10 @@ ANSWERS = {
     "push_click": ["key dial_push 1", "dial 1 1", "key dial_push 0"],
     "push_long": ["key dial_push 1", "dial 1 1", ("wait", "push_long_time"), "key dial_push 0"],
     **{m: [f"switch 0 {pos}"] for m, pos in MODES},
+    # A turn through INV on to DATA, both lines in one write, then back: the
+    # ROM may read DATA after the INV event. It waits on past the later
+    # position, and the second INV passes.
+    "mode_inv": [("burst", ["switch 0 1", "switch 0 2"]), "switch 0 1"],
     # A turn of the list knob first: only a dial the interface lacks fails volume_no_dial.
     "volume_up": ["dial 1", "dial 3 1"], "volume_down": ["dial 3 -1"],
     # Both presses at once: the second one lands in the ROM's 300 ms window
@@ -326,9 +331,27 @@ def one_conform(vm, ev):
     return found[0]
 
 
+def burst(vm, lines):
+    """Sends script lines in one write, then waits for a status line of each."""
+    start = len(vm.lines(SCRIPT_PORT))
+    vm.send("".join(f"{line}\n" for line in lines), port=SCRIPT_PORT)
+    deadline = time.monotonic() + TIMEOUT
+    while True:
+        new = vm.lines(SCRIPT_PORT)[start:]
+        status = [ln for ln in new if is_script_status(ln)]
+        if len(status) >= len(lines):
+            assert all(ln == "ok" or ln.startswith("ok ") for ln in status), status
+            return
+        assert time.monotonic() < deadline, f"no reply to {lines}\n{new}"
+        time.sleep(0.005)
+
+
 def answer(vm, lines):
     """Sends the answer lines of one prompt."""
     for line in lines:
+        if isinstance(line, tuple) and line[0] == "burst":
+            burst(vm, line[1])
+            continue
         if isinstance(line, tuple) and line[0] == "retry":
             wait_conform(vm, "retry", line[1])
             continue

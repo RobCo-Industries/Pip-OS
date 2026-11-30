@@ -38,11 +38,11 @@ The `set_time` check writes the real-time clock chip. If the chip held a valid t
    - "Turn the list knob clockwise" and "counter-clockwise", then the same for the submenu wheel and the tuner: turn it a few clicks that way.
    - "Push the list knob in and let go at once": a short push, `push_click`. Turns and other controls are ignored here and in the next step.
    - "Push the list knob in and hold it": keep it down until the screen says "Now let go", then let go. Checks `push_long`, `push_long_time` and `push_long_release`. Any other event of the push before the release fails `push_long_release`.
-   - "Turn the mode selector to STAT", then the other positions in turn: turn it there. Checks `mode_stat`, `mode_inv`, `mode_data`, `mode_map` and `mode_radio`. The first prompt names the position after the one the selector rests in.
+   - "Turn the mode selector to STAT", then the other positions in turn: turn it there. Checks `mode_stat`, `mode_inv`, `mode_data`, `mode_map` and `mode_radio`. The first prompt names the position after the one the selector rests in. Turning past the position and on is fine: the prompt waits for it again.
    - "Turn the volume wheel up by one click", then down: `volume_up`, `volume_no_dial` and `volume_down`. A turn of the three dials does not fail `volume_no_dial`. The level must move one way, or stay at 100 up and at 0 down; an unchanged level elsewhere is a FAIL. A turn up that comes as a dial event and moves no master fails `volume_no_dial`.
    - "Press the flashlight button": the screen turns white. Press it again: the screen comes back. A quick second press counts for the next step. A push of the list knob does not fail `light_no_button`. Checks `light_on`, `light_off` and `light_no_button`. When the first press is missed, `light_off` is SKIP at once.
    - "Press the power button briefly": the screen goes dark. Press it again to turn it on. Do not hold it: a hold halts the board. Checks `power_off`, `power_on` and `power_no_button`. When the first press is missed, `power_on` is SKIP at once. After each pair the ROM turns the screen on itself, here and after the flashlight, so a missed press leaves no dark or white screen.
-   - "Turn the mode selector to another position": the tape asks this, and the selector ends it about 1 s later. Checks `launch_canceled`, `last_canceled` and `mode_after_tape`. When the tape still runs 2 s after the selector turned while it ran, `launch_canceled` is a FAIL; with no turn while it ran, the three are SKIP.
+   - "Turn the mode selector to another position": the tape asks this, and the selector ends it about 1 s later. Checks `launch_canceled`, `last_canceled`, `cancel_delay` and `mode_after_tape`. `cancel_delay` wants about 1 s from the turn to the end of the tape; the tape leaves the time of the turn in the save `CONFTURN`, so on a card that cannot be written it is SKIP. When the tape still runs 2 s after the selector turned while it ran, `launch_canceled` is a FAIL; with no turn while it ran, the four are SKIP.
    - "Did you hear it?" for a tone, a tune, a buzz and a buzz in two halves with no click between: the sound starts once the prompt shows. A turn of the list knob plays it again. A push for yes, a long push for no.
    - "Is the picture right?": a push for yes, a long push for no. You should see a frame around the screen, a circle on the left, a filled square in the middle, a triangle on the right, and a line under them.
    - The serial terminal works as the controls too: Up and Down turn the list knob, Left and Right the submenu wheel, `[` and `]` the tuner, Enter is a push and Backspace a long push. Its keys cannot be held, so the hold check of the push stays SKIP with it.
@@ -58,7 +58,7 @@ The `set_time` check writes the real-time clock chip. If the chip held a valid t
 | SKIP | Nobody answered the prompt in time, or the run was in auto mode |
 | ABSENT | The board lacks that hardware and the call said so correctly, for example a sensor or a battery gauge. This is not a failure. |
 
-A sound check answered "no" is a FAIL. The three tape checks of the mode selector are SKIP when the selector was turned before the tape showed its prompt. A FAIL on a real board is what we want to hear about.
+A sound check answered "no" is a FAIL. The four tape checks of the mode selector are SKIP when the selector was turned before the tape showed its prompt. A FAIL on a real board is what we want to hear about.
 
 ## What to send back
 
