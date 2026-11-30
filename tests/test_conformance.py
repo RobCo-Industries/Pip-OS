@@ -127,7 +127,8 @@ CHECKS = [
     ("sound_level", ["volume_up"]),
     ("wait_event", ["volume_no_dial"]),
     ("sound_level", ["volume_down"]),
-    ("wait_event", ["light_on", "light_no_button", "light_off", "power_off", "power_on"]),
+    ("wait_event", ["light_on", "light_off", "light_no_button", "power_off", "power_on",
+                    "power_no_button"]),
     ("holo_launch", ["launch_canceled"]),
     ("holo_last_status", ["last_canceled"]),
     ("read_mode", ["mode_after_tape"]),
@@ -447,6 +448,45 @@ def test_conformance_missed_power_on(board, kernel_image, conformance_card, tmp_
         reply = vm.script("screen", timeout=TIMEOUT)
         assert reply.lines == ["state=on"], reply
         assert next_step(vm, done, STEP_S)["name"] == "tape_mode", vm.serial
+        assert not [g for g in results(vm) if g[2] == "FAIL"], vm.serial
+        no_exception(vm)
+
+
+def test_conformance_missed_light_on(board, kernel_image, conformance_card, tmp_path,
+                                     need_mtools):
+    """No flashlight press comes: light_on is SKIP after its 30 s, light_off
+    and light_no_button are SKIP at once with no second wait, the ROM turns
+    the screen on itself, then goes on to the power prompt."""
+    if board not in ("raspi0", "raspi2b"):
+        pytest.skip("the missed prompt is the same on every board")
+    sd = card_copy(conformance_card, tmp_path)
+    with boot(kernel_image, board, sd=sd, serial2=True, timeout=TIMEOUT) as vm:
+        done = 0
+        timeout = TIMEOUT
+        for _ in range(MAX_STEPS):
+            step = next_step(vm, done, timeout)
+            done += 1
+            timeout = STEP_S
+            if step["ev"] == "intro":
+                reply = vm.script(f"switch 0 {MODES[-1][1]}", timeout=TIMEOUT)
+                assert reply.status == "ok", reply
+                reply = vm.script(YES, timeout=TIMEOUT)
+                assert reply.status == "ok", reply
+                continue
+            assert step["ev"] == "prompt", step
+            if step["name"] == "light_on":
+                break
+            answer(vm, ANSWERS[step["name"]])
+        else:
+            raise AssertionError(f"no light_on prompt\n{vm.serial}")
+        wait_conform(vm, "check", "light_on", timeout=PROMPT_S)
+        # The next prompt within STEP_S: light_off waited for nothing.
+        assert next_step(vm, done, STEP_S)["name"] == "power_off", vm.serial
+        assert [(n, r) for _, n, r in results(vm) if n.startswith("light_")] == \
+            [("light_on", "SKIP"), ("light_off", "SKIP"), ("light_no_button", "SKIP")], vm.serial
+        assert "name=light_off" not in "".join(
+            ln for ln in vm.serial.splitlines() if "ev=prompt" in ln), vm.serial
+        assert [m["name"] for m in conform(vm, "screen_on")] == ["light_off"], vm.serial
         assert not [g for g in results(vm) if g[2] == "FAIL"], vm.serial
         no_exception(vm)
 

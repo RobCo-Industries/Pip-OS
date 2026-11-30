@@ -433,7 +433,7 @@ static void ask_long(void)
 {
     pip_event_t ev, lg = { 0 };
     int32_t start, held;
-    int clicked = 0;
+    int clicked = 0, extra = 0;
 
     prompt("push_long", "Push the list knob in and hold it", HOLD_L2, "Turns are ignored.");
     if (!wait_press(&ev)) {
@@ -454,18 +454,29 @@ static void ask_long(void)
            (int32_t)LONG_MIN_MS);
     prompt_draw("Now let go.", NULL, NULL, "Turns are ignored.");
     pip_present();
+    /* Up to the release, any other event of the push is a fault: a click,
+     * a second long push or a second press. Other controls are ignored. */
     start = pip_ticks_ms();
     while (next_event(&ev, start, PROMPT_MS)) {
-        if (is_push(&ev, PIP_EV_RELEASE)) {
-            start = pip_ticks_ms();
-            while (next_event(&ev, start, AFTER_MS)) {
-                clicked |= is_push(&ev, PIP_EV_CLICK);
-            }
-            ck("push_long_release", !clicked);
-            return;
+        if (ev.type != PIP_EV_BUTTON || ev.code != PIP_BTN_PUSH) {
+            continue;
         }
+        if (ev.value != PIP_EV_RELEASE) {
+            extra = 1;
+            continue;
+        }
+        start = pip_ticks_ms();
+        while (next_event(&ev, start, AFTER_MS)) {
+            clicked |= is_push(&ev, PIP_EV_CLICK);
+        }
+        ck("push_long_release", !clicked && !extra);
+        return;
     }
-    skip("push_long_release");
+    if (extra) {
+        ck("push_long_release", 0);
+    } else {
+        skip("push_long_release");
+    }
 }
 
 /* The mode selector: one prompt per position, each one a change. */
@@ -585,18 +596,37 @@ static void ask_volumes(void)
 }
 
 /*
- * The button events seen around a screen step. Any button other than the
- * push is one the flashlight caused. A push event is the person's, even
- * with the stamp of the screen event: the two can come in the same ms.
+ * The events seen in the steps of one pair. Any button other than the push
+ * is one the flashlight or the power button caused. A push event is the
+ * person's, even with the stamp of the screen event: the two can come in
+ * the same ms.
  */
 typedef struct {
     int other;              /* a button that is not the push came */
+    int screen;             /* a screen event came */
 } seen_t;
+
+static int is_screen(const pip_event_t *ev);
 
 static void note_button(const pip_event_t *ev, seen_t *b)
 {
     if (ev->type == PIP_EV_BUTTON && ev->code != PIP_BTN_PUSH) {
         b->other = 1;
+    }
+    if (is_screen(ev)) {
+        b->screen = 1;
+    }
+}
+
+/* FAIL on a foreign button, PASS on a screen event, SKIP when neither came. */
+static void ck_no_button(const char *name, const seen_t *b)
+{
+    if (b->other) {
+        ck(name, 0);
+    } else if (b->screen) {
+        ck(name, 1);
+    } else {
+        skip(name);
     }
 }
 
@@ -615,8 +645,9 @@ static int is_screen(const pip_event_t *ev)
 }
 
 /*
- * Waits for a PIP_SYSEV_SCREEN event and checks its state. Button events
- * go in *b. Returns 1, or 0 when nothing came.
+ * Waits for a PIP_SYSEV_SCREEN event and checks its state. Button and
+ * screen events go in *b. Returns 1 when the state was right, 0 when it was
+ * wrong or nothing came.
  */
 static int wait_screen(const char *name, int32_t want, seen_t *b)
 {
@@ -643,6 +674,7 @@ static int wait_screen(const char *name, int32_t want, seen_t *b)
     }
     pair_missed |= ev.value != want;
     ck_eq(name, ev.value, want);
+    got = ev.value == want;
     start = pip_ticks_ms();
     while (next_event(&ev, start, AFTER_MS)) {
         note_button(&ev, b);
@@ -654,7 +686,7 @@ static int wait_screen(const char *name, int32_t want, seen_t *b)
             held_valid = 1;
         }
     }
-    return 1;
+    return got;
 }
 
 /*
@@ -662,14 +694,15 @@ static int wait_screen(const char *name, int32_t want, seen_t *b)
  * second step of a pair. The first step drained, so a screen event queued
  * since then is the person's answer to this step: it stays. The first one
  * goes where wait_screen looks first, after a kept event from the window.
- * Other events are dropped.
+ * Other events are dropped once *b has them.
  */
-static void prompt_hidden(const char *name)
+static void prompt_hidden(const char *name, seen_t *b)
 {
     pip_event_t ev;
     int i;
 
     for (i = 0; i < 256 && pip_poll_event(&ev) == 1; i++) {
+        note_button(&ev, b);
         if (is_screen(&ev)) {
             last_screen = ev.value;
         }
@@ -700,10 +733,30 @@ static void screen_back_on(const char *after)
     drain_events();
 }
 
-/* The flashlight button and a power click: each sends the new screen state. */
+/*
+ * The second step of a pair, when the first one saw its screen change.
+ * Otherwise the screen still shows the first prompt, and a late first press
+ * would be judged as this step's: it is SKIP at once.
+ */
+static void second_step(int first_ok, const char *name, int32_t want, seen_t *b)
+{
+    if (!first_ok) {
+        skip(name);
+        return;
+    }
+    prompt_hidden(name, b);
+    wait_screen(name, want, b);
+}
+
+/*
+ * The flashlight button and a power click: each sends the new screen state.
+ * light_no_button and power_no_button come after their pair: a button event
+ * in either step fails them, also when the first step got no screen event.
+ */
 static void ask_screen(void)
 {
-    seen_t light = { 0 }, any = { 0 };
+    seen_t light = { 0 }, power = { 0 };
+    int ok;
 
     held_valid = 0;
     last_screen = PIP_SCREEN_ON;
@@ -712,19 +765,15 @@ static void ask_screen(void)
      * must not answer it. The second step keeps every screen event. */
     prompt_full("light_on", "Press the flashlight button.", "The screen turns white.",
                 "Then press it again.", "Other controls are ignored.", NULL, 0, NULL, NULL);
-    if (wait_screen("light_on", PIP_SCREEN_LIGHT, &light)) {
-        ck("light_no_button", !light.other);
-    } else {
-        skip("light_no_button");
-    }
-    prompt_hidden("light_off");
-    wait_screen("light_off", PIP_SCREEN_ON, &any);
+    ok = wait_screen("light_on", PIP_SCREEN_LIGHT, &light);
+    second_step(ok, "light_off", PIP_SCREEN_ON, &light);
+    ck_no_button("light_no_button", &light);
     screen_back_on("light_off");
     prompt_full("power_off", "Press the power button briefly.", "The screen goes dark.",
                 "Press it again to go on.", "Do not hold it: a hold halts.", NULL, 0, NULL, NULL);
-    wait_screen("power_off", PIP_SCREEN_OFF, &any);
-    prompt_hidden("power_on");
-    wait_screen("power_on", PIP_SCREEN_ON, &any);
+    ok = wait_screen("power_off", PIP_SCREEN_OFF, &power);
+    second_step(ok, "power_on", PIP_SCREEN_ON, &power);
+    ck_no_button("power_no_button", &power);
     screen_back_on("power_on");
 }
 
@@ -778,10 +827,11 @@ static const struct {
     { "volume_no_dial", "wait_event" },
     { "volume_down", "sound_level" },
     { "light_on", "wait_event" },
-    { "light_no_button", "wait_event" },
     { "light_off", "wait_event" },
+    { "light_no_button", "wait_event" },
     { "power_off", "wait_event" },
     { "power_on", "wait_event" },
+    { "power_no_button", "wait_event" },
     { "launch_canceled", "holo_launch" },
     { "last_canceled", "holo_last_status" },
     { "mode_after_tape", "read_mode" },
