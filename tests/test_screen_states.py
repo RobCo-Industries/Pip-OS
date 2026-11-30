@@ -200,7 +200,10 @@ def test_panic_under_the_light(board, kernel_image, tmp_path):
         deadline = time.monotonic() + 5
         while True:
             img = screenshot(vm, tmp_path)
-            if img.getpixel((639, 479)) != (0xFF, 0xFF, 0xFF) or time.monotonic() > deadline:
+            # The panic clears the console, then writes its text: wait for both.
+            drawn = (img.getpixel((639, 479)) != (0xFF, 0xFF, 0xFF)
+                     and len(img.getcolors(640 * 480)) > 1)
+            if drawn or time.monotonic() > deadline:
                 break
             time.sleep(0.1)
     assert img.getpixel((639, 479)) == SCHEME_BG["green"], img.getpixel((639, 479))
