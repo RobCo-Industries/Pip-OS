@@ -31,6 +31,7 @@ static const char *result_of(int32_t rc)
     case PIP_ENOEXEC: return "bad";
     case PIP_EIO:     return "io";
     case PIP_ENODEV:  return "eject";
+    case PIP_ECANCELED: return "mode";
     default:          return "error";
     }
 }

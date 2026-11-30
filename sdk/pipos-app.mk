@@ -178,13 +178,19 @@ endif
 # app.cfg: compiling and sealing. link.cfg: also the source list and the
 # link inputs, so a source removed from SRCS leaves the ELF.
 # libpip.cfg: the library's sources and flags.
+# Each also holds the full paths of its build folder and of the SDK. A .d
+# file names its object by the path it was built at, so after a move of
+# the build folder or of the tree its header list no longer applies. The
+# changed path then rebuilds every object, crt0 with the ABI header too.
 PIP_CFG         := $(BUILD)/app.cfg
 PIP_CFG_TEXT    := $(KIND) | $(NAME) | $(VERSION) | $(TITLE) | $(ICON) | $(PIP_CC) | \
-                   $(PIP_CFLAGS) | $(PIP_MAGIC) | $(PIP_SUBTYPE) | $(PIP_OBJCOPY) | $(PYTHON) | $(PIP_RIMG)
+                   $(PIP_CFLAGS) | $(PIP_MAGIC) | $(PIP_SUBTYPE) | $(PIP_OBJCOPY) | $(PYTHON) | $(PIP_RIMG) | \
+                   $(abspath $(BUILD)) | $(abspath $(PIP_SDK))
 PIP_LCFG        := $(BUILD)/link.cfg
 PIP_LCFG_TEXT   := $(PIP_CFG_TEXT) | $(SRCS) | $(PIP_LDS) | $(LIBPIP) | $(PIP_LD_RWX)
 PIP_LIBCFG      := $(LIBPIP_DIR)/libpip.cfg
-PIP_LIBCFG_TEXT := $(PIP_CC) | $(PIP_AR) | $(PIP_LIBFLAGS) | $(PIP_LIB_SRCS) | $(PIP_LIB_CORE)
+PIP_LIBCFG_TEXT := $(PIP_CC) | $(PIP_AR) | $(PIP_LIBFLAGS) | $(PIP_LIB_SRCS) | $(PIP_LIB_CORE) | \
+                   $(abspath $(LIBPIP_DIR)) | $(abspath $(PIP_SDK))
 
 # A failed recipe removes its half-written target.
 .DELETE_ON_ERROR:

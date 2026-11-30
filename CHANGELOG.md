@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- `docs/HARDWARE.md` and `docs/USER_MANUAL.md` name both expander parts: the driver is for the PCA9554, and the Pip-Boy board fits the TCA9554, its twin with the same registers. `docs/API.md` says that a holotape's volume is its own trim and ends with the tape, as the kernel does.
+- The runner ROM prints `result=mode rc=-43` for a tape that the mode selector ended. Before, it printed `result=error rc=-43`. `test_mode_selector_ends_the_tape` in `tests/test_runner.py` checks it with the new tape `run_spin`.
+- RobCo-Core moves to `2883d6c`. Its specs now say that Pip-OS implements ABI 2.0 and reads every Pip-Boy control in QEMU, that the Pip-Boy board fits a TCA9554, the twin of the PCA9554 with the same registers, and that the runner's result table gains `mode` for `-PIP_ECANCELED`, -43. No library code changes.
 - The kernel version is 8.0.0, and `sys_info` reports `0x00080000`. The major rises because an image built for 7.1.0 no longer loads. The first boot line keeps its fixed text `V7.1.0.8`.
 - The sample `boot/PIPOS.CFG` shows the three `[input]` keys as comments at their built-in values. `test_the_sample_keys_are_the_built_in_values` checks them.
 - The docs follow the input of ABI 2.0 as a whole: the seven controls with and without a ROM, every console key, a ROM for 2.0 from start to end, the move from ABI 1.x, the input path with its owners and stamps, the known limits, and a table of the checks a real board must still show in `docs/HARDWARE_VALIDATION.md`.
@@ -182,6 +185,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 
 ### Fixed
+- `sdk/pipos-app.mk` rebuilds every object, the start code too, when `BUILD` or the SDK folder moves. Before, a moved `BUILD` kept the old start code after an edit of `pipos/abi.h` and sealed the old ABI into the image. `tests/host/sdk_rebuild_test.sh` checks it.
+- `pytest tests/test_sdk_boot.py` without `--sdk-zip` skips its tests with a reason that names the option. Before, each test ended in an error. `tests/tools/test_sdk_boot_option.py` checks it.
 - A ROM that ends with the screen blanked no longer leaves it dark with typing off. The kernel wakes the screen after every ROM and shows the console, then a fault's line.
 - `sdk/pipos-app.mk` refuses a `SUBTYPE` of more than one word. `SUBTYPE=0 game` built a game tape before.
 - After a holotape, the ROM keeps its open files and its input events.

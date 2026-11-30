@@ -129,4 +129,23 @@ icon 01000000000000000000000000000000
 build KIND=holotape IMAGE=APP.HTP ICON=icon.pbm
 second=$(icon_bytes)
 [ "$first" != "$second" ] && [ "${first#80}" != "$first" ] || fail "editing icon.pbm did not reseal APP.HTP: $first / $second"
+
+# 9. A BUILD folder that moved still rebuilds the start code after an edit
+#    of the ABI header. The dependency files name the objects by the old
+#    path, so only the build settings can see the move. The SDK is a copy,
+#    so the edit stays in the temporary folder.
+cp -R "$root/sdk" "$tmp/sdk"
+mbuild() {
+    make -s -C "$p" PIPOS_SDK="$tmp/sdk" ROBCO_CORE="$root/external/robco-core" \
+        BUILD="$p/$1" LIBPIP_DIR="$p/$1/libpip" SRCS=src/main.c >/dev/null
+}
+mbuild moved1
+mv "$p/moved1" "$p/moved2"
+sleep 1
+touch "$tmp/mark3"
+sleep 1
+sed 's/^#define PIP_ABI_VERSION .*/#define PIP_ABI_VERSION 0x00020001/' \
+    "$root/sdk/include/pipos/abi.h" >"$tmp/sdk/include/pipos/abi.h"
+mbuild moved2
+[ "$p/moved2/crt0_rom.o" -nt "$tmp/mark3" ] || fail "a moved BUILD did not rebuild crt0_rom.o after an ABI header edit"
 echo "sdk_rebuild_test: passed"
