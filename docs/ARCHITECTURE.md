@@ -186,7 +186,21 @@ A panel call that fails after boot is counted. The first prints `ev=display_erro
 
 ### input
 
-`sys_input.c`: `read_buttons`, `read_dial`, `poll_event`, `wait_event`, `read_mode`. `take_events()` in `main.c` takes at most 32 RobCo-Core events in one pass of `pipos_poll()` or of the main loop and hands each to `pipos_input_event()`. That function passes the development keys through `pipos_ctl_alias()`, which turns each into the control it stands for, and hands every control event to `take()`. `take()` applies the rules of the push, the dials, the mode and the flashlight and power buttons, and puts what the image gets in the image's queue. A flashlight press or a power click goes through `screen_by()`, which sets the next screen state, prints its marker and queues `PIP_SYSEV_SCREEN`. Then the group polls run, `pipos_input_poll()` among them: it finds a long push by time, reads the library's state when its queue dropped events, and looks at the volume wheel. The look takes the net count of the wheel since the last look, from the library's total of dial 3 and the development keys, moves the master through `pipos_audio_master_turn()` in `sys_audio.c` and sends `PIP_EV_SYSTEM` to a running image. A turn that waits at an image start or end is taken in the pass of that hook, with no image running: it moves the master and sends no event. The group keeps a 32-event queue and drops the oldest event when full. Events reach the queue only while an image runs. `image_start` and `image_end` empty the queue, so a holotape and the ROM never see each other's events. `read_buttons` reads RobCo-Core's held-key state and `read_dial` its dial total plus the turns of the development keys, 15 degrees per detent. Pure code in `input_events.c`, tested by `tests/host/test_input_events.c`.
+`sys_input.c`: `read_buttons`, `read_dial`, `poll_event`, `wait_event`, `read_mode`. `take_events()` in `main.c` takes at most 32 RobCo-Core events in one pass of `pipos_poll()` or of the main loop and hands each to `pipos_input_event()`. That function passes the development keys through `pipos_ctl_alias()`, which turns each into the control it stands for, and hands every control event to `take()`. `take()` applies the rules of the push, the dials, the mode and the flashlight and power buttons, and puts what the image gets in the image's queue. A flashlight press or a power click goes through `screen_by()`, which sets the next screen state, prints its marker and queues `PIP_SYSEV_SCREEN`. Then the group polls run, `pipos_input_poll()` among them: it reads the library's state when no event waits in the library's queue, finds a long push by time, looks at the volume wheel and checks the power button's hold. The look runs only on a pass that leaves the library's queue empty, so an older event keeps its time. It takes the net count of the wheel since the last look, from the library's total of dial 3 and the development keys, moves the master through `pipos_audio_master_turn()` in `sys_audio.c` and sends `PIP_EV_SYSTEM` to a running image. A turn that waits at an image start or end is taken in the pass of that hook, with no image running: it moves the master and sends no event. The group keeps a 32-event queue and drops the oldest event when full. Events reach the queue only while an image runs. `image_start` and `image_end` empty the queue, so a holotape and the ROM never see each other's events. `read_buttons` reads RobCo-Core's held-key state and `read_dial` its dial total plus the turns of the development keys, 15 degrees per detent. Pure code in `input_events.c`, tested by `tests/host/test_input_events.c`.
+
+A press of the push has one owner, the source that started it: the GPIO pin, the serial console or the script channel. Only that source ends it. A press read from the library's state has no known source, and the first release ends it. When no event waits in the library's queue, `sync_with_library()` runs the repairs: `pipos_ctl_push_repair()` ends a push whose release was dropped with a release alone, and starts a press that was dropped while the push stays down. Then `sync_switch()` takes a library switch position the kernel has not seen. At an image start and end, `image_change()` runs after the waiting input is taken with no image running: it marks a push that is down as the image before's, runs the power repair, reads the switch and looks at the wheel.
+
+Each event gets one stamp on the clock of `ticks_ms`, from `pipos_input_stamp()`, which never goes backwards:
+
+| Event | Stamp |
+|---|---|
+| A press, a release, a turn or a switch event from the library | The time the library got the input |
+| A click | The stamp of its release |
+| A long push found by time | The time of the poll that found it. The look moves no stamp unless the pass sends an event. |
+| A press or a switch position read from the library's state | The time of the pass that read it |
+| A flashlight press, a power click | The stamp of the press, and of the release |
+| `PIP_SYSEV_MASTER` | The time of the look |
+| A development key | The time the kernel read it |
 
 `controls.c` holds the rules of the control layout of ABI 2.0 as pure functions: the list push with its click and long push, the three screen states, the flashlight and power buttons, the volume wheel, the mode selector with its holotape timer, and the development keys of the serial console and the script channel. `tests/host/test_controls.c` tests them. `sys_input.c` calls the rules of the push, the screen states, the flashlight and power buttons, the volume wheel, the mode, the holotape timer and the development keys.
 
@@ -355,12 +369,16 @@ To test a new call:
 
 ## Known limits
 
-- Pip-OS has run only in QEMU. Nothing is validated on a real board.
+- One board, a Pi Zero W 1.1, ran Pip-OS `2d10c2c` with serial keys as input. The controls of ABI 2.0, the screen, sound and the clock chip are not validated on a real board. See [Checks still open](HARDWARE_VALIDATION.md#checks-still-open).
 - QEMU 10.1 does not check execute permission for user code on the ARM1176 boards. A ROM that jumps into kernel memory runs kernel code in USR mode until a privileged instruction faults as `undef`.
 - No CPU-time limit. A ROM that never makes a blocking call keeps the main loop from running, so no script command works, `kill` included. `test_scripts_stop_while_rom_spins` in `tests/test_rom.py` asserts this.
 - A ROM runs once per boot. After it ends, the kernel stays in its main loop.
 - One ROM file, `/PIPBOY/ROM1.ROM`. One holotape at a time, launched only by the ROM.
 - The SPI panel is not validated on hardware. QEMU has no panel model, so the tests check the bytes sent, not a picture on glass.
-- Sensors 1 to 6 and the battery report nothing. `holo_eject_event` always returns 0.
-- `set_time` does not write the RTC chip, so the time set is lost at the next boot.
+- Sensors 1 to 6 and the battery report nothing. `holo_eject_event` returns 0 while `[holotape] slot` is off.
+- The boot's `ev=audio` marker can print before or after `ev=jump`.
+- At `tft_rotation` 0 or 180 the start does not paint the strip of the panel below the picture.
+- A development key that RobCo-Core's queue drops is lost: the library keeps no state for it.
+- When two sources hold the power button and the queue drops a release, the first press stays and keeps its hold time. A board has one power button, so this takes a development key.
+- HDMI can show hidden kernel text for the few milliseconds of its write.
 - Pi 4 is not supported.

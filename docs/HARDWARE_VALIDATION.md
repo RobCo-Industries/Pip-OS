@@ -6,7 +6,7 @@ The conformance ROM has not run on a real Raspberry Pi yet. One run of Pip-OS `2
 
 - A Raspberry Pi Zero, 1, 2 or 3, and a micro SD card.
 - An HDMI screen.
-- Buttons and a rotary dial wired to the pins in `kernel/robco_config.h`, if you have them. Without them, the prompts time out and their checks show SKIP.
+- The controls, if you have them: the four encoders on the pins in `kernel/robco_config.h`, and the control expander with the mode selector and the two buttons, see [HARDWARE.md](HARDWARE.md#pins). Without them, the prompts time out and their checks show SKIP.
 - A 3.3 V USB serial adapter, if you want the serial log. Connect its RX to GPIO 14 (pin 8), its TX to GPIO 15 (pin 10) and GND to pin 6. The port runs at 115200 baud, 8N1.
 
 ## Write the card
@@ -45,7 +45,7 @@ The `set_time` check writes the real-time clock chip. If the chip held a valid t
    - "Turn the mode selector to another position": the tape asks this, and the selector ends it about 1 s later. Checks `launch_canceled`, `last_canceled`, `cancel_delay` and `mode_after_tape`. `cancel_delay` wants about 1 s from the turn to the end of the tape; the tape leaves the time of the turn in the save `CONFTURN`, so on a card that cannot be written it is SKIP. When the tape still runs 2 s after the selector turned while it ran, `launch_canceled` is a FAIL; with no turn while it ran, the four are SKIP.
    - "Did you hear it?" for a tone, a tune, a buzz and a buzz in two halves with no click between: the sound starts once the prompt shows. A turn of the list knob plays it again. A push for yes, a long push for no.
    - "Is the picture right?": a push for yes, a long push for no. You should see a frame around the screen, a circle on the left, a filled square in the middle, a triangle on the right, and a line under them.
-   - The serial terminal works as the controls too: Up and Down turn the list knob, Left and Right the submenu wheel, `[` and `]` the tuner, Enter is a push and Backspace a long push. Its keys cannot be held, so the hold check of the push stays SKIP with it.
+   - The serial terminal works as the controls too: Up and Down turn the list knob, Left and Right the submenu wheel, `[` and `]` the tuner, `-` and `=` the volume wheel, `1` to `5` set the mode, `l` presses the flashlight button and `p` is a power click. Enter is a push and Backspace a long push. Its keys cannot be held, so the hold check of the push stays SKIP with it.
 6. Read the results pages. If a check failed, the pages open on the first page with a FAIL. A clockwise turn of the list knob turns the page, a turn back or a long push goes back, a push jumps to the summary. A page waits for an answer, at most 10 minutes.
 7. The summary shows four counts and, after a FAIL, the pages that hold one. A turn back or a long push goes back to the last page. A clockwise turn does nothing. A push ends the run. With no answer, the run ends after 10 minutes.
 
@@ -65,4 +65,34 @@ A sound check answered "no" is a FAIL. The four tape checks of the mode selector
 - A photo of the summary screen.
 - A photo of each results page that shows a FAIL.
 - The serial log, if you captured it. Every check is one line that starts with `@RC stage=conform ev=check`. Its `ev=rng` line tells whether the generator gave a word and how long the boot waited for it.
-- The board model and which buttons, dial and screen you used.
+- The board model, the parts of each control, the expander chip and the screen you used.
+
+## Checks still open
+
+The controls of ABI 2.0 have run only in QEMU. A real board must still show each row below. This table records no result. Each row is one check: what to do and what must show. The serial log gives the markers.
+
+| Check | What to do | What must show |
+|---|---|---|
+| The four encoders, direction | Turn each one click clockwise | `ev=key type=dial` with code 0, 1, 2 and 3, and value 1. A knob that counts the other way has A and B swapped. |
+| Transitions per click | Turn each one click at a time, 24 times | 24 events of value 1 for each. A wheel that gives 12 or 48 needs its `_PER_DETENT` macro changed. |
+| A fast spin | Spin the tuner as fast as a hand can | The count the knob's clicks give, with no lost or reversed click. Note the speed where it fails. |
+| Contact bounce | Push the list knob 50 times, press each button 50 times | One press and one release each. No double click. |
+| The list push, click and long push | Answer the two prompts of the push in the conformance ROM | PASS. Note how 600 ms feels. |
+| The push held at power-on | Hold it, power on, turn the list knob one click, let go, turn it again | Both turns count. No press, long push or click for the held push. The QEMU test lets go before it turns the pins, so only a board shows the first turn. |
+| The mode selector, each position | Answer the five prompts of the mode selector in the conformance ROM | PASS |
+| The mode selector between two positions | Turn it slowly and stop between two stops | No `ev=control what=mode` marker until it rests. Never a wrong position. |
+| The position at power-on | Power on in each of the five positions | `mode=<n>` in `ev=input`, and the ROM starts with it |
+| A broken selector wire | Lift the common wire, then one position line | `mode=none` at boot for the first. The last position kept for the second. |
+| The expander chip | Boot with the chip and read the `ev=input` line | `expander=ok`. Note the part fitted. |
+| No expander | Boot with the chip out | `expander=absent`, and the boot takes no longer |
+| A lost expander | Pull SDA while Pip-OS runs, wait, put it back | `ev=expander status=lost`, the mode kept, no screen change, no halt. Then `status=active`. Note what the list knob and the sound do while the bus is dead. |
+| The clock chip on the same bus | Read the time while the selector turns | The time reads right |
+| The flashlight | Press its button | White on the whole panel, the border included. Note the brightness. |
+| The power button | Press it briefly, twice | The panel goes dark and the backlight off, then both come back |
+| The power hold | Hold it for the hold time | The halt line on the panel. Letting go does nothing. Only a power cycle wakes it. |
+| A button held at power-on | Hold the power button, power on, wait 5 s | No halt. The button works after one release. |
+| The volume wheel | Turn it while a tone plays | The level follows with no click. One `ev=control what=master` per look. |
+| A press during a long call | Press the flashlight button briefly while a ROM writes a large save | Note whether the press is missed. The spec allows it. |
+| A power click during a long call | Hold the power button for one second while a ROM writes a large save, then let go | A click or nothing. Never a halt. |
+| The mode selector inside a holotape | Start a tape, turn the selector | The tape ends about one second later and the ROM shows the new tab |
+| The whole run | Run the conformance ROM with its prompts | No FAIL |

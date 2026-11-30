@@ -32,12 +32,16 @@ Nothing here is tested on hardware.
 | Radio tuner | B | GPIO 6 |
 | Volume wheel | A | GPIO 22 |
 | Volume wheel | B | GPIO 26 |
-| Mode selector | Position 0 to 4 | Expander bits 0 to 4 |
+| Mode selector | Position 0, STAT | Expander bit 0 |
+| Mode selector | Position 1, INV | Expander bit 1 |
+| Mode selector | Position 2, DATA | Expander bit 2 |
+| Mode selector | Position 3, MAP | Expander bit 3 |
+| Mode selector | Position 4, RADIO | Expander bit 4 |
 | Flashlight button | Press | Expander bit 5 |
 | Power button | Press | Expander bit 6 |
 | Spare | | Expander bit 7 |
 
-The list knob, the submenu wheel and the tuner reach the ROM. The volume wheel moves the master volume, see [API.md](API.md#the-volume-wheel). The mode selector and the two buttons sit on the control expander, a PCA9554 at I2C address `0x20` on bus 1. The library reads its port every 20 ms from the main loop, with a 40 ms debounce for the buttons. A new selector position needs three equal reads. The selector and the buttons also come from the serial console and the script channel.
+The list knob, the submenu wheel and the tuner reach the ROM. The volume wheel moves the master volume, see [API.md](API.md#the-volume-wheel). The mode selector and the two buttons sit on the control expander, a PCA9554 at I2C address `0x20` on bus 1, GPIO 2 and 3. The clock chip at `0x68` shares that bus. The library reads its port every 20 ms from the main loop, with a 40 ms debounce for the buttons. A new selector position needs three equal reads. The selector and the buttons also come from the serial console and the script channel.
 
 This code was tested against QEMU's `pca9554` model only. It has not met a real chip.
 

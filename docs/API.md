@@ -4,7 +4,7 @@ A running image calls the kernel with `svc #0`. The call number goes in r7, the 
 
 [`sdk/include/pipos/abi.h`](../sdk/include/pipos/abi.h) holds the call numbers, the error codes, the structs and every limit. [`sdk/include/pipos/syscall.h`](../sdk/include/pipos/syscall.h) declares a `pip_<name>()` wrapper for every call, plus a raw `pip_syscall()`. They live in `libpip.a`. See [ROM_DEVELOPMENT.md](ROM_DEVELOPMENT.md).
 
-Pip-OS implements ABI 2.0, `PIP_ABI_VERSION` `0x00020000`. The SDK seals images with it. The loader checks only the major version, so an image sealed for 1.x is refused at load. The kernel serves all 56 calls of the spec's table. A number outside the table returns `-PIP_ENOSYS` (-38). The boot prints the served numbers in the `ev=syscalls` marker.
+Pip-OS implements ABI 2.0, `PIP_ABI_VERSION` `0x00020000`. The SDK seals images with it. The loader checks only the major version, so an image sealed for 1.x is refused at load. A 1.x image meets the boot line `ROM(1) NOT LOADED: WRONG ABI VERSION`, or `-PIP_ENOEXEC` from `holo_launch` for a holotape, and never runs. It must be rebuilt for 2.0, see [Moving a ROM from ABI 1.x](ROM_DEVELOPMENT.md#moving-a-rom-from-abi-1x). The kernel serves all 56 calls of the spec's table. A number outside the table returns `-PIP_ENOSYS` (-38). The boot prints the served numbers in the `ev=syscalls` marker.
 
 | Error | Value |
 |---|---|
@@ -22,6 +22,7 @@ Pip-OS implements ABI 2.0, `PIP_ABI_VERSION` `0x00020000`. The SDK seals images 
 | `-PIP_ENOEXEC` | -40 |
 | `-PIP_ENODEV` | -41 |
 | `-PIP_ETIMEDOUT` | -42 |
+| `-PIP_ECANCELED` | -43, since ABI 2.0: the mode selector ended the holotape |
 
 The tables below drop the `-PIP_` prefix in the error column.
 
@@ -101,9 +102,7 @@ The drawing rules, the pixel rules of lines, rectangles, arcs and text, and the 
 | `0x13` | `wait_event` | `pip_event_t *out`, `uint32 timeout_ms` | 1 with the oldest event in `*out` | `ETIMEDOUT`, `ERANGE` for a timeout above `0x7FFFFFFF` other than `PIP_WAIT_FOREVER`, `EFAULT` |
 | `0x14` | `read_mode` | none | The kept position of the mode selector, 0 to 4. With the selector on the control expander, the ROM's first `read_mode` gives the position at power-on, and no image gets an event for it. | `ENODEV` while no position was set since boot |
 
-Pip-OS implements the input of ABI 2.0. What works: the list push with its press, release, click and long push, timed by the kernel; the list knob, the submenu wheel and the tuner, each with its events and its position; the kept mode with `read_mode` and `PIP_EV_MODE`, from the mode selector on the control expander or from the development keys; the volume wheel, which moves the master and sends `PIP_EV_SYSTEM`; the flashlight button and the power button on the control expander, the script channel and the serial console, see [System controls](#system-controls); and the development keys of the serial console and the script channel, see [TESTING.md](TESTING.md#development-keys).
-
-and the end of a holotape by the mode selector, see [The mode selector and holotapes](#the-mode-selector-and-holotapes). The list of what Pip-OS did not do yet is empty: its last entry was the end of a holotape by the mode selector.
+Pip-OS implements the input of ABI 2.0. What works: the list push with its press, release, click and long push, timed by the kernel; the list knob, the submenu wheel and the tuner, each with its events and its position; the kept mode with `read_mode` and `PIP_EV_MODE`, from the mode selector on the control expander or from the development keys; the volume wheel, which moves the master and sends `PIP_EV_SYSTEM`; the flashlight button and the power button on the control expander, the script channel and the serial console, see [System controls](#system-controls); and the development keys of the serial console and the script channel, see [TESTING.md](TESTING.md#development-keys); and the end of a holotape by the mode selector, see [The mode selector and holotapes](#the-mode-selector-and-holotapes). That is every row of the spec's input and system control tables. No part of the input of ABI 2.0 is missing. None of it has run on a real board.
 
 The list knob, its push, the submenu wheel and the tuner have pins, see [HARDWARE.md](HARDWARE.md#pins). They also come from the serial console and the script channel. A push held since power-on is down in `read_buttons` at the ROM's start and sends the ROM nothing: before its first ROM the kernel waits for the end of the GPIO backend's 100 ms stuck-line guard, at most 200 ms, so the boot can reach the ROM up to 100 ms later.
 
@@ -293,7 +292,7 @@ The screen has one state: off, on or light, a white screen. It is on at boot. Th
 
 - The state belongs to the device. An image start or end does not change it. A ROM that ends with the screen off leaves the device dark, and a ROM that ends in the light leaves it white.
 - The flashlight press, the power click, the `screen` script command and a `power` call change the state. Only the two buttons send `PIP_SYSEV_SCREEN`.
-- Text the kernel writes while the screen is off or in the light, such as a fault line or the boot text after a ROM, goes into the console and stays hidden. The next change to on shows the console with every line in one frame, on HDMI and on the panel.
+- Text the kernel writes while the screen is off or in the light, such as a fault line or the boot text after a ROM, goes into the console and stays hidden. The next change to on shows the console with every line in one frame, on HDMI and on the panel. The console draws straight into the HDMI framebuffer, so HDMI can show hidden text for the few milliseconds of its write. The panel never does.
 - A halt sets the screen on. A panic shows on every display and changes no state.
 
 ## Saves and files

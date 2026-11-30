@@ -427,7 +427,7 @@ Every marker is one line on the PL011 that starts with `@RC stage=pipos`. The fo
 | `halt` | none | `power(1)`, right before the halt |
 | `error` | `code=umode rc` | `umode_run()` refused the ROM or holotape task |
 | `ready` | `rom` | The kernel is in its main loop. `rom=1` when the ROM passed the check. |
-| `key` | `type src code value` | One input event, also while an image runs. `type` is `key`, `dial`, `switch` or `char`. A `switch` event has the switch index as `code` and its position as `value`, and reaches no image. `src` is `gpio`, `gpiox`, `serial` or `script`. |
+| `key` | `type src code value` | One input event, also while an image runs. `type` is `key`, `dial`, `switch` or `char`. A `switch` event has the switch index as `code` and its position as `value`. An image never gets it as it is: switch 0 sets the kept mode, and a new mode reaches the image as `PIP_EV_MODE`. `src` is `gpio`, `gpiox`, `serial` or `script`. |
 | `control` | `what=mode value` | The kept mode changed. `value` is the new position, 0 to 4. |
 | `control` | `what=master value` | The volume wheel moved the master, with or without an image. `value` is the master after it, 0 to 100, also at a limit. |
 | `control` | `what=screen value` | A flashlight press or a power click changed the screen state, with or without an image. `value` is the new state: `off`, `on` or `light`. |
