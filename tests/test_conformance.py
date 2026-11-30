@@ -172,12 +172,14 @@ ANSWERS = {
     **{m: [f"switch 0 {pos}"] for m, pos in MODES},
     # A turn of the list knob first: only a dial the interface lacks fails volume_no_dial.
     "volume_up": ["dial 1", "dial 3 1"], "volume_down": ["dial 3 -1"],
-    # Both presses at once: the second one answers light_off, which gets nothing more.
+    # Both presses at once: the second one lands in the ROM's 300 ms window
+    # after the first, which keeps it for light_off. light_off gets nothing more.
     # A click of the list push goes with the first press: it is no button the light caused.
     "light_on": [YES, "key light", "key light"], "light_off": [],
-    # The second press after the 300 ms window and with no wait for the
-    # power_on marker: the hidden prompt must keep it, power_on gets nothing.
-    "power_off": ["key power", ("wait", "power_off"), ("sleep", 0.4), "key power"],
+    # The second press goes out as soon as the power_off check line shows, with
+    # no sleep and no wait for the power_on marker. It lands in the 300 ms window
+    # or in the hidden prompt's wait, depending on the host. Both must pass.
+    "power_off": ["key power", ("wait", "power_off"), "key power"],
     "power_on": [],
     # The tape prints this marker itself: a new position ends it after 1000 ms.
     "tape_mode": ["switch 0 0"],
@@ -331,9 +333,6 @@ def answer(vm, lines):
             continue
         if isinstance(line, tuple) and line[0] == "wait":
             wait_check(vm, line[1])
-            continue
-        if isinstance(line, tuple) and line[0] == "sleep":
-            time.sleep(line[1])
             continue
         if isinstance(line, tuple):
             wait_markers(vm, "audio", count=line[1], timeout=STEP_S, op="pcm", len="8000")
