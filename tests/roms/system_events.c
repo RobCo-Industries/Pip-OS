@@ -14,10 +14,16 @@
  *   7   launches TAPE.HTP with the argument "wheel"
  *   10  launches TAPE.HTP with the argument "push_spin"
  *   12  launches TAPE.HTP with the argument "screen 0"
+ *   31  launches TAPE.HTP with the argument "mode_ignore"
+ *   32  launches TAPE.HTP with the argument "mode_exit"
+ *   33  launches TAPE.HTP with the argument "mode_late"
+ *   34  launches TAPE.HTP with the argument "mode_none"
+ *   35  spins 2 s with no call but ticks_ms, then launches "mode_none"
  *   99  returns 0
  *
- * After a launch it prints "ev=launched rc master queued", where queued is
- * the result of one poll_event right after. An event that poll reads is
+ * After a launch it prints "ev=launched rc master queued last mode ticks",
+ * where queued is the result of one poll_event right after, last is
+ * holo_last_status, mode is read_mode and ticks is ticks_ms. An event that poll reads is
  * printed too.
  */
 #include "rt.h"
@@ -57,18 +63,26 @@ static void launch(const char *args)
     rt_dec("rc", rc);
     rt_dec("master", m);
     rt_dec("queued", queued);
+    rt_dec("last", pip_holo_last_status());
+    rt_dec("mode", pip_read_mode());
+    rt_dec("ticks", pip_ticks_ms());
     rt_end();
     if (queued == 1) {
         print_event(&ev);
     }
 }
 
-static void spin(void)
+static void spin_quiet(void)
 {
     int32_t t0 = pip_ticks_ms();
 
     while (pip_ticks_ms() - t0 < 2000) {
     }
+}
+
+static void spin(void)
+{
+    spin_quiet();
     rt_begin("spun");
     rt_end();
 }
@@ -122,6 +136,22 @@ int pip_main(const pipos_startup_t *startup)
             break;
         case 12:
             launch("screen 0");
+            break;
+        case 31:
+            launch("mode_ignore");
+            break;
+        case 32:
+            launch("mode_exit");
+            break;
+        case 33:
+            launch("mode_late");
+            break;
+        case 34:
+            launch("mode_none");
+            break;
+        case 35:
+            spin_quiet();
+            launch("mode_none");
             break;
         case 99:
             return 0;

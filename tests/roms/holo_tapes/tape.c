@@ -34,6 +34,17 @@
  *               returns 0, so a press made meanwhile still waits in
  *               RobCo-Core's queue when the tape ends
  *   mode_start  logs ev=tape_mode value=<read_mode()> and returns 0
+ *   mode_ignore logs ev=tape_mode, then calls wait_event with 50 ms forever,
+ *               logs ev=tape_got value=<v> time=<time_ms> for each
+ *               PIP_EV_MODE event and never exits
+ *   mode_exit   logs ev=tape_mode, waits for one PIP_EV_MODE event, checks
+ *               that read_mode gives its value and exits with 9
+ *   mode_late   the same wait, then spins about 1500 ms with no system
+ *               call and exits with 9, so exit is its first call after the
+ *               time
+ *   mode_none   logs ev=tape_mode, sleeps 1500 ms in steps of 50 ms, logs
+ *               ev=tape_got for a PIP_EV_MODE event that poll_event finds,
+ *               and exits with 7
  *   wheel       sets its trim to 40, logs ev=tape_wheel, waits up to 30 s
  *               for one PIP_EV_SYSTEM event and checks that it gives the
  *               master and that the trim did not move. Returns 0.
@@ -270,6 +281,73 @@ static int mode_start(void)
     return 0;
 }
 
+static void tape_got(const pip_event_t *ev)
+{
+    char line[80];
+
+    pip_snprintf(line, sizeof(line), "@RC stage=testrom ev=tape_got value=%d time=%u\n",
+                 (int)ev->value, (unsigned)ev->time_ms);
+    pip_log(line);
+}
+
+/* Loops of a busy spin per ms, measured with ticks_ms. */
+static uint32_t spins_per_ms(void)
+{
+    uint32_t n = 1u << 16;
+
+    for (;;) {
+        int32_t t0 = pip_ticks_ms();
+        int32_t ms;
+        volatile uint32_t i;
+
+        for (i = 0; i < n; i++) {
+        }
+        ms = pip_ticks_ms() - t0;
+        if (ms >= 50 || n >= (1u << 30)) {
+            return n / (uint32_t)(ms > 0 ? ms : 1) + 1u;
+        }
+        n <<= 1;
+    }
+}
+
+/* The tape modes of tests/test_mode_exit.py: the mode selector ends a tape. */
+static int mode_tape(const char *a)
+{
+    pip_event_t ev = { 0 };
+    uint32_t per_ms = starts(a, "mode_late") ? spins_per_ms() : 0;
+    int i;
+
+    pip_log("@RC stage=testrom ev=tape_mode\n");
+    if (starts(a, "mode_none")) {
+        for (i = 0; i < 30; i++) {
+            pip_sleep_ms(50);
+            while (pip_poll_event(&ev) == 1) {
+                if (ev.type == PIP_EV_MODE) {
+                    tape_got(&ev);
+                }
+            }
+        }
+        pip_exit(7);
+    }
+    for (;;) {
+        if (pip_wait_event(&ev, 50) != 1 || ev.type != PIP_EV_MODE) {
+            continue;
+        }
+        tape_got(&ev);
+        if (starts(a, "mode_ignore")) {
+            continue;
+        }
+        tcheck("md_read_mode", pip_read_mode() == ev.value);
+        if (starts(a, "mode_late")) {
+            volatile uint32_t n;
+
+            for (n = 0; n < per_ms * 1500u; n++) {
+            }
+        }
+        pip_exit(9);
+    }
+}
+
 /* The volume wheel moves the master and tells the holotape, and leaves its trim. */
 static int wheel(void)
 {
@@ -414,6 +492,10 @@ int pip_main(const pipos_startup_t *startup)
     }
     if (starts(a, "mode_start")) {
         return mode_start();
+    }
+    if (starts(a, "mode_ignore") || starts(a, "mode_exit") || starts(a, "mode_late") ||
+        starts(a, "mode_none")) {
+        return mode_tape(a);
     }
     if (starts(a, "eject")) {
         return pip_holo_eject_event();

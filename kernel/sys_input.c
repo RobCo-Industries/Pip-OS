@@ -38,6 +38,7 @@ static struct {
     uint32_t power_hold_ms;
     unsigned volume_step;
     int32_t wheel_seen;                 /* the wheel's total at the last look */
+    pipos_ctl_mode_timer_t mode_timer;  /* a new position ends a running holotape */
 } ctl = {
     .mode = PIPOS_CTL_MODE_NONE,
     .seen_switch = INPUT_SWITCH_NONE,
@@ -133,6 +134,8 @@ static void take(unsigned source, unsigned type, unsigned code, int32_t value, u
         if (pipos_ctl_mode_take(&ctl.mode, value)) {
             k_printf("@RC stage=" PIPOS_STAGE " ev=control what=mode value=%d\n", ctl.mode);
             queue_event(PIP_EV_MODE, 0, ctl.mode, t_ms);
+            pipos_ctl_mode_timer_changed(&ctl.mode_timer, image_running && holotape_running,
+                                         t_ms);
         }
     }
 }
@@ -408,6 +411,9 @@ void pipos_input_image_start(int kind)
  */
 void pipos_input_image_end(int kind)
 {
+    if (kind == PIP_KIND_HOLOTAPE) {
+        pipos_ctl_mode_timer_reset(&ctl.mode_timer); /* the time ends with the tape */
+    }
     image_running = 0;
     holotape_running = 0;
     tape_to_rom = kind == PIP_KIND_HOLOTAPE;
@@ -442,6 +448,17 @@ static void wheel_look(void)
     if (image_running) {
         queue_event(PIP_EV_SYSTEM, PIP_SYSEV_MASTER, (int32_t)master, stamp_now());
     }
+}
+
+/*
+ * Looks at the mode selector's time like the push's: with
+ * pipos_input_stamp_peek(), so no stamp moves. Only a running holotape
+ * has a time; a ROM is never ended.
+ */
+int pipos_input_mode_due(void)
+{
+    return image_running && holotape_running &&
+           pipos_ctl_mode_timer_due(&ctl.mode_timer, pipos_input_stamp_peek(&state, tick_ms()));
 }
 
 /*

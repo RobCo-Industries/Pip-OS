@@ -88,6 +88,8 @@ void pipos_input_flush(void);
 void pipos_input_settings(const pipos_settings_t *s);
 /* The kept position of the mode selector, or PIPOS_CTL_MODE_NONE. */
 int pipos_input_mode(void);
+/* At each system call: 1 while a holotape runs and the mode selector's time has passed. */
+int pipos_input_mode_due(void);
 /* The control expander answered at boot. Nothing clears it: PIP_HW_CONTROLS reads it. */
 void pipos_input_controls_found(void);
 int pipos_input_controls(void);
@@ -235,6 +237,8 @@ const char *pipos_slot_state_name(void);
 
 /* The umode_request_kill() reason when a slot tape's card leaves. */
 #define PIPOS_KILL_EJECT 2
+/* The umode_request_kill() reason when the mode selector ends a holotape. */
+#define PIPOS_KILL_MODE 3
 
 /* sys_holo.c: 1 while a holotape runs. */
 int pipos_holo_running(void);

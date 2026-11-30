@@ -47,6 +47,15 @@ static void on_svc(exc_frame_t *f, void *ctx)
         umode_request_kill(PIPOS_KILL_EJECT);
         return;
     }
+    /*
+     * A holotape still running PIP_MODE_EXIT_MS after a new position of the
+     * mode selector ends the same way, reason=mode. The card check comes
+     * first: the spec says a pulled card wins when both are due.
+     */
+    if (current_kind == PIP_KIND_HOLOTAPE && pipos_input_mode_due()) {
+        umode_request_kill(PIPOS_KILL_MODE);
+        return;
+    }
     f->r[0] = (uint32_t)pipos_sys_dispatch(&sys_index, &c, f->r[7], f->r[0], f->r[1], f->r[2],
                                            f->r[3]);
 }

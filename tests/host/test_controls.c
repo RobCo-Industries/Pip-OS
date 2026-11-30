@@ -1093,6 +1093,84 @@ TEST(mode_timer_reset)
     CHECK_EQ(pipos_ctl_mode_timer_due(&t, 90000), 0);
 }
 
+/*
+ * The mode timer as one table, in the style of push_table. A state is idle
+ * or armed at T0. Each cell holds armed and start after the input, and the
+ * answer of due: at the input's time for a look at the time, else much later.
+ */
+#define MT_T0   5000u
+#define MT_LATE (MT_T0 + 90000u)
+
+enum { MT_IDLE, MT_ARMED, MT_S_COUNT };
+enum { MT_POS_NO_TAPE, MT_POS_TAPE, MT_TIME_999, MT_TIME_1000, MT_RESET, MT_I_COUNT };
+
+typedef struct mt_cell {
+    uint8_t armed;
+    uint32_t start_ms;
+    uint8_t due;
+} mt_cell_t;
+
+static const mt_cell_t mode_timer_cells[MT_S_COUNT][MT_I_COUNT] = {
+    [MT_IDLE] = {
+        [MT_POS_NO_TAPE] = { 0, 0, 0 },
+        [MT_POS_TAPE] = { 1, MT_T0 + 500, 1 },
+        [MT_TIME_999] = { 0, 0, 0 },
+        [MT_TIME_1000] = { 0, 0, 0 },
+        [MT_RESET] = { 0, 0, 0 },
+    },
+    [MT_ARMED] = {
+        [MT_POS_NO_TAPE] = { 1, MT_T0, 1 },
+        [MT_POS_TAPE] = { 1, MT_T0, 1 },
+        [MT_TIME_999] = { 1, MT_T0, 0 },
+        [MT_TIME_1000] = { 1, MT_T0, 1 },
+        [MT_RESET] = { 0, 0, 0 },
+    },
+};
+
+TEST(mode_timer_table)
+{
+    int s;
+    int in;
+
+    for (s = 0; s < MT_S_COUNT; s++) {
+        for (in = 0; in < MT_I_COUNT; in++) {
+            const mt_cell_t *c = &mode_timer_cells[s][in];
+            pipos_ctl_mode_timer_t t;
+            uint32_t look = MT_LATE;
+            /* The cell number leads each value, so a failure names its cell. */
+            unsigned id = (unsigned)(s * 100 + in) * 1000000u;
+
+            pipos_ctl_mode_timer_reset(&t);
+            if (s == MT_ARMED) {
+                pipos_ctl_mode_timer_changed(&t, 1, MT_T0);
+            }
+            switch (in) {
+            case MT_POS_NO_TAPE:
+                pipos_ctl_mode_timer_changed(&t, 0, MT_T0 + 500);
+                break;
+            case MT_POS_TAPE:
+                pipos_ctl_mode_timer_changed(&t, 1, MT_T0 + 500);
+                break;
+            case MT_TIME_999:
+                look = MT_T0 + 999;
+                break;
+            case MT_TIME_1000:
+                look = MT_T0 + 1000;
+                break;
+            default:
+                pipos_ctl_mode_timer_reset(&t);
+                /* Not due at any later time. */
+                CHECK_EQ(id + (unsigned)pipos_ctl_mode_timer_due(&t, MT_T0 + 1000), id);
+                break;
+            }
+            CHECK_EQ(id + t.armed, id + c->armed);
+            CHECK_EQ(id + (t.armed ? t.start_ms - MT_T0 + 1u : 0u),
+                     id + (c->armed ? c->start_ms - MT_T0 + 1u : 0u));
+            CHECK_EQ(id + (unsigned)pipos_ctl_mode_timer_due(&t, look), id + c->due);
+        }
+    }
+}
+
 static int alias(uint8_t source, uint8_t type, uint16_t code, int32_t value,
                  pipos_ctl_alias_t *out)
 {
