@@ -639,10 +639,27 @@ static int wait_screen(const char *name, int32_t want, seen_t *b)
     return 1;
 }
 
-/* The marker alone: the screen hides what the ROM would show. */
+/*
+ * The marker alone: the screen hides what the ROM would show. This is the
+ * second step of a pair. The first step drained, so a screen event queued
+ * since then is the person's answer to this step: it stays. The first one
+ * goes where wait_screen looks first, after a kept event from the window.
+ * Other events are dropped.
+ */
 static void prompt_hidden(const char *name)
 {
-    drain_events();
+    pip_event_t ev;
+    int i;
+
+    for (i = 0; i < 256 && pip_poll_event(&ev) == 1; i++) {
+        if (is_screen(&ev)) {
+            last_screen = ev.value;
+        }
+        if (is_screen(&ev) && !held_valid) {
+            held_screen = ev;
+            held_valid = 1;
+        }
+    }
     pip_printf("@RC stage=conform ev=prompt name=%s\n", name);
 }
 
@@ -669,6 +686,8 @@ static void ask_screen(void)
 
     held_valid = 0;
     last_screen = PIP_SCREEN_ON;
+    /* The first step of a pair drains: a stale event from before the prompt
+     * must not answer it. The second step keeps every screen event. */
     prompt_full("light_on", "Press the flashlight button.", "The screen turns white.",
                 "Then press it again.", "Other controls are ignored.", NULL, 0, NULL, NULL);
     if (wait_screen("light_on", PIP_SCREEN_LIGHT, &light)) {

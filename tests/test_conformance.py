@@ -175,7 +175,10 @@ ANSWERS = {
     # Both presses at once: the second one answers light_off, which gets nothing more.
     # A click of the list push goes with the first press: it is no button the light caused.
     "light_on": [YES, "key light", "key light"], "light_off": [],
-    "power_off": ["key power"], "power_on": ["key power"],
+    # The second press after the 300 ms window and with no wait for the
+    # power_on marker: the hidden prompt must keep it, power_on gets nothing.
+    "power_off": ["key power", ("wait", "power_off"), ("sleep", 0.4), "key power"],
+    "power_on": [],
     # The tape prints this marker itself: a new position ends it after 1000 ms.
     "tape_mode": ["switch 0 0"],
     "heard_tone": [YES], "heard_tune": [YES],
@@ -329,6 +332,9 @@ def answer(vm, lines):
         if isinstance(line, tuple) and line[0] == "wait":
             wait_check(vm, line[1])
             continue
+        if isinstance(line, tuple) and line[0] == "sleep":
+            time.sleep(line[1])
+            continue
         if isinstance(line, tuple):
             wait_markers(vm, "audio", count=line[1], timeout=STEP_S, op="pcm", len="8000")
             continue
@@ -431,7 +437,8 @@ def test_conformance_missed_power_on(board, kernel_image, conformance_card, tmp_
             assert step["ev"] == "prompt", step
             if step["name"] == "power_on":
                 break
-            answer(vm, ANSWERS[step["name"]])
+            # The first press only: the second one would answer power_on.
+            answer(vm, ["key power"] if step["name"] == "power_off" else ANSWERS[step["name"]])
         else:
             raise AssertionError(f"no power_on prompt\n{vm.serial}")
         wait_conform(vm, "check", "power_on", timeout=PROMPT_S)
