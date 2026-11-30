@@ -1,4 +1,4 @@
-"""Tests of click(), turn(), long_push(), mode(), volume() and abi_version() in sdk/testing/pipos_testing.
+"""Tests of click(), turn(), long_push(), mode(), volume(), light(), power() and abi_version() in sdk/testing/pipos_testing.
 
 A fake VM records the script commands, so no QEMU runs.
 """
@@ -59,6 +59,16 @@ class VerbsTest(unittest.TestCase):
         pipos_testing.volume(vm, 2)
         pipos_testing.volume(vm, -30)
         self.assertEqual(vm.sent, ["dial 3 2", "dial 3 -30"])
+
+    def test_light_sends_the_light_key(self):
+        vm = FakeVM()
+        pipos_testing.light(vm)
+        self.assertEqual(vm.sent, ["key light"])
+
+    def test_power_sends_the_power_key(self):
+        vm = FakeVM()
+        pipos_testing.power(vm)
+        self.assertEqual(vm.sent, ["key power"])
 
     def test_turn_zero_raises_and_sends_nothing(self):
         vm = FakeVM()

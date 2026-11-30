@@ -342,6 +342,18 @@ def long_push(vm):
     script(vm, "key back")
 
 
+def light(vm):
+    """A press and a release of the flashlight button in one command. The
+    press toggles the light."""
+    script(vm, "key light")
+
+
+def power(vm):
+    """A press and a release of the power button in one command: a click,
+    which turns the screen off or on."""
+    script(vm, "key power")
+
+
 def mode(vm, pos):
     """Sets the mode selector to `pos`, 0 to 4."""
     script(vm, f"switch 0 {pos}")
