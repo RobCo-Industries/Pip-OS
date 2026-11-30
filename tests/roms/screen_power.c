@@ -7,10 +7,15 @@
  *   2, 3, 1  prints "ev=power op=<n>", calls power with that op, then
  *            prints "ev=power_rc op=<n> rc=<rc>" when the call returns
  *
+ *   5        prints "ev=fault", then runs an undefined instruction, so the
+ *            kernel writes a fault line on the screen console
+ *
  * A mode selector event ends the ROM with status 0. The ROM waits 50 ms at
  * a time, so the script command kill ends it within 50 ms.
  */
 #include "rt.h"
+
+#define FAULT_TURN 5
 
 static void power(int32_t op)
 {
@@ -48,5 +53,13 @@ int pip_main(const pipos_startup_t *startup)
             (ev.value == 1 || ev.value == 2 || ev.value == 3)) {
             power(ev.value);
         }
+        if (ev.type == PIP_EV_DIAL && ev.code == PIP_DIAL_LIST && ev.value == FAULT_TURN) {
+            rt_begin("fault");
+            rt_end();
+            break;
+        }
     }
+    /* An undefined instruction, as tests/roms/blank_end.c runs. */
+    __asm__ volatile(".word 0xe7f000f0");
+    return 1;
 }

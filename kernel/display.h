@@ -48,6 +48,8 @@ void pipos_display_console(void);
 /* Replaces the panel console's lines with these n lines, in one frame. 0 clears it. */
 void pipos_display_text(const char *const lines[], unsigned n);
 /* The same lines, held for the next console redraw, with nothing sent. */
+/* Holds one more line for the next console redraw. Sends nothing. */
+void pipos_display_hold_line(const char *t);
 void pipos_display_set_text(const char *const lines[], unsigned n);
 void pipos_display_panic(const char *why);
 

@@ -182,9 +182,10 @@ def panic_sends(markers, crc):
 
 
 def restore_sends(markers, crc):
-    """test_boot_text_wakes_a_blanked_panel: after the ROM went dark, a wake, then the console.
+    """The sends after the ROM went dark. With crc None: that list, unchecked.
 
-    crc is the CRC-32 of SLPOUT then DISPON, each with DC low.
+    Else the test sent screen on after the ROM's end, and the list is a wake, then the
+    console. crc is the CRC-32 of SLPOUT then DISPON, each with DC low.
     """
     s = Sends(markers)
     seq, seen = [], False
@@ -193,6 +194,8 @@ def restore_sends(markers, crc):
             seen = True
         elif seen and is_pipos(m, "tft_send"):
             seq.append(m)
+    if crc is None:
+        return seq
     assert [m["why"] for m in seq] == ["wake", "full"], seq
     assert (rect(seq[0]), seq[0]["bytes"], seq[0]["crc"]) == \
         ((0, 0, 0, 0), "2", f"{crc:08x}"), seq[0]

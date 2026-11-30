@@ -84,10 +84,15 @@ static void show(int what)
     }
 }
 
-/* After an image ends: a blank or the light ends, and no ROM runs, so the console shows. */
-void pipos_gfx_wake(void)
+/* Hides what the console drew into the framebuffer. The panel gets nothing. */
+void pipos_gfx_cover(void)
 {
-    pipos_gfx_screen_set(PIP_SCREEN_ON);
+    int what = gfx_screen_cover(&screen);
+
+    if (what == GFX_SHOW_NONE || fb_get() == NULL) {
+        return;
+    }
+    fb_clear(what == GFX_SHOW_WHITE ? fb_rgb(255, 255, 255) : fb_rgb(0, 0, 0));
 }
 
 int pipos_gfx_screen(void)

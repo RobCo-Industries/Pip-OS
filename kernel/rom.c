@@ -92,7 +92,7 @@ void pipos_rom_run(const loader_result_t *res)
     im.start_line = start;
 
     rc = pipos_image_run(&im, &ex);
-    pipos_screen_restore(); /* ends a blank or the light the ROM left */
+    pipos_screen_restore(); /* the screen state stays as the ROM left it */
     if (rc != 0) {
         k_printf("@RC stage=" PIPOS_STAGE " ev=error code=umode rc=%d\n", rc);
         return;

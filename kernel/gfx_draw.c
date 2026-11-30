@@ -115,6 +115,18 @@ int gfx_screen_set(gfx_screen_t *sc, int state)
     }
 }
 
+int gfx_screen_cover(const gfx_screen_t *sc)
+{
+    switch (gfx_screen_state(sc)) {
+    case PIP_SCREEN_OFF:
+        return GFX_SHOW_BLACK;
+    case PIP_SCREEN_LIGHT:
+        return GFX_SHOW_WHITE;
+    default:
+        return GFX_SHOW_NONE;
+    }
+}
+
 void gfx_set_color(gfx_surface_t *s, uint32_t fg, uint32_t bg)
 {
     s->st.fg = rgb(fg);

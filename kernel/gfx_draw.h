@@ -73,6 +73,11 @@ int gfx_screen_state(const gfx_screen_t *sc);
  * GFX_SHOW_NONE and changes nothing.
  */
 int gfx_screen_set(gfx_screen_t *sc, int state);
+/*
+ * What hides kernel text the console just drew: black in the off state,
+ * white in the light, GFX_SHOW_NONE in the on state. Changes nothing.
+ */
+int gfx_screen_cover(const gfx_screen_t *sc);
 
 /* The calls. Each returns what the system call returns. */
 void gfx_set_color(gfx_surface_t *s, uint32_t fg, uint32_t bg);

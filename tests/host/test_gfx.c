@@ -1015,7 +1015,7 @@ static void screen_rom(gfx_screen_t *sc, int presented)
 }
 
 /* The inputs of screen_show_table. */
-enum { I_SET_OFF, I_SET_ON, I_SET_LIGHT, I_ROM_END, I_HOLO_END, I_COUNT };
+enum { I_SET_OFF, I_SET_ON, I_SET_LIGHT, I_ROM_END, I_HOLO_END, I_TEXT, I_COUNT };
 
 /* The state after, then what shows without a ROM frame and with one. */
 typedef struct show_cell {
@@ -1034,6 +1034,7 @@ static const show_cell_t screen_show_table[3][I_COUNT] = {
         [I_SET_LIGHT] = { LIGHT, { GFX_SHOW_WHITE, GFX_SHOW_WHITE } },
         [I_ROM_END] = { OFF, { GFX_SHOW_NONE, GFX_SHOW_NONE } },
         [I_HOLO_END] = { OFF, { GFX_SHOW_NONE, GFX_SHOW_NONE } },
+        [I_TEXT] = { OFF, { GFX_SHOW_BLACK, GFX_SHOW_BLACK } },
     },
     [ON] = {
         [I_SET_OFF] = { OFF, { GFX_SHOW_BLACK, GFX_SHOW_BLACK } },
@@ -1041,6 +1042,7 @@ static const show_cell_t screen_show_table[3][I_COUNT] = {
         [I_SET_LIGHT] = { LIGHT, { GFX_SHOW_WHITE, GFX_SHOW_WHITE } },
         [I_ROM_END] = { ON, { GFX_SHOW_CONSOLE, GFX_SHOW_CONSOLE } },
         [I_HOLO_END] = { ON, { GFX_SHOW_NONE, GFX_SHOW_NONE } },
+        [I_TEXT] = { ON, { GFX_SHOW_NONE, GFX_SHOW_NONE } },
     },
     [LIGHT] = {
         [I_SET_OFF] = { OFF, { GFX_SHOW_BLACK, GFX_SHOW_BLACK } },
@@ -1048,6 +1050,7 @@ static const show_cell_t screen_show_table[3][I_COUNT] = {
         [I_SET_LIGHT] = { LIGHT, { GFX_SHOW_WHITE, GFX_SHOW_WHITE } },
         [I_ROM_END] = { LIGHT, { GFX_SHOW_NONE, GFX_SHOW_NONE } },
         [I_HOLO_END] = { LIGHT, { GFX_SHOW_NONE, GFX_SHOW_NONE } },
+        [I_TEXT] = { LIGHT, { GFX_SHOW_WHITE, GFX_SHOW_WHITE } },
     },
 };
 
@@ -1062,6 +1065,8 @@ static int screen_input(gfx_screen_t *sc, int in)
         return gfx_screen_set(sc, PIP_SCREEN_LIGHT);
     case I_ROM_END:
         return gfx_screen_end(sc, PIP_KIND_ROM);
+    case I_TEXT:
+        return gfx_screen_cover(sc);
     default:
         gfx_screen_start(sc, PIP_KIND_HOLOTAPE);
         return gfx_screen_end(sc, PIP_KIND_HOLOTAPE);

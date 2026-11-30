@@ -113,7 +113,7 @@ void pipos_screen_end(int rom);
  * console redraw shows it. Holotapes never call it.
  */
 void pipos_screen_ready(void);
-/* After the ROM's image end: wakes a screen the ROM left blanked. */
+/* After the ROM's image end: resets the boot text's scroll. The screen state stays. */
 void pipos_screen_restore(void);
 
 /*
@@ -180,8 +180,12 @@ void pipos_dsound_poll(void);
 void pipos_dsound_delay(uint32_t ms);
 
 /* sys_gfx.c */
-/* Ends a blank or the light: the screen goes on and shows the console. Does nothing when on. */
-void pipos_gfx_wake(void);
+/*
+ * Fills the framebuffer black in the off state and white in the light, so
+ * kernel text the console drew stays hidden. Does nothing when on. Sends
+ * nothing to the panel.
+ */
+void pipos_gfx_cover(void);
 /* The screen state: PIP_SCREEN_OFF, PIP_SCREEN_ON or PIP_SCREEN_LIGHT. */
 int pipos_gfx_screen(void);
 /* Sets the screen state and shows it. A state the screen already has, or a bad value, does nothing. */
