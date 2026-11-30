@@ -32,12 +32,24 @@ Nothing here is tested on hardware.
 | Radio tuner | B | GPIO 6 |
 | Volume wheel | A | GPIO 22 |
 | Volume wheel | B | GPIO 26 |
-| Mode selector | Position 0 to 4 | Expander bits 0 to 4. Pip-OS does not read the expander yet. |
-| Flashlight button | Press | Expander bit 5. Pip-OS does not read the expander yet. |
-| Power button | Press | Expander bit 6. Pip-OS does not read the expander yet. |
+| Mode selector | Position 0 to 4 | Expander bits 0 to 4 |
+| Flashlight button | Press | Expander bit 5 |
+| Power button | Press | Expander bit 6 |
 | Spare | | Expander bit 7 |
 
-The list knob, the submenu wheel and the tuner reach the ROM. The volume wheel moves the master volume, see [API.md](API.md#the-volume-wheel). The mode selector comes from the serial console and the script channel only.
+The list knob, the submenu wheel and the tuner reach the ROM. The volume wheel moves the master volume, see [API.md](API.md#the-volume-wheel). The mode selector and the two buttons sit on the control expander, a PCA9554 at I2C address `0x20` on bus 1. The library reads its port every 20 ms from the main loop, with a 40 ms debounce for the buttons. A new selector position needs three equal reads. The selector and the buttons also come from the serial console and the script channel.
+
+This code was tested against QEMU's `pca9554` model only. It has not met a real chip.
+
+### The control expander
+
+| Fault | What Pip-OS does |
+|---|---|
+| No chip at boot, or the bus failed | `ev=input` says `expander=absent` or `expander=bus`. Pip-OS does not look again until the next boot. `PIP_HW_CONTROLS` stays clear, and the console and the script channel still work. |
+| The chip stops answering | After five failed reads the kernel prints `ev=expander status=lost`. A button that was down goes up with no click and no halt. The flashlight does nothing. The mode stays. The library tries again every second. |
+| The chip answers again | The kernel prints `ev=expander status=active`. A button that reads pressed gives no press until it was released once. `PIP_HW_CONTROLS` never changes after boot. |
+| A button held at power-on | No press until it was released once, so it never halts the device. |
+| No selector line low, or several | The last position stays. |
 
 The GPIO backend samples the pins at 100 Hz with a 20 ms debounce. Each encoder counts 4 A/B transitions per detent: `PIPOS_LIST_PER_DETENT`, `PIPOS_SUB_PER_DETENT`, `PIPOS_TUNE_PER_DETENT` and `PIPOS_VOL_PER_DETENT`, each `PIPOS_DIAL_PER_DETENT` by default. The parts are not chosen, and a wheel may count 2.
 

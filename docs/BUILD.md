@@ -139,6 +139,10 @@ make CI=1 EXTRA_CFLAGS=-DPIPOS_PIN_LIST_PUSH=19
 
 Run `make clean` first so every file sees the new value.
 
+The control expander has its own macros: `PIPOS_XPAD_CHIP` 0, `PIPOS_XPAD_ADDR` `0x20`, `PIPOS_XPIN_MODE` 0, the first of the five selector lines, `PIPOS_XPIN_LIGHT` 5, `PIPOS_XPIN_POWER` 6, `PIPOS_XPAD_PERIOD_MS` 20 and `PIPOS_XPAD_DEBOUNCE_MS` 40.
+
+A test build with `EXTRA_CFLAGS=-DPIPOS_XPAD_TEST` adds the script command `xpad detach|attach`, see [TESTING.md](TESTING.md#control-expander). The shipped kernel does not have it.
+
 ## SD card image for QEMU
 
 ```sh

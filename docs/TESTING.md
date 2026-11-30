@@ -139,6 +139,10 @@ A whole frame is about 150 KiB on the wire. The repeat counts shrink flat colour
 
 A full-frame `present` takes about 128 ms on a panel at 9.62 MHz, and 200 to 600 ms in QEMU. QEMU's `raspi3b` starts all four cores. RobCo-Core's harness points cores 1 to 3 at its AArch64 shim too, and the firmware stub parks them in `WFI`, for every boot. Its canary V18 checks this. Before it did, they looped through an exception vector and held QEMU's big lock often. The kernel's polled SPI needs that lock on every register access, so a present took 3 s there on a Mac and 8.8 s on a GitHub runner. The streaming test uses 8 s chunks, so a present has a margin of about 20 times.
 
+## Control expander
+
+`tests/test_expander.py` boots with QEMU's `pca9554` model on I2C bus 1 at `0x20`: `device_args()` of RobCo-Core's `harness.pigpiox` gives the QEMU arguments, and every boot has `qtest=True`. `PiGpiox` drives the lines: lines 0 to 4 are the selector, 5 the flashlight and 6 the power button. A line set in `pre_start` is what the kernel reads first. QEMU's model always answers, so a test build with `-DPIPOS_XPAD_TEST`, built into `build/xpadtest`, adds the script command `xpad detach` and `xpad attach`. Each replies `rc=<n>`. Detached, the reads fail and the expander goes lost. This tests QEMU's model only, not a real chip.
+
 ## Holotape slot
 
 QEMU has no SD card on SPI0, so the real slot driver cannot run there. A test build with `-DPIPOS_HOLO_TEST` replaces it with `kernel/slot_test.c`, a card served from RAM. `tests/test_slot.py` builds it into `build/holotest`. The test puts card images in guest RAM with QEMU's `-device loader`, card `n` at `0x02000000 + n * 0x00800000`, and drives the slot with the `holo` script command:
@@ -455,7 +459,7 @@ The boot log, exact:
 @RC stage=pipos ev=mmu on=1
 @RC stage=pipos ev=heap base=0x0006f8d0 size=3737392
 @RC stage=pipos ev=tick hz=100
-@RC stage=pipos ev=input gpio=0 dials=4 serial=0 mini=0 script=0
+@RC stage=pipos ev=input gpio=0 dials=4 serial=0 mini=0 script=0 expander=absent addr=0x20 mode=none
 @RC stage=pipos ev=audio_init rc=0 backend=pwm probe=ok
 @RC stage=pipos ev=clock rtc=absent time=unset
 @RC stage=pipos ev=card rc=ok
@@ -499,7 +503,7 @@ Key lines:
 
 - `ev=boot ... board_rev=0x009000c1 entry_mode=svc`: the firmware started the kernel on a Zero W 1.1.
 - `ev=mmu on=1`: the MMU enable bit was set after `mmu_enable()`.
-- `ev=input gpio=0 dials=4 serial=0 mini=0 script=0`: each input backend's start returned 0, which is success. `dials` is the count of encoders the kernel asked for.
+- `ev=input gpio=0 dials=4 serial=0 mini=0 script=0 expander=absent addr=0x20 mode=none`: each input backend's start returned 0, which is success. `dials` is the count of encoders the kernel asked for. No control expander answered, and no mode is kept.
 - `ev=audio_init rc=0 backend=pwm probe=ok`: the PWM registers answered and kept a write.
 - `ev=mount part=0 type=0x0b ... marker=1`: the kernel mounted MBR slot 0, FAT32, and found a Pip-OS file on it.
 - `ev=rom rc=ok` and `ev=jump entry=0x00400000`: the ROM passed the check and the kernel entered it.

@@ -105,13 +105,13 @@ The device has seven controls. A ROM handles three of them, and Pip-OS handles t
 
 | Control | Part | What works today |
 |---|---|---|
-| Mode selector | A switch with five positions | Pip-OS keeps the position and tells the ROM. From the serial console and the script channel only: no pin is read yet. |
+| Mode selector | A switch with five positions | Pip-OS keeps the position and tells the ROM. On the control expander, and from the serial console and the script channel. The position at power-on is read at boot. A console key sets a mode that stays until the selector moves. |
 | List knob | An endless knob with a push | Works, on GPIO and from the serial console. A push is a click, a hold of 600 ms is a long push. |
 | Submenu wheel | An endless wheel | From the serial console and the script channel only |
 | Radio tuner | An endless knob | From the serial console and the script channel only |
 | Volume wheel | An endless wheel | Works, on GPIO and from the serial console. Each detent moves the master volume by 5, or by `[input] volume_step`, with or without a ROM. The new level is not saved to the card. |
-| Flashlight button | A button | From the serial console and the script channel only. Each press turns the screen white, or back on from white. |
-| Power button | A button | From the serial console and the script channel only. A short press turns the screen off, or back on. A press held 3 s, or `[input] power_hold_ms`, halts Pip-OS. |
+| Flashlight button | A button | On the control expander, and from the serial console and the script channel. Each press turns the screen white, or back on from white. |
+| Power button | A button | On the control expander, and from the serial console and the script channel. A short press turns the screen off, or back on. A press held 3 s, or `[input] power_hold_ms`, halts Pip-OS. |
 
 Each knob reports 15 degrees per detent. A ROM reads the controls only while it runs.
 
@@ -128,7 +128,7 @@ Each knob reports 15 degrees per detent. A ROM reads the controls only while it 
 | Power button, short press | `p`. It does nothing while the power button is down. |
 | Power button, held | `P` |
 
-The buttons on the device are not read yet: they need the control expander. After a halt by the power button, Pip-OS shows `PIP-OS HALTED. SAFE TO POWER OFF.` and does nothing more. Turn the power off and on to start again.
+The mode selector and the two buttons are read through the control expander. A button held at power-on does nothing until it is released. If the expander stops answering, a held button counts as let go, with no effect. After a halt by the power button, Pip-OS shows `PIP-OS HALTED. SAFE TO POWER OFF.` and does nothing more. Turn the power off and on to start again.
 
 The example ROM ends on a long push.
 

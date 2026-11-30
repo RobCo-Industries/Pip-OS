@@ -13,9 +13,9 @@ The firmware loads `PIPOS.IMG` at `0x8000` and enters it. RobCo-Core's start-up 
 | 3 | Framebuffer at 640x480x32, screen console in green | none |
 | 4 | Heap from the end of the image to `0x003FFFFF` | `ev=heap` |
 | 5 | Interrupts and a 100 Hz tick | `ev=tick` |
-| 6 | Input: the four encoders and the list push on GPIO, serial console, script channel on the mini UART | `ev=input gpio=<rc> dials=4 serial=<rc> mini=<rc> script=<rc>` |
-| 7 | Audio. QEMU has no PWM, so the trace backend is picked there. | `ev=audio_init` |
-| 8 | I2C and the RTC. A chip that answers sets the software clock. | `ev=clock` |
+| 6 | The I2C bus | none |
+| 7 | Input: the four encoders and the list push on GPIO, serial console, script channel on the mini UART, then the control expander. A selector position read at power-on is taken here, with its `ev=control what=mode` marker before `ev=input`. | `ev=input gpio=<rc> dials=4 serial=<rc> mini=<rc> script=<rc> expander=<ok\|absent\|bus> addr=0x20 mode=<0 to 4\|none>` |
+| 8 | Audio, then the RTC. QEMU has no PWM, so the trace backend is picked there. A clock chip that answers sets the software clock. | `ev=audio_init`, `ev=clock` |
 | 9 | SD card and its boot volume, see [The card](#the-card) | `ev=card`, `ev=mount` |
 | 10 | `/PIPBOY/PIPOS.CFG`, see [CONFIG.md](CONFIG.md) | `ev=config` |
 | 10a | `/PIPBOY/PIPOS.SET`, the stored levels, see [CONFIG.md](CONFIG.md#stored-levels). Its levels replace those of `PIPOS.CFG`. A missing or valid file prints nothing. | `ev=levels` when the file is not valid |
@@ -386,7 +386,8 @@ Every marker is one line on the PL011 that starts with `@RC stage=pipos`. The fo
 | `mmu` | `on` | MMU state |
 | `heap` | `base size` | Kernel heap |
 | `tick` | `hz` | Tick rate |
-| `input` | `gpio serial mini script` | Return codes of the input backends, `0` for success |
+| `input` | `gpio dials serial mini script expander addr mode` | Return codes of the input backends, `0` for success. `expander` is `ok` when the control expander answered, `bus` when the I2C bus did not start, else `absent`. `mode` is the kept mode after the expander start, or `none`. |
+| `expander` | `status lost` | The control expander went `lost` or `active` again. `lost` counts the losses since boot. |
 | `audio_init` | `rc backend probe` | Audio backend, `pwm` or `trace` |
 | `clock` | `rtc time` | `rtc=present` or `absent`. `time` in ISO form, or `unset`. |
 | `card` | `rc`, then `sd`, `part` or `fs why` | `ok`, `nocard`, `nopart` or `nomount`. See [The card](#the-card). |
