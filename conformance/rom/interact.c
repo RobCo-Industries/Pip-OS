@@ -517,15 +517,17 @@ static int foreign_dial(const pip_event_t *ev)
 
 /*
  * One click of the volume wheel, dir 1 up or -1 down. The master event's
- * value moves the right way, or stays at a limit, and sound_level reads it.
+ * value moves the right way, or stays at the limit of that way: 100 up,
+ * 0 down. An unchanged level elsewhere is a broken wheel. sound_level
+ * reads the event's value.
  * *dial is set when a PIP_EV_DIAL came that none of the three dials sends.
  * Returns 0 when nothing came.
  */
 static int ask_volume(const char *name, const char *l1, int dir, int *dial)
 {
     pip_event_t ev;
-    int32_t start, m0, m1, v = -1;
-    int got = 0;
+    int32_t start, m0, m1, lim, v = -1;
+    int got = 0, moved;
 
     /* The baseline comes before the screen: a turn after it is a queued event. */
     prompt_full(name, l1, "by one click.", NULL, "Other controls are ignored.", rd_master, 0,
@@ -545,7 +547,9 @@ static int ask_volume(const char *name, const char *l1, int dir, int *dial)
     /* got is the event's level, expected the level sound_level reads. */
     cur_call = "sound_level";
     m1 = pip_sound_level(PIP_LEVEL_MASTER, PIP_LEVEL_ASK);
-    ck_res(name, (v - m0) * dir >= 0 && m1 == v ? R_PASS : R_FAIL, 1, v, m1);
+    lim = dir > 0 ? PIP_VOLUME_MAX : 0;
+    moved = (v - m0) * dir > 0 || (v == lim && m0 == lim);
+    ck_res(name, moved && m1 == v ? R_PASS : R_FAIL, 1, v, m1);
     start = pip_ticks_ms();
     while (next_event(&ev, start, AFTER_MS)) {
         *dial |= foreign_dial(&ev);
@@ -709,16 +713,19 @@ static void ask_screen(void)
 /*
  * The tape draws its own prompt and prints its marker. A new position ends
  * it 1000 ms later: holo_launch returns -PIP_ECANCELED. A tape not ended
- * exits with 0 after 30 s, and the checks are SKIP.
+ * exits with 0 after 30 s. Then the position tells: unchanged, nobody
+ * turned the selector and the checks are SKIP; changed, the kernel failed
+ * to end the tape and the checks run.
  */
 static void ask_tape_mode(void)
 {
-    int32_t rc, m;
+    int32_t rc, m, m0;
 
     drain_events();
+    m0 = pip_read_mode();
     rc = pip_holo_launch(TAPE_FILE, "mode");
     m = pip_read_mode();
-    if (rc == 0) {
+    if (rc == 0 && m == m0) {
         cur_call = "holo_launch";
         skip("launch_canceled");
         cur_call = "holo_last_status";
