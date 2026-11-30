@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- RobCo-Core moves to `2883d6c`. Its specs now say that Pip-OS implements ABI 2.0 and reads every Pip-Boy control in QEMU, that the Pip-Boy board fits a TCA9554, the twin of the PCA9554 with the same registers, and that the runner's result table gains `mode` for `-PIP_ECANCELED`, -43. No library code changes.
 - The kernel version is 8.0.0, and `sys_info` reports `0x00080000`. The major rises because an image built for 7.1.0 no longer loads. The first boot line keeps its fixed text `V7.1.0.8`.
 - The sample `boot/PIPOS.CFG` shows the three `[input]` keys as comments at their built-in values. `test_the_sample_keys_are_the_built_in_values` checks them.
 - The docs follow the input of ABI 2.0 as a whole: the seven controls with and without a ROM, every console key, a ROM for 2.0 from start to end, the move from ABI 1.x, the input path with its owners and stamps, the known limits, and a table of the checks a real board must still show in `docs/HARDWARE_VALIDATION.md`.

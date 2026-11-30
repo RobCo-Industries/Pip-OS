@@ -17,7 +17,7 @@ Pip-OS runs on the Pi Zero, Zero W, Pi 1, Pi 2 and Pi 3 in 32-bit mode. The auto
 
 ## Pins
 
-The pins are BCM numbers from [`kernel/robco_config.h`](../kernel/robco_config.h). They follow the table "Pip-Boy controls" of RobCo-Core's [BOARD_SUPPORT.md](https://github.com/RobCo-Industries/RobCo-Core/blob/7df15b2058ec19673319b2dd9fcf83c879fee31d/docs/spec/BOARD_SUPPORT.md#pip-boy-controls), row for row. Each line ties its pin to ground through the part's contact and uses the internal pull-up. Swapping A and B turns a knob the other way. Override a pin with `-D`, see [BUILD.md](BUILD.md#control-pins).
+The pins are BCM numbers from [`kernel/robco_config.h`](../kernel/robco_config.h). They follow the table "Pip-Boy controls" of RobCo-Core's [BOARD_SUPPORT.md](https://github.com/RobCo-Industries/RobCo-Core/blob/2883d6cdb22b0cf74025795a5965a36a15738414/docs/spec/BOARD_SUPPORT.md#pip-boy-controls), row for row. Each line ties its pin to ground through the part's contact and uses the internal pull-up. Swapping A and B turns a knob the other way. Override a pin with `-D`, see [BUILD.md](BUILD.md#control-pins).
 
 Nothing here is tested on hardware.
 
@@ -67,7 +67,7 @@ RobCo-Core picks the audio pins from the board:
 
 ## SPI panel
 
-The kernel can drive an ILI9341 panel on SPI0 with RobCo-Core's `tft.h`. `[display] backend` in `PIPOS.CFG` turns it on, see [CONFIG.md](CONFIG.md#spi-panel). The default wiring is RobCo-Core's, from the "SPI display" part of [BOARD_SUPPORT.md](https://github.com/RobCo-Industries/RobCo-Core/blob/7df15b2058ec19673319b2dd9fcf83c879fee31d/docs/spec/BOARD_SUPPORT.md#spi-display):
+The kernel can drive an ILI9341 panel on SPI0 with RobCo-Core's `tft.h`. `[display] backend` in `PIPOS.CFG` turns it on, see [CONFIG.md](CONFIG.md#spi-panel). The default wiring is RobCo-Core's, from the "SPI display" part of [BOARD_SUPPORT.md](https://github.com/RobCo-Industries/RobCo-Core/blob/2883d6cdb22b0cf74025795a5965a36a15738414/docs/spec/BOARD_SUPPORT.md#spi-display):
 
 | Panel pin | Pin | Key |
 |---|---|---|
