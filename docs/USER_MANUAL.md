@@ -128,6 +128,8 @@ Each knob reports 15 degrees per detent. A ROM reads the controls only while it 
 | Power button, short press | `p`. It does nothing while the power button is down. |
 | Power button, held | `P` |
 
+Turning the mode selector also leaves a running holotape. The tape gets a second to save, then Pip-OS ends it and the ROM shows the new position.
+
 The mode selector and the two buttons are read through the control expander. A button held at power-on does nothing until it is released. If the expander stops answering, a held button counts as let go, with no effect. After a halt by the power button, Pip-OS shows `PIP-OS HALTED. SAFE TO POWER OFF.` and does nothing more. Turn the power off and on to start again.
 
 The example ROM ends on a long push.

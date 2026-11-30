@@ -101,12 +101,11 @@ The drawing rules, the pixel rules of lines, rectangles, arcs and text, and the 
 | `0x13` | `wait_event` | `pip_event_t *out`, `uint32 timeout_ms` | 1 with the oldest event in `*out` | `ETIMEDOUT`, `ERANGE` for a timeout above `0x7FFFFFFF` other than `PIP_WAIT_FOREVER`, `EFAULT` |
 | `0x14` | `read_mode` | none | The kept position of the mode selector, 0 to 4. With the selector on the control expander, the ROM's first `read_mode` gives the position at power-on, and no image gets an event for it. | `ENODEV` while no position was set since boot |
 
-Pip-OS implements the input of ABI 2.0 in part. What works: the list push with its press, release, click and long push, timed by the kernel; the list knob, the submenu wheel and the tuner, each with its events and its position; the kept mode with `read_mode` and `PIP_EV_MODE`, from the mode selector on the control expander or from the development keys; the volume wheel, which moves the master and sends `PIP_EV_SYSTEM`; the flashlight button and the power button on the control expander, the script channel and the serial console, see [System controls](#system-controls); and the development keys of the serial console and the script channel, see [TESTING.md](TESTING.md#development-keys).
+Pip-OS implements the input of ABI 2.0. What works: the list push with its press, release, click and long push, timed by the kernel; the list knob, the submenu wheel and the tuner, each with its events and its position; the kept mode with `read_mode` and `PIP_EV_MODE`, from the mode selector on the control expander or from the development keys; the volume wheel, which moves the master and sends `PIP_EV_SYSTEM`; the flashlight button and the power button on the control expander, the script channel and the serial console, see [System controls](#system-controls); and the development keys of the serial console and the script channel, see [TESTING.md](TESTING.md#development-keys).
 
-What Pip-OS does not do yet:
+and the end of a holotape by the mode selector, see [The mode selector and holotapes](#the-mode-selector-and-holotapes). The list of what Pip-OS did not do yet is empty: its last entry was the end of a holotape by the mode selector.
 
-- The end of a holotape by the mode selector.
- The list knob, its push, the submenu wheel and the tuner have pins, see [HARDWARE.md](HARDWARE.md#pins). They also come from the serial console and the script channel. A push held since power-on is down in `read_buttons` at the ROM's start and sends the ROM nothing: before its first ROM the kernel waits for the end of the GPIO backend's 100 ms stuck-line guard, at most 200 ms, so the boot can reach the ROM up to 100 ms later.
+The list knob, its push, the submenu wheel and the tuner have pins, see [HARDWARE.md](HARDWARE.md#pins). They also come from the serial console and the script channel. A push held since power-on is down in `read_buttons` at the ROM's start and sends the ROM nothing: before its first ROM the kernel waits for the end of the GPIO backend's 100 ms stuck-line guard, at most 200 ms, so the boot can reach the ROM up to 100 ms later.
 
 The queue, the event layout and the time stamps are in the spec's [Input](https://github.com/RobCo-Industries/RobCo-Core/blob/7df15b2058ec19673319b2dd9fcf83c879fee31d/docs/spec/PIPOS_ABI.md#input) section.
 
@@ -326,8 +325,8 @@ The name and path rules, the 64 KiB save limit and the read-only card rules are 
 | Number | Name | Arguments | Result | Errors |
 |---|---|---|---|---|
 | `0x60` | `holo_enumerate` | `pip_holo_info_t *out, uint32 max` | Entries written | `EINVAL` for `max` outside 1 to 32, `EFAULT`, `EIO` |
-| `0x61` | `holo_launch` | `const char *name, const char *args` | The holotape's exit status, 0 to 255 | `EPERM`, `EINVAL`, `EFAULT`, `ENOENT`, `ENOEXEC`, `EIO`, `ENODEV` when the slot card of a running slot tape left |
-| `0x62` | `holo_last_status` | none | What the ROM's last `holo_launch` returned | `ENOENT` before the first launch |
+| `0x61` | `holo_launch` | `const char *name, const char *args` | The holotape's exit status, 0 to 255 | `EPERM`, `EINVAL`, `EFAULT`, `ENOENT`, `ENOEXEC`, `EIO`, `ENODEV` when the slot card of a running slot tape left, `ECANCELED` when the mode selector ended the tape |
+| `0x62` | `holo_last_status` | none | What the ROM's last `holo_launch` returned, `-PIP_ECANCELED` included | `ENOENT` before the first launch |
 | `0x63` | `holo_eject_event` | none | The ROM's `PIP_HOLO_EV_*` bits since its last call, then cleared. 0 for a holotape and with `PIP_HW_TAPE` clear. | none |
 
 The listing, the launch steps, the name rules and what a holotape may touch are in the spec's [Holotapes](https://github.com/RobCo-Industries/RobCo-Core/blob/7df15b2058ec19673319b2dd9fcf83c879fee31d/docs/spec/PIPOS_ABI.md#holotapes) and [Sandbox](https://github.com/RobCo-Industries/RobCo-Core/blob/7df15b2058ec19673319b2dd9fcf83c879fee31d/docs/spec/PIPOS_ABI.md#sandbox) sections. [ROM_DEVELOPMENT.md](ROM_DEVELOPMENT.md#writing-a-holotape) shows how to build one.
@@ -339,6 +338,18 @@ The listing, the launch steps, the name rules and what a holotape may touch are 
 - When `umode_run()` refuses the holotape task, `holo_launch` returns `-PIP_ENOEXEC` and the kernel prints `ev=error code=umode`.
 - A holotape fault prints `ev=holo_kill` and is not shown on the screen.
 - The volume a holotape sets stays after it ends.
+
+### The mode selector and holotapes
+
+The spec's [The mode selector and holotapes](https://github.com/RobCo-Industries/RobCo-Core/blob/7df15b2058ec19673319b2dd9fcf83c879fee31d/docs/spec/PIPOS_ABI.md#the-mode-selector-and-holotapes) table holds every rule. Pip-OS follows it:
+
+- A new position taken while a holotape runs starts a time of 1000 ms, `PIP_MODE_EXIT_MS`, from the `time_ms` of its `PIP_EV_MODE`. It comes from the control expander, the script channel, a mode key of the serial console, or a switch event the library's queue dropped.
+- A holotape that still runs when the time has passed ends at its next system call of any kind, before the call runs. The kernel prints `ev=holo_kill reason=mode pc=<pc>`, and `holo_launch` and `holo_last_status` return `-PIP_ECANCELED`, -43. A tape that calls `exit` after the time gets `-PIP_ECANCELED` too.
+- A call in progress when the time passes, such as a `sleep_ms`, runs to its end first. A tape that makes no system call runs on.
+- A second position within the time sends its own event and neither restarts nor stops the time.
+- A position taken before the tape runs its code, in the load or in the pass at its start, starts no time. Nor does one taken at its end. The time ends with the tape, so the next tape starts with none.
+- When a slot tape's card has left and the time has passed at the same call, the eject wins: `-PIP_ENODEV` and `reason=eject`.
+- The mode selector never ends a ROM. No call and no key of `PIPOS.CFG` turns the rule off.
 
 ### The holotape slot
 

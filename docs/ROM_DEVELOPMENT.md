@@ -97,6 +97,7 @@ What differs from a ROM:
 - Its arguments are the string the ROM passed to `holo_launch`, at most 99 bytes, in `startup->args`.
 - The return value of `pip_main`, or the value given to `pip_exit()`, is the exit status, 0 to 255. The ROM gets it back from `pip_holo_launch()`. A fault ends the tape and the ROM gets `-PIP_EFAULT`.
 - Pip-OS stops the sound, empties the event queue and resets the drawing state before and after the tape. The ROM redraws its screen when the tape ends.
+- A new position of the mode selector ends the tape. The tape gets `PIP_EV_MODE`, saves what it keeps and calls `exit` within 1000 ms. A tape that still runs then ends at its next system call, and the ROM gets `-PIP_ECANCELED`. A ROM takes that result as an ordinary end: it calls `read_mode` and shows the tab of the new position. See [API.md](API.md#the-mode-selector-and-holotapes).
 
 To put a tape on the card, copy it to `/PIPBOY/HOLO/` under an 8.3 name ending in `.HTP`. `make sdimage` already puts the example there as `/PIPBOY/HOLO/BEACON.HTP`. The rules are in RobCo-Core's [PIPOS_ABI.md](https://github.com/RobCo-Industries/RobCo-Core/blob/7df15b2058ec19673319b2dd9fcf83c879fee31d/docs/spec/PIPOS_ABI.md#holotapes).
 
