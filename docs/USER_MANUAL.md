@@ -10,7 +10,7 @@ Pip-OS has run on one real board so far: commit `2d10c2c` on a Pi Zero W 1.1, wi
 - A micro SD card, or a full-size one for the Pi 1.
 - An HDMI display. Pip-OS draws at 640 by 480.
 - Optional: a 320 by 240 ILI9341 SPI panel instead of HDMI, or next to it. See [Choosing the display](#choosing-the-display).
-- Optional: the controls. Four rotary encoders on GPIO pins, the list knob with its push among them. A PCA9554 control expander on I2C, address `0x20`, for the mode selector, the flashlight button and the power button.
+- Optional: the controls. Four rotary encoders on GPIO pins, the list knob with its push among them. A control expander on I2C, address `0x20`, for the mode selector, the flashlight button and the power button. The driver is for the PCA9554. The Pip-Boy board fits the TCA9554, its twin with the same registers.
 - Optional: a speaker or amplifier on the PWM audio output.
 - Optional: an RTC module on I2C, address `0x68`, to keep the time.
 - Optional: a 3.3 V USB serial adapter on GPIO 14 and 15, to see the boot log.

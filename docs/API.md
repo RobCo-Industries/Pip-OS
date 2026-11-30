@@ -336,7 +336,7 @@ The listing, the launch steps, the name rules and what a holotape may touch are 
 - The holotape runs inside the ROM's call, loaded at `0x00800000`. `exit` and a return from `pip_main` end the holotape only. A fault or a `kill` script command ends it with `-PIP_EFAULT`, and the ROM goes on.
 - When `umode_run()` refuses the holotape task, `holo_launch` returns `-PIP_ENOEXEC` and the kernel prints `ev=error code=umode`.
 - A holotape fault prints `ev=holo_kill` and is not shown on the screen.
-- The volume a holotape sets stays after it ends.
+- The volume a holotape sets is its own trim. The trim ends with the holotape, and the next one starts at 100.
 
 ### The mode selector and holotapes
 
