@@ -15,15 +15,20 @@
  *   trim      sets its trim to 40 and returns the trim it started with:
  *             100.
  *   mode      asks for a new position of the mode selector, prints the
- *             prompt marker "tape_mode", then only sleeps in steps of
- *             50 ms. Pip-OS ends it 1000 ms after a new position. Not
- *             ended, it returns 0 after 30 s.
+ *             prompt marker "tape_mode", then waits for events in steps
+ *             of 50 ms and notes a PIP_EV_MODE. The event never ends it:
+ *             Pip-OS must, 1000 ms after a new position. Not ended, it
+ *             returns after 30 s: TAPE_MODE_NONE when no mode event came,
+ *             TAPE_MODE_SEEN when one did.
  *
  * Each check prints "@RC stage=conform ev=tape_check name=<name> ok=<0|1>".
  */
 #include <pipos/pip.h>
 
 #define TAPE_OK 42
+/* The exit status of "mode" when not ended. conformance/rom/conform.h has the same values. */
+#define TAPE_MODE_NONE 0
+#define TAPE_MODE_SEEN 44
 
 static int failures;
 
@@ -135,10 +140,15 @@ static int check(const pipos_startup_t *su, uint32_t rom_text)
     return failures ? 100 + failures : TAPE_OK;
 }
 
-/* Waits to be ended by the mode selector. */
+/*
+ * Waits to be ended by the mode selector. Short waits: a call in progress
+ * runs to its end before the kernel ends the tape.
+ */
 static int mode(void)
 {
-    int i;
+    pip_event_t ev;
+    int32_t start;
+    int seen = 0;
 
     pip_clear(0);
     pip_set_color(0x33E066, PIP_COLOR_NONE);
@@ -147,10 +157,13 @@ static int mode(void)
     pip_draw_text(8, 204, "No turn in 30 s: SKIP", 1);
     pip_present();
     pip_printf("@RC stage=conform ev=prompt name=tape_mode\n");
-    for (i = 0; i < 600; i++) {
-        pip_sleep_ms(50);
+    start = pip_ticks_ms();
+    while ((uint32_t)(pip_ticks_ms() - start) < 30000u) {
+        if (pip_wait_event(&ev, 50) == 1 && ev.type == PIP_EV_MODE) {
+            seen = 1;
+        }
     }
-    return 0;
+    return seen ? TAPE_MODE_SEEN : TAPE_MODE_NONE;
 }
 
 int pip_main(const pipos_startup_t *su)

@@ -565,6 +565,10 @@ static void ask_volumes(void)
     if (ask_volume("volume_up", "Turn the volume wheel up", 1, &dial)) {
         cur_call = "wait_event";
         ck("volume_no_dial", !dial);
+    } else if (dial) {
+        /* No master event, but the wheel's turn came as a dial: the fault itself. */
+        cur_call = "wait_event";
+        ck("volume_no_dial", 0);
     } else {
         cur_call = "wait_event";
         skip("volume_no_dial");
@@ -596,6 +600,7 @@ static void note_button(const pip_event_t *ev, seen_t *b)
 static pip_event_t held_screen;
 static int held_valid;
 static int32_t last_screen;     /* the state of the last screen event the ROM saw */
+static int pair_missed;         /* a step of the pair got no event or the wrong state */
 
 static int is_screen(const pip_event_t *ev)
 {
@@ -625,9 +630,11 @@ static int wait_screen(const char *name, int32_t want, seen_t *b)
         }
     }
     if (!got) {
+        pair_missed = 1;
         skip(name);
         return 0;
     }
+    pair_missed |= ev.value != want;
     ck_eq(name, ev.value, want);
     start = pip_ticks_ms();
     while (next_event(&ev, start, AFTER_MS)) {
@@ -668,18 +675,21 @@ static void prompt_hidden(const char *name)
 }
 
 /*
- * After a pair of screen steps: when the last state seen is not on, a step
- * was missed, so the ROM turns the screen on itself. power sends no event.
- * The kept second press belongs to this pair only.
+ * After a pair of screen steps the ROM always turns the screen on: a kernel
+ * may change the display and fail to send the event. power does nothing to
+ * a screen that is on and sends no event. The marker comes only when the
+ * last state seen is not on or a step of the pair got no event or the wrong
+ * state. The kept second press belongs to this pair only.
  */
 static void screen_back_on(const char *after)
 {
     held_valid = 0;
-    if (last_screen != PIP_SCREEN_ON) {
-        (void)pip_power(PIP_POWER_SCREEN_ON);
-        last_screen = PIP_SCREEN_ON;
+    (void)pip_power(PIP_POWER_SCREEN_ON);
+    if (last_screen != PIP_SCREEN_ON || pair_missed) {
         pip_printf("@RC stage=conform ev=screen_on name=%s\n", after);
     }
+    last_screen = PIP_SCREEN_ON;
+    pair_missed = 0;
     drain_events();
 }
 
@@ -690,6 +700,7 @@ static void ask_screen(void)
 
     held_valid = 0;
     last_screen = PIP_SCREEN_ON;
+    pair_missed = 0;
     /* The first step of a pair drains: a stale event from before the prompt
      * must not answer it. The second step keeps every screen event. */
     prompt_full("light_on", "Press the flashlight button.", "The screen turns white.",
@@ -713,19 +724,19 @@ static void ask_screen(void)
 /*
  * The tape draws its own prompt and prints its marker. A new position ends
  * it 1000 ms later: holo_launch returns -PIP_ECANCELED. A tape not ended
- * exits with 0 after 30 s. Then the position tells: unchanged, nobody
- * turned the selector and the checks are SKIP; changed, the kernel failed
- * to end the tape and the checks run.
+ * exits after 30 s and tells whether a mode event came while it ran.
+ * TAPE_MODE_NONE: nobody turned the selector while its code ran, even if
+ * the position changed in the load, which starts no time; the checks are
+ * SKIP. TAPE_MODE_SEEN: the kernel failed to end the tape; the checks run.
  */
 static void ask_tape_mode(void)
 {
-    int32_t rc, m, m0;
+    int32_t rc, m;
 
     drain_events();
-    m0 = pip_read_mode();
     rc = pip_holo_launch(TAPE_FILE, "mode");
     m = pip_read_mode();
-    if (rc == 0 && m == m0) {
+    if (rc == TAPE_MODE_NONE) {
         cur_call = "holo_launch";
         skip("launch_canceled");
         cur_call = "holo_last_status";
