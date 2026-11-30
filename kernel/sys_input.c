@@ -36,7 +36,6 @@ static struct {
     uint32_t power_hold_ms;
     unsigned volume_step;
     int32_t wheel_seen;                 /* the wheel's total at the last look */
-    unsigned seen_dropped;              /* the library's drop count at the last power repair */
 } ctl = {
     .mode = PIPOS_CTL_MODE_NONE,
     .seen_switch = INPUT_SWITCH_NONE,
@@ -133,16 +132,6 @@ static int power_lib_down(void)
     return input_key_down(INPUT_KEY_POWER) != 0;
 }
 
-/* The power repair, told whether the library's queue dropped input since the last one. */
-static void power_repair(uint32_t t)
-{
-    unsigned dropped = input_dropped();
-    int moved = dropped != ctl.seen_dropped;
-
-    ctl.seen_dropped = dropped;
-    pipos_ctl_power_repair(&ctl.power, power_lib_down(), moved, t);
-}
-
 /*
  * A library switch position the kernel has not seen lost its event: it is
  * taken as if the event had come. A mode key marks the library's position
@@ -170,7 +159,7 @@ static void sync_with_library(void)
     if (pipos_ctl_push_repair(&ctl.push, push_lib_down(), t, &out)) {
         queue_event(PIP_EV_BUTTON, PIP_BTN_PUSH, out.value, out.time_ms);
     }
-    power_repair(t);
+    pipos_ctl_power_repair(&ctl.power, power_lib_down(), t);
     sync_switch();
 }
 
@@ -189,7 +178,7 @@ static void image_change(void)
     uint32_t t = stamp_now();
 
     pipos_ctl_push_image_change(&ctl.push, push_lib_down(), t, ctl.long_push_ms);
-    power_repair(t);
+    pipos_ctl_power_repair(&ctl.power, power_lib_down(), t);
     sync_switch();
     wheel_look();
 }

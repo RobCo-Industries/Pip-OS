@@ -192,12 +192,9 @@ unsigned pipos_ctl_power_hold(pipos_ctl_power_t *p, uint32_t t_ms, uint32_t powe
  * held by no development key and up in the library lost its release: it
  * ends with no click and no halt. A button up in the kernel and down in
  * the library lost its press: a press starts at t_ms, owned by
- * PIPOS_CTL_OWNER_FOUND, and its hold counts from there. dropped is
- * non-zero when the library's queue dropped input since the last repair:
- * a press down in both, held by no development key, then becomes such a
- * found press at t_ms, since the source that still holds is unknown.
+ * PIPOS_CTL_OWNER_FOUND, and its hold counts from there.
  */
-void pipos_ctl_power_repair(pipos_ctl_power_t *p, int lib_down, int dropped, uint32_t t_ms);
+void pipos_ctl_power_repair(pipos_ctl_power_t *p, int lib_down, uint32_t t_ms);
 
 /* HALT once the button is held power_hold_ms, unless that is 0. */
 unsigned pipos_ctl_power_poll(pipos_ctl_power_t *p, uint32_t now_ms, uint32_t power_hold_ms);

@@ -763,7 +763,7 @@ TEST(power_hold_is_argument)
 enum { PS_UP, PS_DOWN, PS_HELD, PS_FOUND, PS_COUNT };
 enum { PI_PRESS_OWN, PI_PRESS_OTHER, PI_RELEASE_OWN, PI_RELEASE_OTHER, PI_LOST_OWN,
        PI_LOST_OTHER, PI_TAP, PI_HOLD, PI_TIME, PI_TIME_UP, PI_REPAIR_UP, PI_REPAIR_DOWN,
-       PI_RELEASE_LATE, PI_REPAIR_UP_DROP, PI_REPAIR_DOWN_DROP, PI_COUNT };
+       PI_RELEASE_LATE, PI_COUNT };
 
 static const int power_lib_down[PS_COUNT] = { 0, 1, 0, 1 };
 
@@ -776,7 +776,7 @@ static pipos_ctl_power_t make_power(int s, uint32_t hold)
     } else if (s == PS_HELD) {
         pipos_ctl_power_hold(&p, T0, hold);
     } else if (s == PS_FOUND) {
-        pipos_ctl_power_repair(&p, 1, 0, T0);
+        pipos_ctl_power_repair(&p, 1, T0);
     }
     return p;
 }
@@ -806,18 +806,11 @@ static unsigned feed_power(pipos_ctl_power_t *p, int s, int in, uint32_t hold)
     case PI_TIME_UP:
         return pipos_ctl_power_tick(p, 0, T0 + P_HOLD, hold);
     case PI_REPAIR_UP:
-        pipos_ctl_power_repair(p, 0, 0, P_T1);
+        pipos_ctl_power_repair(p, 0, P_T1);
         return PIPOS_CTL_POWER_NONE;
     case PI_REPAIR_DOWN:
-        pipos_ctl_power_repair(p, 1, 0, P_T1);
+        pipos_ctl_power_repair(p, 1, P_T1);
         return PIPOS_CTL_POWER_NONE;
-    case PI_REPAIR_UP_DROP:
-        pipos_ctl_power_repair(p, 0, 1, P_T1);
-        return PIPOS_CTL_POWER_NONE;
-    case PI_REPAIR_DOWN_DROP:
-        /* The queue dropped input: the hold counts from P_T1, so the first deadline passes. */
-        pipos_ctl_power_repair(p, 1, 1, P_T1);
-        return pipos_ctl_power_tick(p, 1, T0 + P_HOLD, hold);
     default:
         return pipos_ctl_power_key(p, P_OWN, INPUT_RELEASE, T0 + P_HOLD, hold);
     }
@@ -854,8 +847,6 @@ static const power_cell_t power_table[PS_COUNT][PI_COUNT] = {
         [PI_REPAIR_UP] = { P_NONE, PW_UP },
         [PI_REPAIR_DOWN] = { P_NONE, PW_FOUND },
         [PI_RELEASE_LATE] = { P_NONE, PW_UP },
-        [PI_REPAIR_UP_DROP] = { P_NONE, PW_UP },
-        [PI_REPAIR_DOWN_DROP] = { P_NONE, PW_FOUND },
     },
     [PS_DOWN] = {
         [PI_PRESS_OWN] = { P_NONE, PW_DOWN },
@@ -871,8 +862,6 @@ static const power_cell_t power_table[PS_COUNT][PI_COUNT] = {
         [PI_REPAIR_UP] = { P_NONE, PW_UP },
         [PI_REPAIR_DOWN] = { P_NONE, PW_DOWN },
         [PI_RELEASE_LATE] = { P_NONE, PW_UP },
-        [PI_REPAIR_UP_DROP] = { P_NONE, PW_UP },
-        [PI_REPAIR_DOWN_DROP] = { P_NONE, PW_FOUND },
     },
     [PS_HELD] = {
         [PI_PRESS_OWN] = { P_NONE, PW_HELD },
@@ -888,8 +877,6 @@ static const power_cell_t power_table[PS_COUNT][PI_COUNT] = {
         [PI_REPAIR_UP] = { P_NONE, PW_HELD },
         [PI_REPAIR_DOWN] = { P_NONE, PW_HELD },
         [PI_RELEASE_LATE] = { P_NONE, PW_HELD },
-        [PI_REPAIR_UP_DROP] = { P_NONE, PW_HELD },
-        [PI_REPAIR_DOWN_DROP] = { P_HALT, PW_UP },
     },
     [PS_FOUND] = {
         [PI_PRESS_OWN] = { P_NONE, PW_FOUND },
@@ -905,8 +892,6 @@ static const power_cell_t power_table[PS_COUNT][PI_COUNT] = {
         [PI_REPAIR_UP] = { P_NONE, PW_UP },
         [PI_REPAIR_DOWN] = { P_NONE, PW_FOUND },
         [PI_RELEASE_LATE] = { P_NONE, PW_UP },
-        [PI_REPAIR_UP_DROP] = { P_NONE, PW_UP },
-        [PI_REPAIR_DOWN_DROP] = { P_NONE, PW_FOUND },
     },
 };
 

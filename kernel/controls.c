@@ -292,12 +292,11 @@ unsigned pipos_ctl_power_hold(pipos_ctl_power_t *p, uint32_t t_ms, uint32_t powe
     return PIPOS_CTL_POWER_NONE;
 }
 
-void pipos_ctl_power_repair(pipos_ctl_power_t *p, int lib_down, int dropped, uint32_t t_ms)
+void pipos_ctl_power_repair(pipos_ctl_power_t *p, int lib_down, uint32_t t_ms)
 {
     if (p->down && !p->key_hold && !lib_down) {
         pipos_ctl_power_init(p);
-    } else if (lib_down && (!p->down || (dropped && !p->key_hold))) {
-        /* After a drop, the source that still holds is unknown: the hold counts from now. */
+    } else if (!p->down && lib_down) {
         power_start(p, PIPOS_CTL_OWNER_FOUND, t_ms);
     }
 }
