@@ -173,7 +173,8 @@ ANSWERS = {
     # A turn of the list knob first: only a dial the interface lacks fails volume_no_dial.
     "volume_up": ["dial 1", "dial 3 1"], "volume_down": ["dial 3 -1"],
     # Both presses at once: the second one answers light_off, which gets nothing more.
-    "light_on": ["key light", "key light"], "light_off": [],
+    # A click of the list push goes with the first press: it is no button the light caused.
+    "light_on": [YES, "key light", "key light"], "light_off": [],
     "power_off": ["key power"], "power_on": ["key power"],
     # The tape prints this marker itself: a new position ends it after 1000 ms.
     "tape_mode": ["switch 0 0"],
@@ -319,6 +320,22 @@ def one_conform(vm, ev):
     return found[0]
 
 
+def answer(vm, lines):
+    """Sends the answer lines of one prompt."""
+    for line in lines:
+        if isinstance(line, tuple) and line[0] == "retry":
+            wait_conform(vm, "retry", line[1])
+            continue
+        if isinstance(line, tuple) and line[0] == "wait":
+            wait_check(vm, line[1])
+            continue
+        if isinstance(line, tuple):
+            wait_markers(vm, "audio", count=line[1], timeout=STEP_S, op="pcm", len="8000")
+            continue
+        reply = vm.script(line, timeout=TIMEOUT)
+        assert reply.status == "ok", (line, reply)
+
+
 def test_conformance_interactive(board, kernel_image, conformance_card, tmp_path, need_mtools):
     sd = card_copy(conformance_card, tmp_path)
     answered = []
@@ -346,19 +363,7 @@ def test_conformance_interactive(board, kernel_image, conformance_card, tmp_path
                 answered.append(step["name"])
                 if step["name"] == "picture_right":
                     picture = screenshot(vm, tmp_path)
-                for line in ANSWERS[step["name"]]:
-                    if isinstance(line, tuple) and line[0] == "retry":
-                        wait_conform(vm, "retry", line[1])
-                        continue
-                    if isinstance(line, tuple) and line[0] == "wait":
-                        wait_check(vm, line[1])
-                        continue
-                    if isinstance(line, tuple):
-                        wait_markers(vm, "audio", count=line[1], timeout=STEP_S, op="pcm",
-                                     len="8000")
-                        continue
-                    reply = vm.script(line, timeout=TIMEOUT)
-                    assert reply.status == "ok", (line, reply)
+                answer(vm, ANSWERS[step["name"]])
             elif step["ev"] == "page":
                 if step["n"] == "1":
                     page1 = screenshot(vm, tmp_path)
@@ -379,6 +384,7 @@ def test_conformance_interactive(board, kernel_image, conformance_card, tmp_path
         vm.wait_for("@RC stage=pipos ev=ready ", timeout=TIMEOUT)
         assert answered == list(ANSWERS), answered
         assert one_conform(vm, "intro_answer")["start"] == "1", vm.serial
+        assert not conform(vm, "screen_on"), vm.serial
         assert_results(vm, skip=set())
         assert one(vm, "rom_exit")["status"] == "0", vm.serial
         assert [m["name"] for m in conform(vm, "retry")] == ["btn_push"], vm.serial
@@ -396,6 +402,47 @@ def test_conformance_interactive(board, kernel_image, conformance_card, tmp_path
     check_golden(picture, "conform_picture")
     check_golden(page1, "conform_page1")
     check_golden(summary, "conform_summary")
+
+
+# A prompt the script leaves unanswered waits this long for the ROM's SKIP.
+PROMPT_S = 30 + STEP_S
+
+
+def test_conformance_missed_power_on(board, kernel_image, conformance_card, tmp_path,
+                                     need_mtools):
+    """The second power click never comes: power_on is SKIP, the ROM turns
+    the screen on itself and says so, then goes on to the tape prompt."""
+    if board not in ("raspi0", "raspi2b"):
+        pytest.skip("the missed prompt is the same on every board")
+    sd = card_copy(conformance_card, tmp_path)
+    with boot(kernel_image, board, sd=sd, serial2=True, timeout=TIMEOUT) as vm:
+        done = 0
+        timeout = TIMEOUT
+        for _ in range(MAX_STEPS):
+            step = next_step(vm, done, timeout)
+            done += 1
+            timeout = STEP_S
+            if step["ev"] == "intro":
+                reply = vm.script(f"switch 0 {MODES[-1][1]}", timeout=TIMEOUT)
+                assert reply.status == "ok", reply
+                reply = vm.script(YES, timeout=TIMEOUT)
+                assert reply.status == "ok", reply
+                continue
+            assert step["ev"] == "prompt", step
+            if step["name"] == "power_on":
+                break
+            answer(vm, ANSWERS[step["name"]])
+        else:
+            raise AssertionError(f"no power_on prompt\n{vm.serial}")
+        wait_conform(vm, "check", "power_on", timeout=PROMPT_S)
+        assert [r for _, n, r in results(vm) if n == "power_on"] == ["SKIP"], vm.serial
+        wait_conform(vm, "screen_on", "power_on")
+        assert [m["name"] for m in conform(vm, "screen_on")] == ["power_on"], vm.serial
+        reply = vm.script("screen", timeout=TIMEOUT)
+        assert reply.lines == ["state=on"], reply
+        assert next_step(vm, done, STEP_S)["name"] == "tape_mode", vm.serial
+        assert not [g for g in results(vm) if g[2] == "FAIL"], vm.serial
+        no_exception(vm)
 
 
 def test_conformance_auto(board, kernel_image, conformance_card, tmp_path, need_mtools):

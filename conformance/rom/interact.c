@@ -570,41 +570,19 @@ static void ask_volumes(void)
 }
 
 /*
- * The button events seen around a screen step. The flashlight's own press
- * has the stamp of its screen event, so a button event with that stamp, or
- * any button other than the push, is one the flashlight caused. A click of
- * the push by the person at another time is not.
+ * The button events seen around a screen step. Any button other than the
+ * push is one the flashlight caused. A push event is the person's, even
+ * with the stamp of the screen event: the two can come in the same ms.
  */
-#define STAMPS 8
-
 typedef struct {
     int other;              /* a button that is not the push came */
-    int n;
-    uint32_t t[STAMPS];     /* the stamps of the push events */
 } seen_t;
 
 static void note_button(const pip_event_t *ev, seen_t *b)
 {
-    if (ev->type != PIP_EV_BUTTON) {
-        return;
-    }
-    if (ev->code != PIP_BTN_PUSH) {
+    if (ev->type == PIP_EV_BUTTON && ev->code != PIP_BTN_PUSH) {
         b->other = 1;
-    } else if (b->n < STAMPS) {
-        b->t[b->n++] = ev->time_ms;
     }
-}
-
-static int caused(const seen_t *b, uint32_t t)
-{
-    int i;
-
-    for (i = 0; i < b->n; i++) {
-        if (b->t[i] == t) {
-            return 1;
-        }
-    }
-    return b->other;
 }
 
 /*
@@ -613,6 +591,7 @@ static int caused(const seen_t *b, uint32_t t)
  */
 static pip_event_t held_screen;
 static int held_valid;
+static int32_t last_screen;     /* the state of the last screen event the ROM saw */
 
 static int is_screen(const pip_event_t *ev)
 {
@@ -621,9 +600,9 @@ static int is_screen(const pip_event_t *ev)
 
 /*
  * Waits for a PIP_SYSEV_SCREEN event and checks its state. Button events
- * go in *b. Returns 1 with *t the event's stamp, or 0 when nothing came.
+ * go in *b. Returns 1, or 0 when nothing came.
  */
-static int wait_screen(const char *name, int32_t want, seen_t *b, uint32_t *t)
+static int wait_screen(const char *name, int32_t want, seen_t *b)
 {
     pip_event_t ev;
     int32_t start = pip_ticks_ms();
@@ -637,16 +616,21 @@ static int wait_screen(const char *name, int32_t want, seen_t *b, uint32_t *t)
     while (!got && next_event(&ev, start, PROMPT_MS)) {
         note_button(&ev, b);
         got = is_screen(&ev);
+        if (got) {
+            last_screen = ev.value;
+        }
     }
     if (!got) {
         skip(name);
         return 0;
     }
     ck_eq(name, ev.value, want);
-    *t = ev.time_ms;
     start = pip_ticks_ms();
     while (next_event(&ev, start, AFTER_MS)) {
         note_button(&ev, b);
+        if (is_screen(&ev)) {
+            last_screen = ev.value;
+        }
         if (is_screen(&ev) && !held_valid) {
             held_screen = ev;
             held_valid = 1;
@@ -662,29 +646,45 @@ static void prompt_hidden(const char *name)
     pip_printf("@RC stage=conform ev=prompt name=%s\n", name);
 }
 
+/*
+ * After a pair of screen steps: when the last state seen is not on, a step
+ * was missed, so the ROM turns the screen on itself. power sends no event.
+ * The kept second press belongs to this pair only.
+ */
+static void screen_back_on(const char *after)
+{
+    held_valid = 0;
+    if (last_screen != PIP_SCREEN_ON) {
+        (void)pip_power(PIP_POWER_SCREEN_ON);
+        last_screen = PIP_SCREEN_ON;
+        pip_printf("@RC stage=conform ev=screen_on name=%s\n", after);
+    }
+    drain_events();
+}
+
 /* The flashlight button and a power click: each sends the new screen state. */
 static void ask_screen(void)
 {
     seen_t light = { 0 }, any = { 0 };
-    uint32_t t;
 
     held_valid = 0;
+    last_screen = PIP_SCREEN_ON;
     prompt_full("light_on", "Press the flashlight button.", "The screen turns white.",
                 "Then press it again.", "Other controls are ignored.", NULL, 0, NULL, NULL);
-    if (wait_screen("light_on", PIP_SCREEN_LIGHT, &light, &t)) {
-        ck("light_no_button", !caused(&light, t));
+    if (wait_screen("light_on", PIP_SCREEN_LIGHT, &light)) {
+        ck("light_no_button", !light.other);
     } else {
         skip("light_no_button");
     }
     prompt_hidden("light_off");
-    wait_screen("light_off", PIP_SCREEN_ON, &any, &t);
-    /* The power prompt drops stale events: a held screen event is one too. */
-    held_valid = 0;
+    wait_screen("light_off", PIP_SCREEN_ON, &any);
+    screen_back_on("light_off");
     prompt_full("power_off", "Press the power button briefly.", "The screen goes dark.",
                 "Press it again to go on.", "Do not hold it: a hold halts.", NULL, 0, NULL, NULL);
-    wait_screen("power_off", PIP_SCREEN_OFF, &any, &t);
+    wait_screen("power_off", PIP_SCREEN_OFF, &any);
     prompt_hidden("power_on");
-    wait_screen("power_on", PIP_SCREEN_ON, &any, &t);
+    wait_screen("power_on", PIP_SCREEN_ON, &any);
+    screen_back_on("power_on");
 }
 
 /*
