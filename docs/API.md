@@ -101,11 +101,11 @@ The drawing rules, the pixel rules of lines, rectangles, arcs and text, and the 
 | `0x13` | `wait_event` | `pip_event_t *out`, `uint32 timeout_ms` | 1 with the oldest event in `*out` | `ETIMEDOUT`, `ERANGE` for a timeout above `0x7FFFFFFF` other than `PIP_WAIT_FOREVER`, `EFAULT` |
 | `0x14` | `read_mode` | none | The kept position of the mode selector, 0 to 4 | `ENODEV` while no position was set since boot |
 
-Pip-OS implements the input of ABI 2.0 in part. What works: the list push with its press, release, click and long push, timed by the kernel; the list knob, the submenu wheel and the tuner, each with its events and its position; the kept mode with `read_mode` and `PIP_EV_MODE`; the volume wheel, which moves the master and sends `PIP_EV_SYSTEM`; and the development keys of the serial console and the script channel, see [TESTING.md](TESTING.md#development-keys).
+Pip-OS implements the input of ABI 2.0 in part. What works: the list push with its press, release, click and long push, timed by the kernel; the list knob, the submenu wheel and the tuner, each with its events and its position; the kept mode with `read_mode` and `PIP_EV_MODE`; the volume wheel, which moves the master and sends `PIP_EV_SYSTEM`; the flashlight button and the power button from the script channel and the serial console, see [System controls](#system-controls); and the development keys of the serial console and the script channel, see [TESTING.md](TESTING.md#development-keys).
 
 What Pip-OS does not do yet:
 
-- The flashlight button and the power button.
+- The buttons on the device, which need the control expander. The flashlight and power buttons work from the script channel and the serial console only.
 - The control expander, so `PIP_HW_CONTROLS` stays clear.
 - The end of a holotape by the mode selector.
  The list knob, its push, the submenu wheel and the tuner have pins, see [HARDWARE.md](HARDWARE.md#pins). They also come from the serial console and the script channel. A push held since power-on is down in `read_buttons` at the ROM's start and sends the ROM nothing: before its first ROM the kernel waits for the end of the GPIO backend's 100 ms stuck-line guard, at most 200 ms, so the boot can reach the ROM up to 100 ms later.
@@ -119,13 +119,14 @@ The queue, the event layout and the time stamps are in the spec's [Input](https:
 | A new position of the mode selector | `PIP_EV_MODE`, `code` 0, `value` the position, 0 to 4 |
 | One holotape slot change | `PIP_EV_TAPE`, `code` 0, `value` the `PIP_HOLO_EV_*` bits of that change. The ROM's queue only. New in ABI 1.4. |
 | The volume wheel | `PIP_EV_SYSTEM`, `code` `PIP_SYSEV_MASTER`, `value` the master after the turn, 0 to 100. See [The volume wheel](#the-volume-wheel). |
+| A flashlight press or a power click | `PIP_EV_SYSTEM`, `code` `PIP_SYSEV_SCREEN`, `value` the new screen state. See [System controls](#system-controls). |
 | F1 to F4, characters | Nothing. Only the kernel sees them. |
 
 - Events come from the GPIO encoders and push, the serial console and the script channel alike.
 - Each event carries a stamp in ms on the clock of `ticks_ms`: the time the library got its input. A click has the stamp of its release. A long push has the stamp of the poll that found it. Stamps never go backwards.
 - Every input call and the wait in `sleep_ms` take new input first. `wait_event` runs the kernel's main-loop work while it blocks, so script commands still answer.
 - RobCo-Core keeps a 32-event queue in front of the image's queue. It fills while the kernel does not poll, or when one script line brings many events at once. Pip-OS sets it to drop its oldest event too, so when more than 32 events arrive between two polls, the image gets the newest 32 in order. Characters and kernel-only keys count toward the 32.
-- When that queue drops a release of the push or a switch event, the kernel reads the library's state once no event waits there. A push that is up there ends with a release, never a long push, since the release time is lost. It sends no click either, as the spec says for a lost release. When that queue drops a press of the push and the push stays down there, the kernel takes a press when it notices, stamped then. From there it is a press like any other: a long push after the hold time from that stamp, or a click at an earlier release. A push already down at an image start or end stays the image before's, with its press dropped or not. A new library switch position sets the mode with one `PIP_EV_MODE`, as if its event had come. A position set by a development key stays until the library's own position changes. While the library shows the push up, the kernel sends no long push by time: the release still waits in the queue with its own stamp, or was dropped.
+- When that queue drops a release of the push or a switch event, the kernel reads the library's state once no event waits there. A push that is up there ends with a release, never a long push, since the release time is lost. It sends no click either, as the spec says for a lost release. A lost release of the power button ends its press the same way, with no click and no halt. When that queue drops a press of the push and the push stays down there, the kernel takes a press when it notices, stamped then. From there it is a press like any other: a long push after the hold time from that stamp, or a click at an earlier release. A push already down at an image start or end stays the image before's, with its press dropped or not. A new library switch position sets the mode with one `PIP_EV_MODE`, as if its event had come. A position set by a development key stays until the library's own position changes. While the library shows the push up, the kernel sends no long push by time: the release still waits in the queue with its own stamp, or was dropped.
 - A development key reaches the kernel only as an event in that queue, and the library keeps no state for it. So a dropped development key is lost: its turn moves no dial position and its mode key sets no mode. The real dials, the real push and the real switch do not have this limit, since the library keeps their totals, the held push and the position.
 - At image start the kernel reads every byte that waits in the UARTs and keeps those events. Bytes that reach a UART later belong to the image, even if the host sent them earlier. The mini UART holds 8 bytes and the console UART 16. QEMU keeps the rest until the kernel reads.
 - No button repeats.
@@ -149,6 +150,36 @@ Pip-OS turns the volume wheel into the master itself, as the spec's [The volume 
 - With no image the master moves and no event goes out. A turn that waits when an image starts or ends moves the master in that pass and sends no event. A ROM reads the master after `holo_launch` returns.
 - The library's total holds the turns whose events wait or were dropped, so a full queue never loses a turn on the pins or by `dial 3`. A `-` or `=` that the library's queue drops is lost, as every development key is.
 - The wheel never changes a holotape's trim or one of the four levels, and never writes the card. `volume`, `sound_level` and `sound_store` still send no event.
+
+### System controls
+
+Pip-OS handles the flashlight button and the power button itself, as the spec's [System controls](https://github.com/RobCo-Industries/RobCo-Core/blob/7df15b2058ec19673319b2dd9fcf83c879fee31d/docs/spec/PIPOS_ABI.md#system-controls) says, the same with a ROM, a holotape or no image. Today both buttons come from the script channel, `key light` and `key power`, and from the serial console, `l`, `p` and `P`. Pip-OS does not read the control expander yet, so the buttons on the device do nothing.
+
+| Button | What Pip-OS does | What the running image gets |
+|---|---|---|
+| Flashlight, at each press | Changes the screen state: to on from the light, to the light from on and off. Prints `ev=control what=screen value=<state>`. | `PIP_EV_SYSTEM`, `PIP_SYSEV_SCREEN`, the new state |
+| Flashlight, held or released | Nothing | Nothing |
+| Power, released before `[input] power_hold_ms` | A click at the release: to on from off, to off from on and the light. Prints `ev=control what=screen value=<state>`. | `PIP_EV_SYSTEM`, `PIP_SYSEV_SCREEN`, the new state |
+| Power, down for `[input] power_hold_ms` | Prints `ev=control what=halt`, then halts as `power` with op 1 does | Nothing |
+
+| Question | Flashlight | Power button |
+|---|---|---|
+| Source and owner | No owner and no held state. Every press toggles the light, from any source. | One owner per press: the source that pressed it, the key `P`, or the repair. Only the owner ends it. |
+| The push | Neither button touches the push, `read_buttons` or `PIP_EV_BUTTON`. | The same |
+| A development key | `l` is a press. | `p` is a click at once and does nothing while the button is down. `P` holds the button until the halt, or is a click at once with a hold time of 0. |
+| The stamp | The stamp of the press | The click has the stamp of the release. The halt check looks at the time without moving the stamps. |
+| An image start or end, a key that waits | Taken with no image running: the screen changes, the marker prints, no event goes out. | The same for a click. A hold that completes then halts. |
+| An image start or end, a button that is down | Nothing to keep | The press goes on. Its click goes to the image that runs at the release. |
+| A lost event | A press that the library's queue dropped is missed. | A lost release ends the press with no click and no halt. A lost press starts when the kernel notices, and its hold counts from there. |
+| A development key that the library's queue drops | Lost | Lost |
+| The boot text | A key sent then acts at the ROM's start, or in the main loop with no ROM, and sends no event. | The same |
+
+The spec is silent on two points, and Pip-OS takes these rules:
+
+- The flashlight keeps no held state and no owner. A press from a second source while the first still holds the key toggles the light again. A press that the library's queue dropped is missed.
+- A release of the power button that the library's queue dropped ends the press with no click and no halt, as a lost release of the push sends no click.
+
+A power button that is up in the library never halts by time: its release waits in the queue or was dropped. `power` and the `screen` command still send no event.
 
 ## Audio
 
@@ -263,7 +294,7 @@ The clock and sensor rules are in the spec's [Time, sensors and power](https://g
 The screen has one state: off, on or light, a white screen. It is on at boot. The rules are in the spec's [Screen states](https://github.com/RobCo-Industries/RobCo-Core/blob/7df15b2058ec19673319b2dd9fcf83c879fee31d/docs/spec/PIPOS_ABI.md#screen-states) section.
 
 - The state belongs to the device. An image start or end does not change it. A ROM that ends with the screen off leaves the device dark, and a ROM that ends in the light leaves it white.
-- Until the flashlight and power buttons are read, only the `screen` script command and a `power` call can turn the screen on again.
+- The flashlight press, the power click, the `screen` script command and a `power` call change the state. Only the two buttons send `PIP_SYSEV_SCREEN`.
 - Text the kernel writes while the screen is off or in the light, such as a fault line or the boot text after a ROM, goes into the console and stays hidden. The next change to on shows the console with every line in one frame, on HDMI and on the panel.
 - A halt sets the screen on. A panic shows on every display and changes no state.
 

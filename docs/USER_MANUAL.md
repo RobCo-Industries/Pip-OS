@@ -97,7 +97,7 @@ The ROM line says whether `PIPBOY/ROM1.ROM` passed its checks:
 | `ROM(1) NOT LOADED: WRONG ABI VERSION` | The ROM was built for another Pip-OS ABI |
 | `ROM(1) NOT LOADED: CHECKSUM MISMATCH` | The file is damaged |
 
-When the ROM starts, it owns the screen. When it ends, the boot text comes back if the screen is on. A ROM that turned the screen off or white leaves it so. Nothing turns it back on yet: the flashlight and power buttons are not read. If the ROM crashes, the screen shows a line such as `ROM(1) DATA ABORT AT 0x00400120`. The ROM runs once per boot. To run it again, restart the Pi.
+When the ROM starts, it owns the screen. When it ends, the boot text comes back if the screen is on. A ROM that turned the screen off or white leaves it so. A press of the flashlight button or a click of the power button turns it back on. If the ROM crashes, the screen shows a line such as `ROM(1) DATA ABORT AT 0x00400120`. The ROM runs once per boot. To run it again, restart the Pi.
 
 ## Controls
 
@@ -110,8 +110,8 @@ The device has seven controls. A ROM handles three of them, and Pip-OS handles t
 | Submenu wheel | An endless wheel | From the serial console and the script channel only |
 | Radio tuner | An endless knob | From the serial console and the script channel only |
 | Volume wheel | An endless wheel | Works, on GPIO and from the serial console. Each detent moves the master volume by 5, or by `[input] volume_step`, with or without a ROM. The new level is not saved to the card. |
-| Flashlight button | A button | Not yet |
-| Power button | A button | Not yet |
+| Flashlight button | A button | From the serial console and the script channel only. Each press turns the screen white, or back on from white. |
+| Power button | A button | From the serial console and the script channel only. A short press turns the screen off, or back on. A press held 3 s, or `[input] power_hold_ms`, halts Pip-OS. |
 
 Each knob reports 15 degrees per detent. A ROM reads the controls only while it runs.
 
@@ -124,6 +124,11 @@ Each knob reports 15 degrees per detent. A ROM reads the controls only while it 
 | Radio tuner | `[` and `]` |
 | Volume wheel | `-` and `=` |
 | Mode selector | `1` to `5` |
+| Flashlight button | `l` |
+| Power button, short press | `p`. It does nothing while the power button is down. |
+| Power button, held | `P` |
+
+The buttons on the device are not read yet: they need the control expander. After a halt by the power button, Pip-OS shows `PIP-OS HALTED. SAFE TO POWER OFF.` and does nothing more. Turn the power off and on to start again.
 
 The example ROM ends on a long push.
 
