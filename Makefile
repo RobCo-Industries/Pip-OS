@@ -27,8 +27,9 @@
 #                             PIPBOY/ROM1.ROM and its two holotapes
 #   make boot-sound           boot a card with the sound on in QEMU and write
 #                             build/boot_sound.wav, what the pin would play
-#   make sdk-package          build/pipos-<version>.zip, the SDK package,
-#                             then its check: see docs/SDK_PACKAGE.md
+#   make sdk-package          build/pipos-<version>.zip, the SDK package of
+#                             ABI 2.0, pipos-2.0.0.zip today, then its check:
+#                             see docs/SDK_PACKAGE.md
 #
 # Another repository calls these as make -C <pip-os> <target> with an
 # absolute BUILD and absolute paths: see docs/ROM_DEVELOPMENT.md.

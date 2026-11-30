@@ -11,8 +11,9 @@ import time
 
 from harness.boot import QemuError, boot
 
-from pipos_helpers import (TIMEOUT, assert_rom_checks, booted, make_card, no_exception, one,
-                           pipos_markers, rom_markers, rom_one, screenshot)
+from pipos_helpers import (SCHEME_BG, TIMEOUT, assert_rom_checks, booted, make_card,
+                           no_exception, one, pipos_markers, rom_markers, rom_one, screenshot,
+                           turn)
 
 ROM = "PIPBOY/ROM1.ROM"
 RTC_DEVICE = ["-device", "ds1338,bus=i2c-bus.1,address=0x68"]
@@ -160,3 +161,26 @@ def test_power_halt(board, kernel_image, test_rom, tmp_path, need_mtools):
         assert not pipos_markers(vm, "rom_exit"), vm.serial
         assert not pipos_markers(vm, "ready"), vm.serial
         no_exception(vm)
+
+
+def test_halt_turns_the_screen_on(board, kernel_image, test_rom, tmp_path, need_mtools):
+    """power with op 2, then op 1: the halt turns the screen on and shows the console."""
+    sd = card(tmp_path, test_rom("screen_power"))
+    with boot(kernel_image, board, sd=sd, serial2=True, timeout=TIMEOUT) as vm:
+        wait_rom(vm, "drawn")
+        turn(vm, 2)
+        wait_rom(vm, "power_rc")
+        assert screenshot(vm, tmp_path).getcolors() == [(640 * 480, (0, 0, 0))]
+        turn(vm, 1)
+        vm.wait_for("ev=halt", timeout=TIMEOUT, line=True)
+        deadline = time.monotonic() + TIMEOUT
+        while True:
+            img = screenshot(vm, tmp_path)
+            if img.getpixel((639, 479)) == SCHEME_BG["green"] or time.monotonic() > deadline:
+                break
+            time.sleep(0.1)
+        no_exception(vm)
+    # The console: its background, and the text with the halt line.
+    assert img.getpixel((639, 479)) == SCHEME_BG["green"], img.getpixel((639, 479))
+    assert len(img.getcolors(640 * 480)) > 1, img.getcolors(640 * 480)
+    assert not rom_markers(vm, "power_rc")[1:], vm.serial

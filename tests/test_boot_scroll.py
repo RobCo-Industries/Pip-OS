@@ -184,7 +184,8 @@ def test_typing_off_keeps_the_boot(board, kernel_image, test_rom, tmp_path, need
 
 
 def blanked_rom_ends(board, kernel_image, test_rom, tmp_path, act):
-    """Typing off: the ROM blanks the screen, then act(vm) ends it. Returns the VM and the rows."""
+    """Typing off: the ROM blanks the screen, then act(vm) ends it. The screen stays off
+    and holds the text until screen on. Returns the VM and the rows."""
     sd = make_card(tmp_path / "sd.img", {CFG: cfg(sound="no", delay=0),
                                          ROM: test_rom("blank_end")})
     with booted(kernel_image, board, sd=sd, wait="jump") as vm:
@@ -192,24 +193,32 @@ def blanked_rom_ends(board, kernel_image, test_rom, tmp_path, act):
         assert screenshot(vm, tmp_path).getcolors() == [(640 * 480, (0, 0, 0))]
         act(vm)
         vm.wait_for("ev=ready", timeout=TIMEOUT)
-        img = screenshot(vm, tmp_path)
+        assert screenshot(vm, tmp_path).getcolors() == [(640 * 480, (0, 0, 0))]
+        reply = vm.script("screen", timeout=TIMEOUT)
+        assert reply.lines == ["state=off"], reply
         rows = dump(vm)
+        reply = vm.script("screen on", timeout=TIMEOUT)
+        assert reply.lines == ["state=on"], reply
+        img = screenshot(vm, tmp_path)
         no_exception(vm)
     assert not pipos_markers(vm, "scroll"), vm.serial
-    # The console is back: its background fills the screen again.
+    # The console shows after screen on: its background fills the screen.
     assert img.getpixel((639, 479)) == SCHEME_BG["green"], img.getpixel((639, 479))
+    assert len(img.getcolors(640 * 480)) > 1
     boot_text_shown(rows)
     return vm, rows
 
 
-def test_typing_off_wakes_a_blanked_screen(board, kernel_image, test_rom, tmp_path,
-                                           need_mtools):
+def test_typing_off_keeps_a_blanked_screen_off(board, kernel_image, test_rom, tmp_path,
+                                               need_mtools):
+    """The ROM exits: no text is written after it."""
     vm, _ = blanked_rom_ends(board, kernel_image, test_rom, tmp_path, click)
     assert one(vm, "rom_exit")["status"] == "7", vm.serial
 
 
-def test_typing_off_shows_a_fault_on_a_blanked_screen(board, kernel_image, test_rom, tmp_path,
+def test_typing_off_holds_a_fault_on_a_blanked_screen(board, kernel_image, test_rom, tmp_path,
                                                       need_mtools):
+    """The ROM faults: pipos_screen_line() writes the fault line."""
     vm, rows = blanked_rom_ends(board, kernel_image, test_rom, tmp_path,
                                 lambda vm: turn(vm, 1))
     assert one(vm, "rom_kill")["reason"] == "undef", vm.serial

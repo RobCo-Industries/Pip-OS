@@ -65,6 +65,12 @@ void pipos_audio_start_levels(unsigned master, const unsigned levels[]);
  * keeps its own gain.
  */
 int pipos_audio_kernel_gain(void);
+/*
+ * sys_audio.c: the volume wheel. Moves the master by net detents of step,
+ * kept in 0 to 100, whatever image runs, and gives the play that sounds
+ * its gain again. Returns the master after it.
+ */
+unsigned pipos_audio_master_turn(int32_t net, unsigned step);
 void pipos_audio_kernel_gain_undo(int prev, int rc);
 /* sys_audio.c: main.c reports whether a backend plays sounds after boot; PIP_HW_AUDIO reads it. */
 void pipos_audio_driver_result(int started);
@@ -82,6 +88,15 @@ void pipos_input_flush(void);
 void pipos_input_settings(const pipos_settings_t *s);
 /* The kept position of the mode selector, or PIPOS_CTL_MODE_NONE. */
 int pipos_input_mode(void);
+/* At each system call: 1 while a holotape runs and the mode selector's time has passed. */
+int pipos_input_mode_due(void);
+/* The control expander answered at boot. Nothing clears it: PIP_HW_CONTROLS reads it. */
+void pipos_input_controls_found(void);
+int pipos_input_controls(void);
+/* Boot, no image: takes the selector's position at power-on, with no event. */
+void pipos_input_mode_boot(void);
+/* The expander's status after start_input(), so the poll reports a change. */
+void pipos_input_xpad_status(int status);
 
 /* screen.c: boot text on the screen console and the UART. */
 void pipos_screen_delay(uint32_t ms);
@@ -107,7 +122,7 @@ void pipos_screen_end(int rom);
  * console redraw shows it. Holotapes never call it.
  */
 void pipos_screen_ready(void);
-/* After the ROM's image end: wakes a screen the ROM left blanked. */
+/* After the ROM's image end: resets the boot text's scroll. The screen state stays. */
 void pipos_screen_restore(void);
 
 /*
@@ -173,17 +188,22 @@ void pipos_dsound_poll(void);
 /* Waits ms in steps of at most 100 ms, with a pipos_dsound_poll() after each. */
 void pipos_dsound_delay(uint32_t ms);
 
+/* sys_gfx.c */
 /*
- * sys_gfx.c: on, the display shows black and present only updates the
- * back buffer; off, the last presented frame (or the console) comes back.
+ * Fills the framebuffer black in the off state and white in the light, so
+ * kernel text the console drew stays hidden. Does nothing when on. Sends
+ * nothing to the panel.
  */
-void pipos_gfx_blank(int on);
-/* Ends a blank or the light: the screen goes on and shows the console. Does nothing when on. */
-void pipos_gfx_wake(void);
+void pipos_gfx_cover(void);
 /* The screen state: PIP_SCREEN_OFF, PIP_SCREEN_ON or PIP_SCREEN_LIGHT. */
 int pipos_gfx_screen(void);
 /* Sets the screen state and shows it. A state the screen already has, or a bad value, does nothing. */
 void pipos_gfx_screen_set(int state);
+/*
+ * Sets the screen on and shows the console on both displays, over a ROM's
+ * frame too, as one frame for the panel. For the halt.
+ */
+void pipos_gfx_show_console(void);
 
 /* sys_input.c: queues PIP_EV_TAPE with `bits` for the ROM, never for a holotape. */
 void pipos_input_tape(uint32_t bits);
@@ -217,6 +237,8 @@ const char *pipos_slot_state_name(void);
 
 /* The umode_request_kill() reason when a slot tape's card leaves. */
 #define PIPOS_KILL_EJECT 2
+/* The umode_request_kill() reason when the mode selector ends a holotape. */
+#define PIPOS_KILL_MODE 3
 
 /* sys_holo.c: 1 while a holotape runs. */
 int pipos_holo_running(void);

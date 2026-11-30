@@ -4,7 +4,7 @@ A running image calls the kernel with `svc #0`. The call number goes in r7, the 
 
 [`sdk/include/pipos/abi.h`](../sdk/include/pipos/abi.h) holds the call numbers, the error codes, the structs and every limit. [`sdk/include/pipos/syscall.h`](../sdk/include/pipos/syscall.h) declares a `pip_<name>()` wrapper for every call, plus a raw `pip_syscall()`. They live in `libpip.a`. See [ROM_DEVELOPMENT.md](ROM_DEVELOPMENT.md).
 
-Pip-OS implements ABI 2.0, `PIP_ABI_VERSION` `0x00020000`. The SDK seals images with it. The loader checks only the major version, so an image sealed for 1.x is refused at load. The kernel serves all 56 calls of the spec's table. A number outside the table returns `-PIP_ENOSYS` (-38). The boot prints the served numbers in the `ev=syscalls` marker.
+Pip-OS implements ABI 2.0, `PIP_ABI_VERSION` `0x00020000`. The SDK seals images with it. The loader checks only the major version, so an image sealed for 1.x is refused at load. A 1.x image meets the boot line `ROM(1) NOT LOADED: WRONG ABI VERSION`, or `-PIP_ENOEXEC` from `holo_launch` for a holotape, and never runs. It must be rebuilt for 2.0, see [Moving a ROM from ABI 1.x](ROM_DEVELOPMENT.md#moving-a-rom-from-abi-1x). The kernel serves all 56 calls of the spec's table. A number outside the table returns `-PIP_ENOSYS` (-38). The boot prints the served numbers in the `ev=syscalls` marker.
 
 | Error | Value |
 |---|---|
@@ -22,6 +22,7 @@ Pip-OS implements ABI 2.0, `PIP_ABI_VERSION` `0x00020000`. The SDK seals images 
 | `-PIP_ENOEXEC` | -40 |
 | `-PIP_ENODEV` | -41 |
 | `-PIP_ETIMEDOUT` | -42 |
+| `-PIP_ECANCELED` | -43, since ABI 2.0: the mode selector ended the holotape |
 
 The tables below drop the `-PIP_` prefix in the error column.
 
@@ -55,7 +56,7 @@ The rules are in the spec's [System information](https://github.com/RobCo-Indust
 - `sleep_ms` waits on the 1 MHz system timer, so it never ends early. The tick wakes it, so it can run up to 10 ms long. IRQs stay on, and the kernel runs its main-loop work while it waits.
 - The exit status is the low 8 bits of `status`. `exit` prints it as `ev=rom_exit status=<0 to 255>` for the ROM. For a holotape, `holo_launch` returns it.
 - `sys_info` writes `size` 32, `abi_version` `0x00020000`, `pipos_version` `(major << 16) | (minor << 8) | patch`, the firmware `board_rev`, `soc` as `0x2835`, `0x2836` or `0x2837`, `mem_size` in bytes, `hw_flags` and one reserved word set to 0.
-- `hw_flags` sits at offset `0x18` and is new in ABI 1.3. Bit 0, `PIP_HW_RTC`, is set when a clock chip answered at boot. Bit 2, `PIP_HW_AUDIO`, is set when the audio driver started at boot, so the sound calls can play. When the PWM output fails at boot and the trace backend takes over, the bit is set too. Bit 3, `PIP_HW_TAPE`, is set when `PIPOS.CFG` sets `[holotape] slot = on` and the slot backend started at boot, since ABI 1.4. Bit 4, `PIP_HW_AUDIO_MID`, is set when `PIPOS.CFG` sets `[audio] system_sound = yes` and the rest ramp reached its end at boot, since ABI 1.5. It tells an image that the output rests at its midpoint, so a sample that starts and ends at 128 plays with no thump and a tone is a square centred on that level. It is clear with the sound off, after a failed ramp, and whenever `PIP_HW_AUDIO` is clear. It never changes while an image runs. See the spec's [Rest level](https://github.com/RobCo-Industries/RobCo-Core/blob/7df15b2058ec19673319b2dd9fcf83c879fee31d/docs/spec/PIPOS_ABI.md#rest-level) section. Bit 5, `PIP_HW_CONTROLS`, is new in ABI 2.0 and tells that the control expander answered at boot. Pip-OS does not read the expander yet, so the bit is always clear for now. Bit 1 and bits 6 to 31 are 0. A Pip-OS before 1.3 writes 0 there, so a ROM checks `abi_version >= 0x00010003` before it reads the field.
+- `hw_flags` sits at offset `0x18` and is new in ABI 1.3. Bit 0, `PIP_HW_RTC`, is set when a clock chip answered at boot. Bit 2, `PIP_HW_AUDIO`, is set when the audio driver started at boot, so the sound calls can play. When the PWM output fails at boot and the trace backend takes over, the bit is set too. Bit 3, `PIP_HW_TAPE`, is set when `PIPOS.CFG` sets `[holotape] slot = on` and the slot backend started at boot, since ABI 1.4. Bit 4, `PIP_HW_AUDIO_MID`, is set when `PIPOS.CFG` sets `[audio] system_sound = yes` and the rest ramp reached its end at boot, since ABI 1.5. It tells an image that the output rests at its midpoint, so a sample that starts and ends at 128 plays with no thump and a tone is a square centred on that level. It is clear with the sound off, after a failed ramp, and whenever `PIP_HW_AUDIO` is clear. It never changes while an image runs. See the spec's [Rest level](https://github.com/RobCo-Industries/RobCo-Core/blob/7df15b2058ec19673319b2dd9fcf83c879fee31d/docs/spec/PIPOS_ABI.md#rest-level) section. Bit 1 and bits 6 to 31 are 0. A Pip-OS before 1.3 writes 0 there, so a ROM checks `abi_version >= 0x00010003` before it reads the field. Bit 5, `PIP_HW_CONTROLS`, ABI 2.0, is set when the control expander answered at boot. It stays set when the chip is lost later.
 - What a ROM can tell its user: a set time lasts past power-off only when `PIP_HW_RTC` is set, the time lies in 946684800 to 4102444799, and `set_time` returns 0. With the bit clear the time is lost at power-off. The full rule is in the spec's [System information](https://github.com/RobCo-Industries/RobCo-Core/blob/7df15b2058ec19673319b2dd9fcf83c879fee31d/docs/spec/PIPOS_ABI.md#system-information) section.
 - `mem_info` reports the caller's own region. For the ROM: `heap_base` `0x01000000`, `heap_size` `0x007F0000`, `stack_top` `0x01800000`, `stack_size` `0x00010000`. For a holotape: `0x01800000`, `0x007F0000`, `0x02000000`, `0x00010000`.
 - `log` prints on the PL011 with no newline added. Printable ASCII, `\n` and `\t` print as they are, every other byte as `?`.
@@ -87,7 +88,7 @@ The drawing rules, the pixel rules of lines, rectangles, arcs and text, and the 
 - The back buffer is 320x240 words at `0x00C00000`, in kernel-only memory. The boot prints `ev=gfx bb=0x00c00000 size=307200 user=0 heap_end=...` and panics if an image could reach that memory or the kernel heap overlaps it.
 - `present` scales the back buffer by 2 onto the 640x480 framebuffer and centres it on black. Each `present` takes about 1.4 ms in QEMU.
 - When the ROM starts, the back buffer is cleared to black and the drawing state is reset. The boot screen stays until the ROM's first `present`.
-- When the ROM ends, by exit, return or fault, the console redraws the whole boot screen and the kernel prints its exit or fault line below it.
+- When the ROM ends, by exit, return or fault, the console redraws the whole boot screen and the kernel prints its exit or fault line below it. This shows only when the screen is on. The screen state stays as the ROM left it, see [Screen states](#screen-states).
 - A holotape gets a fresh drawing state when it starts. The ROM's state comes back when the holotape ends.
 - With the SPI panel, `present` sends the smallest rectangle that changed since the last frame sent. A full frame is 153611 bytes: about 128 ms at 9.62 MHz, the rate set for the default 10 MHz. A 40-character line of text, 320x16 pixels, is 10251 bytes, about 8.5 ms. An unchanged frame sends nothing. The call returns when the bytes are out, so it blocks the ROM that long. Sound keeps playing: it runs from a timer interrupt. A ROM that streams with `sample_queue` must queue chunks that last longer than one `present`. See [ARCHITECTURE.md](ARCHITECTURE.md#display-path).
 
@@ -99,17 +100,11 @@ The drawing rules, the pixel rules of lines, rectangles, arcs and text, and the 
 | `0x11` | `read_dial` | `uint32 dial`, `PIP_DIAL_LIST`, `PIP_DIAL_SUB` or `PIP_DIAL_TUNE` | That dial's position in degrees, 0 to 359 | `EINVAL` for a dial above 2 |
 | `0x12` | `poll_event` | `pip_event_t *out` | 1 with the oldest event in `*out`, 0 when the queue is empty | `EFAULT` |
 | `0x13` | `wait_event` | `pip_event_t *out`, `uint32 timeout_ms` | 1 with the oldest event in `*out` | `ETIMEDOUT`, `ERANGE` for a timeout above `0x7FFFFFFF` other than `PIP_WAIT_FOREVER`, `EFAULT` |
-| `0x14` | `read_mode` | none | The kept position of the mode selector, 0 to 4 | `ENODEV` while no position was set since boot |
+| `0x14` | `read_mode` | none | The kept position of the mode selector, 0 to 4. With the selector on the control expander, the ROM's first `read_mode` gives the position at power-on, and no image gets an event for it. | `ENODEV` while no position was set since boot |
 
-Pip-OS implements the input of ABI 2.0 in part. What works: the list push with its press, release, click and long push, timed by the kernel; the list knob, the submenu wheel and the tuner, each with its events and its position; the kept mode with `read_mode` and `PIP_EV_MODE`; and the development keys of the serial console and the script channel, see [TESTING.md](TESTING.md#development-keys).
+Pip-OS implements the input of ABI 2.0. What works: the list push with its press, release, click and long push, timed by the kernel; the list knob, the submenu wheel and the tuner, each with its events and its position; the kept mode with `read_mode` and `PIP_EV_MODE`, from the mode selector on the control expander or from the development keys; the volume wheel, which moves the master and sends `PIP_EV_SYSTEM`; the flashlight button and the power button on the control expander, the script channel and the serial console, see [System controls](#system-controls); and the development keys of the serial console and the script channel, see [TESTING.md](TESTING.md#development-keys); and the end of a holotape by the mode selector, see [The mode selector and holotapes](#the-mode-selector-and-holotapes). That is every row of the spec's input and system control tables. No part of the input of ABI 2.0 is missing. None of it has run on a real board.
 
-What Pip-OS does not do yet:
-
-- The volume wheel. Nothing reads it and no `PIP_EV_SYSTEM` comes from it.
-- The flashlight button and the power button.
-- The control expander, so `PIP_HW_CONTROLS` stays clear.
-- The end of a holotape by the mode selector.
- Only the list knob and its push have pins: the submenu wheel and the tuner come from the serial console and the script channel only. The six other buttons of the board still print their `ev=key` markers and reach no image.
+The list knob, its push, the submenu wheel and the tuner have pins, see [HARDWARE.md](HARDWARE.md#pins). They also come from the serial console and the script channel. A push held since power-on is down in `read_buttons` at the ROM's start and sends the ROM nothing: before its first ROM the kernel waits for the end of the GPIO backend's 100 ms stuck-line guard, at most 200 ms, so the boot can reach the ROM up to 100 ms later.
 
 The queue, the event layout and the time stamps are in the spec's [Input](https://github.com/RobCo-Industries/RobCo-Core/blob/7df15b2058ec19673319b2dd9fcf83c879fee31d/docs/spec/PIPOS_ABI.md#input) section.
 
@@ -119,13 +114,15 @@ The queue, the event layout and the time stamps are in the spec's [Input](https:
 | One turn of a knob | `PIP_EV_DIAL`, `code` the dial, 0 to 2, the signed detent count |
 | A new position of the mode selector | `PIP_EV_MODE`, `code` 0, `value` the position, 0 to 4 |
 | One holotape slot change | `PIP_EV_TAPE`, `code` 0, `value` the `PIP_HOLO_EV_*` bits of that change. The ROM's queue only. New in ABI 1.4. |
-| The six other buttons, F1 to F4, characters | Nothing. Only the kernel sees them. |
+| The volume wheel | `PIP_EV_SYSTEM`, `code` `PIP_SYSEV_MASTER`, `value` the master after the turn, 0 to 100. See [The volume wheel](#the-volume-wheel). |
+| A flashlight press or a power click | `PIP_EV_SYSTEM`, `code` `PIP_SYSEV_SCREEN`, `value` the new screen state. See [System controls](#system-controls). |
+| F1 to F4, characters | Nothing. Only the kernel sees them. |
 
-- Events come from the GPIO buttons and dial, the serial console and the script channel alike.
+- Events come from the GPIO encoders and push, the serial console and the script channel alike.
 - Each event carries a stamp in ms on the clock of `ticks_ms`: the time the library got its input. A click has the stamp of its release. A long push has the stamp of the poll that found it. Stamps never go backwards.
 - Every input call and the wait in `sleep_ms` take new input first. `wait_event` runs the kernel's main-loop work while it blocks, so script commands still answer.
 - RobCo-Core keeps a 32-event queue in front of the image's queue. It fills while the kernel does not poll, or when one script line brings many events at once. Pip-OS sets it to drop its oldest event too, so when more than 32 events arrive between two polls, the image gets the newest 32 in order. Characters and kernel-only keys count toward the 32.
-- When that queue drops a release of the push or a switch event, the kernel reads the library's state once no event waits there. A push that is up there ends with a release, never a long push, since the release time is lost. It sends no click either, as the spec says for a lost release. When that queue drops a press of the push and the push stays down there, the kernel takes a press when it notices, stamped then. From there it is a press like any other: a long push after the hold time from that stamp, or a click at an earlier release. A push already down at an image start or end stays the image before's, with its press dropped or not. A new library switch position sets the mode with one `PIP_EV_MODE`, as if its event had come. A position set by a development key stays until the library's own position changes. While the library shows the push up, the kernel sends no long push by time: the release still waits in the queue with its own stamp, or was dropped.
+- When that queue drops a release of the push or a switch event, the kernel reads the library's state once no event waits there. A push that is up there ends with a release, never a long push, since the release time is lost. It sends no click either, as the spec says for a lost release. A lost release of the power button ends its press the same way, with no click and no halt. When that queue drops a press of the push and the push stays down there, the kernel takes a press when it notices, stamped then. From there it is a press like any other: a long push after the hold time from that stamp, or a click at an earlier release. A push already down at an image start or end stays the image before's, with its press dropped or not. A new library switch position sets the mode with one `PIP_EV_MODE`, as if its event had come. A position set by a development key stays until the library's own position changes. While the library shows the push up, the kernel sends no long push by time: the release still waits in the queue with its own stamp, or was dropped.
 - A development key reaches the kernel only as an event in that queue, and the library keeps no state for it. So a dropped development key is lost: its turn moves no dial position and its mode key sets no mode. The real dials, the real push and the real switch do not have this limit, since the library keeps their totals, the held push and the position.
 - At image start the kernel reads every byte that waits in the UARTs and keeps those events. Bytes that reach a UART later belong to the image, even if the host sent them earlier. The mini UART holds 8 bytes and the console UART 16. QEMU keeps the rest until the kernel reads.
 - No button repeats.
@@ -138,6 +135,48 @@ The queue, the event layout and the time stamps are in the spec's [Input](https:
 - Each dial starts at 0 at boot. Its position counts the turns of the development keys too.
 - The kernel keeps the mode across image starts and ends. At an image start it reads the switch position from the library the same way, so a switch event that the start dropped still sets the mode. It prints `ev=control what=mode value=<position>` for each new mode.
 - The kernel prints an `ev=key` marker for every input event, also while an image runs.
+
+
+### The volume wheel
+
+Pip-OS turns the volume wheel into the master itself, as the spec's [The volume wheel](https://github.com/RobCo-Industries/RobCo-Core/blob/7df15b2058ec19673319b2dd9fcf83c879fee31d/docs/spec/PIPOS_ABI.md#the-volume-wheel) says. No image reads the wheel.
+
+- On each pass of its input poll that leaves RobCo-Core's queue empty, the kernel looks at the wheel's net count since the last look. A pass that leaves events waiting skips the look, so an older event keeps its time, and the next look takes the turn. The count is RobCo-Core's total of dial 3, from the pins and from `dial 3 <n>`, plus the turns of the console keys `-` and `=`. For a net count other than 0 it moves the master by the count times `[input] volume_step`, keeps it in 0 to 100, gives a sound that plays its gain again and prints `ev=control what=master value=<n>`.
+- While an image runs, that image gets one `PIP_EV_SYSTEM` event with `PIP_SYSEV_MASTER` and the master after the change, also at a limit. A ROM and a holotape get it alike.
+- With no image the master moves and no event goes out. A turn that waits when an image starts or ends moves the master in that pass and sends no event. A ROM reads the master after `holo_launch` returns.
+- The library's total holds the turns whose events wait or were dropped, so a full queue never loses a turn on the pins or by `dial 3`. A `-` or `=` that the library's queue drops is lost, as every development key is.
+- The wheel never changes a holotape's trim or one of the four levels, and never writes the card. `volume`, `sound_level` and `sound_store` still send no event.
+
+### System controls
+
+Pip-OS handles the flashlight button and the power button itself, as the spec's [System controls](https://github.com/RobCo-Industries/RobCo-Core/blob/7df15b2058ec19673319b2dd9fcf83c879fee31d/docs/spec/PIPOS_ABI.md#system-controls) says, the same with a ROM, a holotape or no image. Both buttons come from the control expander, from the script channel, `key light` and `key power`, and from the serial console, `l`, `p` and `P`. A press has one owner: a `key power` line or a `p` does not end a press the expander holds. When the expander goes lost, a press it held ends with no click and no halt.
+
+| Button | What Pip-OS does | What the running image gets |
+|---|---|---|
+| Flashlight, at each press | Changes the screen state: to on from the light, to the light from on and off. Prints `ev=control what=screen value=<state>`. | `PIP_EV_SYSTEM`, `PIP_SYSEV_SCREEN`, the new state |
+| Flashlight, held or released | Nothing | Nothing |
+| Power, released before `[input] power_hold_ms` | A click at the release: to on from off, to off from on and the light. Prints `ev=control what=screen value=<state>`. | `PIP_EV_SYSTEM`, `PIP_SYSEV_SCREEN`, the new state |
+| Power, down for `[input] power_hold_ms` | Prints `ev=control what=halt`, then halts as `power` with op 1 does | Nothing |
+
+| Question | Flashlight | Power button |
+|---|---|---|
+| Source and owner | No owner and no held state. Every press toggles the light, from any source. | One owner per press: the source that pressed it, the key `P`, or the repair. Only the owner ends it. |
+| The push | Neither button touches the push, `read_buttons` or `PIP_EV_BUTTON`. | The same |
+| A development key | `l` is a press. | `p` is a click at once and does nothing while the button is down. `P` holds the button until the halt, or is a click at once with a hold time of 0. |
+| The stamp | The stamp of the press | The click has the stamp of the release. The halt check looks at the time without moving the stamps. |
+| An image start or end, a key that waits | Taken with no image running: the screen changes, the marker prints, no event goes out. | The same for a click. A hold that completes then halts. |
+| An image start or end, a button that is down | Nothing to keep | The press goes on. Its click goes to the image that runs at the release. |
+| A lost event | A press that the library's queue dropped is missed. | A lost release ends the press with no click and no halt. A lost press starts when the kernel notices, and its hold counts from there. |
+| A development key that the library's queue drops | Lost | Lost |
+| The boot text | A key sent then acts at the ROM's start, or in the main loop with no ROM, and sends no event. | The same |
+
+The spec is silent on two points, and Pip-OS takes these rules:
+
+- The flashlight keeps no held state and no owner. A press from a second source while the first still holds the key toggles the light again. A press that the library's queue dropped is missed.
+- A release of the power button that the library's queue dropped ends the press with no click and no halt, as a lost release of the push sends no click.
+- The library says that the button is down, not which source holds it. When two sources hold the power button and the queue drops the owner's release, the first press stays and its hold time goes on. A board has one power button, so this takes a development key.
+
+A power button that is up in the library never halts by time: its release waits in the queue or was dropped. `power` and the `screen` command still send no event.
 
 ## Audio
 
@@ -241,9 +280,20 @@ The clock and sensor rules are in the spec's [Time, sensors and power](https://g
 | `op` | What Pip-OS does |
 |---|---|
 | 0 | Prints `ev=reboot`, then resets the board through the watchdog |
-| 1 | Prints `ev=halt`, stops the sound, redraws the console and shows `PIP-OS HALTED. SAFE TO POWER OFF.`, then stops with interrupts masked |
-| 2 | Turns the screen black. Drawing and `present` keep working on the back buffer. The panel gets display off, then sleep in. The backlight line goes low. |
-| 3 | Shows the back buffer as it is now, or the console when the image has not called `present`. The panel gets sleep out and display on first, then the whole frame. |
+| 1 | Prints `ev=halt`, stops the sound, writes `PIP-OS HALTED. SAFE TO POWER OFF.` on the console, sets the screen on and shows the console on every display, then stops with interrupts masked |
+| 2 | Sets the screen off from on and from the light. The screen turns black. Drawing and `present` keep working on the back buffer. The panel gets display off, then sleep in. The backlight line goes low. When the screen is off already, nothing changes. |
+| 3 | Sets the screen on from off and from the light. It shows the back buffer as it is now, or the console when the image has not called `present`. From off the panel gets sleep out and display on first, then the whole frame. When the screen is on already, nothing changes and the panel gets nothing. |
+
+`power` sends no event. Ops 2 and 3 return 0 whether they change the state or not.
+
+### Screen states
+
+The screen has one state: off, on or light, a white screen. It is on at boot. The rules are in the spec's [Screen states](https://github.com/RobCo-Industries/RobCo-Core/blob/7df15b2058ec19673319b2dd9fcf83c879fee31d/docs/spec/PIPOS_ABI.md#screen-states) section.
+
+- The state belongs to the device. An image start or end does not change it. A ROM that ends with the screen off leaves the device dark, and a ROM that ends in the light leaves it white.
+- The flashlight press, the power click, the `screen` script command and a `power` call change the state. Only the two buttons send `PIP_SYSEV_SCREEN`.
+- Text the kernel writes while the screen is off or in the light, such as a fault line or the boot text after a ROM, goes into the console and stays hidden. The next change to on shows the console with every line in one frame, on HDMI and on the panel. The console draws straight into the HDMI framebuffer, so HDMI can show hidden text for the few milliseconds of its write. The panel never does.
+- A halt sets the screen on. A panic shows on every display and changes no state.
 
 ## Saves and files
 
@@ -274,8 +324,8 @@ The name and path rules, the 64 KiB save limit and the read-only card rules are 
 | Number | Name | Arguments | Result | Errors |
 |---|---|---|---|---|
 | `0x60` | `holo_enumerate` | `pip_holo_info_t *out, uint32 max` | Entries written | `EINVAL` for `max` outside 1 to 32, `EFAULT`, `EIO` |
-| `0x61` | `holo_launch` | `const char *name, const char *args` | The holotape's exit status, 0 to 255 | `EPERM`, `EINVAL`, `EFAULT`, `ENOENT`, `ENOEXEC`, `EIO`, `ENODEV` when the slot card of a running slot tape left |
-| `0x62` | `holo_last_status` | none | What the ROM's last `holo_launch` returned | `ENOENT` before the first launch |
+| `0x61` | `holo_launch` | `const char *name, const char *args` | The holotape's exit status, 0 to 255 | `EPERM`, `EINVAL`, `EFAULT`, `ENOENT`, `ENOEXEC`, `EIO`, `ENODEV` when the slot card of a running slot tape left, `ECANCELED` when the mode selector ended the tape |
+| `0x62` | `holo_last_status` | none | What the ROM's last `holo_launch` returned, `-PIP_ECANCELED` included | `ENOENT` before the first launch |
 | `0x63` | `holo_eject_event` | none | The ROM's `PIP_HOLO_EV_*` bits since its last call, then cleared. 0 for a holotape and with `PIP_HW_TAPE` clear. | none |
 
 The listing, the launch steps, the name rules and what a holotape may touch are in the spec's [Holotapes](https://github.com/RobCo-Industries/RobCo-Core/blob/7df15b2058ec19673319b2dd9fcf83c879fee31d/docs/spec/PIPOS_ABI.md#holotapes) and [Sandbox](https://github.com/RobCo-Industries/RobCo-Core/blob/7df15b2058ec19673319b2dd9fcf83c879fee31d/docs/spec/PIPOS_ABI.md#sandbox) sections. [ROM_DEVELOPMENT.md](ROM_DEVELOPMENT.md#writing-a-holotape) shows how to build one.
@@ -287,6 +337,18 @@ The listing, the launch steps, the name rules and what a holotape may touch are 
 - When `umode_run()` refuses the holotape task, `holo_launch` returns `-PIP_ENOEXEC` and the kernel prints `ev=error code=umode`.
 - A holotape fault prints `ev=holo_kill` and is not shown on the screen.
 - The volume a holotape sets stays after it ends.
+
+### The mode selector and holotapes
+
+The spec's [The mode selector and holotapes](https://github.com/RobCo-Industries/RobCo-Core/blob/7df15b2058ec19673319b2dd9fcf83c879fee31d/docs/spec/PIPOS_ABI.md#the-mode-selector-and-holotapes) table holds every rule. Pip-OS follows it:
+
+- A new position taken while a holotape runs starts a time of 1000 ms, `PIP_MODE_EXIT_MS`, from the `time_ms` of its `PIP_EV_MODE`. It comes from the control expander, the script channel, a mode key of the serial console, or a switch event the library's queue dropped.
+- A holotape that still runs when the time has passed ends at its next system call of any kind, before the call runs. The kernel prints `ev=holo_kill reason=mode pc=<pc>`, and `holo_launch` and `holo_last_status` return `-PIP_ECANCELED`, -43. A tape that calls `exit` after the time gets `-PIP_ECANCELED` too.
+- A call in progress when the time passes, such as a `sleep_ms`, runs to its end first. A tape that makes no system call runs on.
+- A second position within the time sends its own event and neither restarts nor stops the time.
+- A position taken before the tape runs its code, in the load or in the pass at its start, starts no time. Nor does one taken at its end. The time ends with the tape, so the next tape starts with none.
+- When a slot tape's card has left and the time has passed at the same call, the eject wins: `-PIP_ENODEV` and `reason=eject`.
+- The mode selector never ends a ROM. No call and no key of `PIPOS.CFG` turns the rule off.
 
 ### The holotape slot
 

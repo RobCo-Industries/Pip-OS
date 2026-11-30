@@ -24,7 +24,14 @@ enum { R_PASS, R_FAIL, R_SKIP, R_ABSENT };
 #define DATA_FILE    "CONFDATA.HTP"
 #define TAPE_PATH    "/PIPBOY/HOLO/" TAPE_FILE
 #define TAPE_OK      42      /* the tape's exit status when all its checks pass */
+/* The exit status of the tape's "mode" when not ended. conformance/tape/main.c has the same values. */
+#define TAPE_MODE_NONE 0     /* no PIP_EV_MODE came while it ran */
+#define TAPE_MODE_SEEN 44    /* a PIP_EV_MODE came while it ran */
 #define SAVE_NAME    "CONFTEST"
+/* The tape's mode run writes TURN_NONE here at its start, then the ticks_ms
+ * of the first turn it noticed, 4 bytes each time. */
+#define TURN_SAVE    "CONFTURN"
+#define TURN_NONE    (-1)    /* no turn noticed yet: ticks_ms is never negative */
 
 /* 1 when nobody answers prompts: interactive checks are SKIP. */
 extern int auto_mode;

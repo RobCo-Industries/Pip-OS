@@ -412,6 +412,11 @@ void pipos_display_line(const char *t)
     pipos_display_console();
 }
 
+void pipos_display_hold_line(const char *t)
+{
+    add_line(t);
+}
+
 void pipos_display_set_text(const char *const lines[], unsigned n)
 {
     unsigned i;

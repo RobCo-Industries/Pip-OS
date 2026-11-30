@@ -97,6 +97,7 @@ What differs from a ROM:
 - Its arguments are the string the ROM passed to `holo_launch`, at most 99 bytes, in `startup->args`.
 - The return value of `pip_main`, or the value given to `pip_exit()`, is the exit status, 0 to 255. The ROM gets it back from `pip_holo_launch()`. A fault ends the tape and the ROM gets `-PIP_EFAULT`.
 - Pip-OS stops the sound, empties the event queue and resets the drawing state before and after the tape. The ROM redraws its screen when the tape ends.
+- A new position of the mode selector ends the tape. The tape gets `PIP_EV_MODE`, saves what it keeps and calls `exit` within 1000 ms. A tape that still runs then ends at its next system call, and the ROM gets `-PIP_ECANCELED`. A ROM takes that result as an ordinary end: it calls `read_mode` and shows the tab of the new position. See [API.md](API.md#the-mode-selector-and-holotapes).
 
 To put a tape on the card, copy it to `/PIPBOY/HOLO/` under an 8.3 name ending in `.HTP`. `make sdimage` already puts the example there as `/PIPBOY/HOLO/BEACON.HTP`. The rules are in RobCo-Core's [PIPOS_ABI.md](https://github.com/RobCo-Industries/RobCo-Core/blob/7df15b2058ec19673319b2dd9fcf83c879fee31d/docs/spec/PIPOS_ABI.md#holotapes).
 
@@ -218,48 +219,35 @@ void play_file(const char *path)
 }
 ```
 
-A 4096-byte chunk lasts 512 ms, so a 20 ms sleep leaves plenty of margin. If the ROM comes back too late, the sound ends and the next call starts it again, with a gap. `sample_queue` is new in ABI 1.1: on a 1.0 Pip-OS it returns `-PIP_ENOSYS`. Read `startup->abi_version` to check.
+A 4096-byte chunk lasts 512 ms, so a 20 ms sleep leaves plenty of margin. If the ROM comes back too late, the sound ends and the next call starts it again, with a gap.
 
 ### Faster samples
 
 `pip_sample_rate(37500)` makes the plays that start after it run at 37500 Hz, so a sound can reach above 4 kHz. The call returns the rate before. A play keeps the rate it started with, so the ROM can set the old rate back right after `pip_sample()`. A chunk queued behind a play takes that play's rate. Every image starts at 8000 Hz. At 37500 Hz the 65536-byte limit lasts about 1.748 s, and a 4096-byte chunk about 109 ms. A streaming ROM keeps the rate set until the stream ends.
 
-`sample_rate` is new in ABI 1.5. On an older Pip-OS number `0x27` returns `-PIP_ENOSYS` and every sample plays at 8000 Hz. An image that must also run there reads `abi_version` in the startup block once, and calls `sample_rate` only on 1.5 or later:
+`sample_rate` came in ABI 1.5. Every Pip-OS of major 2 has it, so an image built for 2.0 calls it with no version check:
 
 ```c
-static int has_rate;   /* set once in pip_main: startup->abi_version >= 0x00010005 */
-
 void play_fast(const uint8_t *data, uint32_t length)   /* data made for 37500 Hz */
 {
-    int32_t prev;
+    int32_t prev = pip_sample_rate(37500);
 
-    if (!has_rate) {
-        return;        /* or play a copy made for 8000 Hz */
-    }
-    prev = pip_sample_rate(37500);
     pip_sample(data, length);
     pip_sample_rate((uint32_t)prev);
 }
 ```
 
-Data made for 37500 Hz played at 8000 Hz lasts 4.6875 times longer and sounds that much lower, so play a copy made for 8000 Hz or stay silent there.
+Data made for 37500 Hz played at 8000 Hz lasts 4.6875 times longer and sounds that much lower.
 
 ### Sound kinds and levels
 
 The user sets five levels: the master and one for each kind of sound. Tell the kernel which kind a sound is before you start it, and it plays the sound at the level the user chose for that kind. A ROM starts as `PIP_SND_SFX`. The built-in levels are 30 for radio, 100 for sfx, 80 for recordings and 50 for games, so a tune a ROM marks as radio plays at 30 unless the user changed it. A play keeps the kind it started with, so the ROM can set the old kind back right after the start:
 
 ```c
-static int has_levels;   /* set once in pip_main: startup->abi_version >= 0x00010006 */
-
 void play_tune(const pip_note_t *notes, uint32_t count)
 {
-    int32_t prev;
+    int32_t prev = pip_sound_kind(PIP_SND_RADIO);
 
-    if (!has_levels) {
-        pip_play_seq(notes, count);   /* before 1.6 one level covers every sound */
-        return;
-    }
-    prev = pip_sound_kind(PIP_SND_RADIO);
     pip_play_seq(notes, count);
     if (prev >= 0) {
         pip_sound_kind((uint32_t)prev);
@@ -269,11 +257,127 @@ void play_tune(const pip_note_t *notes, uint32_t count)
 
 `pip_sound_level(which, PIP_LEVEL_ASK)` reads a level and changes nothing. `which` is a kind or `PIP_LEVEL_MASTER`. `pip_sound_level(which, v)` sets it and returns the level before. A sound that plays follows the new level within 20 ms. Levels last until power-off. `pip_sound_store()` writes them to the card, so the device starts at them next time. Call it when you save your own state, not on every step.
 
-The three calls are new in ABI 1.6. On an older Pip-OS numbers `0x28` to `0x2A` return `-PIP_ENOSYS` and `volume` is the only level. A holotape may set only `PIP_SND_GAMES` and `PIP_SND_RECORDINGS`, may only read levels, and its `pip_volume()` sets a trim of its own that ends with it.
+The volume wheel moves the master without your ROM. Each turn sends `PIP_EV_SYSTEM` with `PIP_SYSEV_MASTER` and the new master as `value`. A ROM that keeps the master its user set does three things:
 
-Play short sample effects only when `PIP_HW_AUDIO_MID` is set in `sys_info`'s `hw_flags`. With the bit clear the output rests at its low level, so every sample play starts and ends with a step that a speaker turns into a thump. A short effect would then sound like two clicks. Check `abi_version` first: before ABI 1.5 the bit reads 0. See [API.md](API.md#system).
+1. At start it reads the master with `pip_sound_level(PIP_LEVEL_MASTER, PIP_LEVEL_ASK)`. It does not set the master from a save of its own, since that would undo a turn of the wheel made before it started.
+2. On `PIP_SYSEV_MASTER` it shows the new level if it wants. It calls `pip_sound_store()` once the events have stopped for a moment, so that a long turn makes one write and not one for each detent.
+3. After each `pip_holo_launch()` returns, it reads the master again, and stores it if it changed. The events of that time went to the holotape.
+
+The three calls came in ABI 1.6, and every Pip-OS of major 2 has them. A holotape may set only `PIP_SND_GAMES` and `PIP_SND_RECORDINGS`, may only read levels, and its `pip_volume()` sets a trim of its own that ends with it.
+
+The flashlight button and the power button change the screen state without your ROM. Each press of the flashlight and each power click sends `PIP_EV_SYSTEM` with `PIP_SYSEV_SCREEN` and the new state as `value`: `PIP_SCREEN_OFF`, `PIP_SCREEN_ON` or `PIP_SCREEN_LIGHT`. Off is not a lock: every control still works, events still come and sound still plays. A ROM that wants a standby makes it itself when it gets `PIP_SCREEN_OFF`: it can stop its sound, store its state and drop the other events until `PIP_SCREEN_ON` comes. It takes the screen as on at its start, and does not learn a change made while a holotape ran. A power button held for `[input] power_hold_ms` halts with no event, so store what must last when it changes. In tests, `light(vm)` and `power(vm)` of the SDK's test package press the two buttons through the script channel. See [API.md](API.md#system-controls).
+
+Play short sample effects only when `PIP_HW_AUDIO_MID` is set in `sys_info`'s `hw_flags`. With the bit clear the output rests at its low level, so every sample play starts and ends with a step that a speaker turns into a thump. A short effect would then sound like two clicks. See [API.md](API.md#system).
 
 With the system sound on, the kernel may click between your sounds while the ROM reads files. Your sound always wins and the queue behaves as if the click were silence. See [API.md](API.md#audio).
+
+## A ROM for ABI 2.0
+
+This ROM shows every part of the input of ABI 2.0, from start to end. It has a list of five rows, a tab per mode, a master level on screen, and it runs a holotape on a click.
+
+`ABI := 2.0` in the Makefile, or no `ABI` at all, which is the same.
+
+```c
+#include <pipos/pip.h>
+
+static int mode;            /* the tab, 0 to 4 */
+static int row;             /* the row of the list, 0 to 4 */
+static int master;          /* the master level, 0 to 100 */
+static int screen_on = 1;   /* the ROM takes the screen as on at its start */
+
+static void draw(void)
+{
+    char line[40];
+
+    if (!screen_on) {
+        return;
+    }
+    pip_clear(0);
+    pip_snprintf(line, sizeof line, "TAB %d ROW %d VOL %d", mode, row, master);
+    pip_draw_text(0, 0, line, 1);
+    /* draw the tab of `mode` here */
+    pip_present();
+}
+
+/* The position and the master, read at start and after each tape. */
+static void read_state(void)
+{
+    int32_t m = pip_read_mode();
+    int32_t v = pip_sound_level(PIP_LEVEL_MASTER, PIP_LEVEL_ASK);
+
+    if (m >= 0) {
+        mode = m;
+    }   /* -PIP_ENODEV: no position yet, keep the one we have */
+    if (v >= 0) {
+        master = v;
+    }
+}
+
+static void run_tape(void)
+{
+    int32_t rc = pip_holo_launch("BEACON.HTP", "");
+
+    /* -PIP_ECANCELED: the mode selector ended the tape, an ordinary end. */
+    (void)rc;
+    read_state();           /* the selector and the wheel may have moved */
+    pip_holo_eject_event();
+}
+
+int pip_main(const pipos_startup_t *startup)
+{
+    pip_event_t ev;
+
+    (void)startup;
+    read_state();
+    draw();
+    for (;;) {
+        if (pip_wait_event(&ev, PIP_WAIT_FOREVER) != 1) {
+            continue;
+        }
+        if (ev.type == PIP_EV_BUTTON && ev.value == PIP_EV_CLICK) {
+            run_tape();
+        } else if (ev.type == PIP_EV_BUTTON && ev.value == PIP_EV_LONG) {
+            return 0;       /* a long push goes back, here it ends the ROM */
+        } else if (ev.type == PIP_EV_DIAL && ev.code == PIP_DIAL_LIST) {
+            row = ((row + ev.value) % 5 + 5) % 5;
+        } else if (ev.type == PIP_EV_MODE) {
+            int32_t m = pip_read_mode();    /* the event is a hint, read_mode the truth */
+
+            mode = m >= 0 ? m : ev.value;
+        } else if (ev.type == PIP_EV_SYSTEM && ev.code == PIP_SYSEV_MASTER) {
+            master = ev.value;
+        } else if (ev.type == PIP_EV_SYSTEM && ev.code == PIP_SYSEV_SCREEN) {
+            screen_on = ev.value != PIP_SCREEN_OFF;
+        }
+        draw();
+    }
+}
+```
+
+- The target: `ABI := 2.0`. The image loads on every Pip-OS of major 2 and on no other.
+- The event loop selects on `PIP_EV_CLICK` and goes back on `PIP_EV_LONG`. It keeps no state from one event to the next, so a lost event cannot turn a back into a select. `PIP_EV_PRESS` and `PIP_EV_RELEASE` are for a ROM that shows or times the push itself.
+- The mode at start comes from `pip_read_mode()`. With `-PIP_ENODEV` the device has no position yet: the ROM picks one, such as the last it saved. `PIP_HW_CONTROLS` in `sys_info`'s `hw_flags` tells whether a selector exists at all.
+- After each `pip_holo_launch()` returns, whatever it returned, the ROM reads the mode and the master again. The events of that time went to the tape.
+- The master: the ROM reads it at start and after a tape, and takes it from `PIP_SYSEV_MASTER`. It never sets it from a save of its own. See [Sound kinds and levels](#sound-kinds-and-levels).
+- The screen: the ROM takes it as on at start, and learns a change from `PIP_SYSEV_SCREEN`. It need not draw while the screen is off.
+- `-PIP_ECANCELED` from `pip_holo_launch()` means the mode selector ended the tape. The ROM shows the tab of the new position, as after any other end.
+- An event with an unknown `type`, or a `PIP_EV_SYSTEM` with an unknown `code`, is ignored.
+
+### Moving a ROM from ABI 1.x
+
+An image built for 1.x does not load on this Pip-OS. Rebuild it with the SDK of 2.0. The compiler names each part that left.
+
+| Name of 1.x | In 2.0 |
+|---|---|
+| `PIP_BTN_UP`, `PIP_BTN_DOWN` and their `_BIT` forms | `PIP_EV_DIAL` with `PIP_DIAL_LIST`, the list knob |
+| `PIP_BTN_LEFT`, `PIP_BTN_RIGHT` and their `_BIT` forms | `PIP_EV_DIAL` with `PIP_DIAL_SUB`, the submenu wheel, or the mode selector for a tab |
+| `PIP_BTN_SELECT`, `PIP_BTN_DIAL` and their `_BIT` forms | `PIP_BTN_PUSH`, with `PIP_EV_CLICK` |
+| `PIP_BTN_BACK` and its `_BIT` form | `PIP_BTN_PUSH`, with `PIP_EV_LONG` |
+| `PIP_EV_REPEAT` | None. No button repeats. The value 2 is now `PIP_EV_LONG`. |
+| `pip_read_dial()` with no argument | `pip_read_dial(dial)`, with `PIP_DIAL_LIST`, `PIP_DIAL_SUB` or `PIP_DIAL_TUNE` |
+| A ROM's own tab keys | `pip_read_mode()` and `PIP_EV_MODE` |
+| A ROM's own volume keys | None. The volume wheel moves the master, and the ROM gets `PIP_SYSEV_MASTER`. |
+| A check such as `abi_version >= 0x00010006` | None. Every call of 1.1 to 1.6 exists on every Pip-OS of major 2, so the check is always true. |
 
 ## Library functions
 
@@ -384,6 +488,6 @@ If the ROM touches memory it does not own or runs an undefined or privileged ins
 - A ROM that calls none of `sleep_ms`, the input calls, `file_read` or `holo_enumerate` keeps the kernel from its main-loop work, so script commands stop, `kill` included.
 - `sleep_ms` never ends early, but it can run up to 10 ms long: the 100 Hz tick wakes it.
 - `ticks_ms` moves in steps of 10 ms.
-- `set_time` sets the software clock only. It never writes the RTC chip, so the next boot starts again from the chip, or with no time.
-- The SPI display, battery monitoring, sensors other than the clock and PCM streaming are not supported. See [HARDWARE.md](HARDWARE.md#not-supported).
-- Nothing is validated on real hardware.
+- `set_time` writes the RTC chip when one answered at boot. Without a chip the time is lost at power-off. See [API.md](API.md#time-sensors-and-power).
+- Battery monitoring, sensors other than the clock and PCM streaming are not supported. See [HARDWARE.md](HARDWARE.md#not-supported).
+- One board ran a ROM with serial keys as input. The controls, the screen and sound are not validated on real hardware. See [Hardware results](TESTING.md#hardware-results).

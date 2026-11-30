@@ -16,15 +16,15 @@ What works now:
 - Configuration from `/PIPBOY/PIPOS.CFG`: colour scheme, boot line delay, boot text speed and key click, volume and power-on beep.
 - The ROM check: the kernel loads `/PIPBOY/ROM1.ROM` into the ROM slot and validates it. The boot screen shows its name and version, or the reason it failed.
 - Running the ROM in user mode, with the MMU keeping it inside its own memory. A fault stops the ROM and shows on screen.
-- Every system call of RobCo-Core's Pip-OS ABI: graphics on a 320x240 back buffer, input events, one audio voice with tones, sequences and 8-bit samples at 8000 or 37500 Hz, the clock and `power`, saves and read-only files on the card, and holotapes that the ROM runs from `/PIPBOY/HOLO/` in their own sandbox. See [docs/API.md](docs/API.md).
+- Every system call of ABI 2.0 of RobCo-Core's Pip-OS ABI. `sys_info` reports `0x00020000`, and an image built for 1.x is refused at load. The calls cover graphics on a 320x240 back buffer, input events, one audio voice with tones, sequences and 8-bit samples at 8000 or 37500 Hz, the clock and `power`, saves and read-only files on the card, and holotapes that the ROM runs from `/PIPBOY/HOLO/` in their own sandbox. See [docs/API.md](docs/API.md).
 - A ROM SDK in `sdk/`: headers, `crt0.S`, link scripts, `libpip.a` with the syscall wrappers, string functions, printf and a heap, and `pipos-app.mk` to build and seal a ROM or a holotape. Start with [docs/ROM_DEVELOPMENT.md](docs/ROM_DEVELOPMENT.md).
-- Input from the list knob and its push on GPIO, the serial console and a script channel on the mini UART. The submenu wheel, the tuner and the mode selector come from the serial console and the script channel only. The volume wheel, the flashlight button, the power button, the control expander and the end of a holotape by the mode selector do not work yet.
+- The seven controls of ABI 2.0: the list knob with its push, the submenu wheel, the tuner, the volume wheel, the mode selector, the flashlight button and the power button. The four encoders and the push sit on GPIO. The mode selector and the two buttons sit on a control expander at I2C address `0x20`. Every control also comes from the serial console and a script channel on the mini UART. A new position of the mode selector ends a holotape that still runs 1000 ms later. See [docs/USER_MANUAL.md](docs/USER_MANUAL.md#controls).
 - Audio through PWM, or a trace on the serial console in QEMU.
 - A software clock, set from an RTC chip when one answers. `set_time` writes the chip too.
 
 What does not work yet:
 
-- Real hardware, apart from one run. The automated tests run in QEMU. Pip-OS `2d10c2c` booted on a Pi Zero W 1.1 and ran a ROM with serial keys as input. The screen, GPIO buttons, the dial, sound and the RTC chip are untried. See [Hardware results](docs/TESTING.md#hardware-results).
+- Real hardware, apart from one run. The automated tests run in QEMU. Pip-OS `2d10c2c` booted on a Pi Zero W 1.1 and ran a ROM with serial keys as input. The screen, the controls, the control expander, sound and the RTC chip are untried. [Checks still open](docs/HARDWARE_VALIDATION.md#checks-still-open) lists what a board must still show. See [Hardware results](docs/TESTING.md#hardware-results).
 - Battery monitoring and sensors other than the clock.
 - The SPI panel on real hardware. It runs only in QEMU, where no panel answers.
 

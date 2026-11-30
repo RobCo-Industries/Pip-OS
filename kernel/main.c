@@ -12,6 +12,7 @@
 #include <robco/datetime.h>
 #include <robco/fb.h>
 #include <robco/gpio.h>
+#include <robco/gpiox.h>
 #include <robco/i2c.h>
 #include <robco/input.h>
 #include <robco/irq.h>
@@ -27,6 +28,7 @@
 #include <robco/umode.h>
 
 #include "bootlines.h"
+#include "controls.h"
 #include "display.h"
 #include "pipos.h"
 #include "slot_backend.h"
@@ -39,17 +41,6 @@
 static int ready_flag;
 static int rom_loaded;
 static input_script_reply_t *dump_reply;
-
-static const struct {
-    unsigned pin, code;
-} buttons[] = {
-    { PIPOS_PIN_UP, INPUT_KEY_UP },
-    { PIPOS_PIN_DOWN, INPUT_KEY_DOWN },
-    { PIPOS_PIN_LEFT, INPUT_KEY_LEFT },
-    { PIPOS_PIN_RIGHT, INPUT_KEY_RIGHT },
-    { PIPOS_PIN_SELECT, INPUT_KEY_SELECT },
-    { PIPOS_PIN_BACK, INPUT_KEY_BACK },
-};
 
 static const char *mode_name(uint32_t mode)
 {
@@ -187,6 +178,24 @@ static int script_command(int argc, char *argv[], input_script_reply_t *reply, v
         return pipos_slot_test_command(argc, argv, reply);
     }
 #endif
+#ifdef PIPOS_XPAD_TEST
+    /* Test builds: QEMU's expander always answers, so a test makes it lost. */
+    if (k_strcmp(argv[0], "xpad") == 0 && argc == 2) {
+        int rc;
+
+        if (k_strcmp(argv[1], "detach") == 0) {
+            rc = gpiox_detach(PIPOS_XPAD_CHIP);
+        } else if (k_strcmp(argv[1], "attach") == 0) {
+            rc = gpiox_attach(PIPOS_XPAD_CHIP, PIPOS_XPAD_ADDR);
+        } else {
+            reply->reason = "bad xpad command";
+            return -1;
+        }
+        k_snprintf(line, sizeof(line), "rc=%d\n", rc);
+        reply->write(line);
+        return 0;
+    }
+#endif
     if (k_strcmp(argv[0], "panic") == 0 && argc >= 2) {
         for (i = 1; i < argc; i++) {
             n += (size_t)k_snprintf(why + n, sizeof(why) - n, "%s%s", i > 1 ? " " : "",
@@ -201,25 +210,35 @@ static int script_command(int argc, char *argv[], input_script_reply_t *reply, v
     return -1;
 }
 
-static void start_input(void)
+/* `i2c` is the result of start_i2c(). */
+static void start_input(int i2c)
 {
     int mini = uart_mini_init(115200);
     int gpio = 0;
     int serial;
     int script = INPUT_ERR_NO_UART;
-    unsigned i;
+    int xpad;
+    int xmode;
+    char xmode_s[8];
 
     /* input_init() sets INPUT_DROP_NEWEST: choose the policy after it. */
     input_init();
     input_set_overflow(INPUT_DROP_OLDEST);
-    for (i = 0; i < sizeof(buttons) / sizeof(buttons[0]); i++) {
-        if (gpio == 0) {
-            gpio = input_gpio_add_button(buttons[i].pin, buttons[i].code, 0, GPIO_PULL_UP);
-        }
+    _Static_assert(PIP_DIAL_LIST == 0 && PIP_DIAL_SUB == 1 && PIP_DIAL_TUNE == 2 &&
+                   PIPOS_CTL_DIAL_VOLUME == 3, "the order of the dials is their index");
+    gpio = input_gpio_add_dial(PIPOS_PIN_LIST_A, PIPOS_PIN_LIST_B, PIPOS_PIN_LIST_PUSH,
+                               PIPOS_LIST_PER_DETENT);
+    if (gpio == 0) {
+        gpio = input_gpio_add_dial(PIPOS_PIN_SUB_A, PIPOS_PIN_SUB_B, INPUT_GPIO_NO_PIN,
+                                   PIPOS_SUB_PER_DETENT);
     }
     if (gpio == 0) {
-        gpio = input_gpio_add_dial(PIPOS_PIN_DIAL_A, PIPOS_PIN_DIAL_B, PIPOS_PIN_DIAL_PUSH,
-                                   PIPOS_DIAL_PER_DETENT);
+        gpio = input_gpio_add_dial(PIPOS_PIN_TUNE_A, PIPOS_PIN_TUNE_B, INPUT_GPIO_NO_PIN,
+                                   PIPOS_TUNE_PER_DETENT);
+    }
+    if (gpio == 0) {
+        gpio = input_gpio_add_dial(PIPOS_PIN_VOL_A, PIPOS_PIN_VOL_B, INPUT_GPIO_NO_PIN,
+                                   PIPOS_VOL_PER_DETENT);
     }
     if (gpio == 0) {
         gpio = input_gpio_start(PIPOS_TICK_HZ, PIPOS_DEBOUNCE_MS);
@@ -232,8 +251,31 @@ static void start_input(void)
     if (script == 0) {
         uart_mini_puts("ready\n");
     }
-    k_printf("@RC stage=" PIPOS_STAGE " ev=input gpio=%d serial=%d mini=%d script=%d\n",
-             gpio, serial, mini, script);
+    /*
+     * The control expander, looked for once. Each call runs also when one
+     * before it failed: the start then finds no chip. The start reads the
+     * port at once, so the selector's position at power-on is known here.
+     */
+    (void)gpiox_attach(PIPOS_XPAD_CHIP, PIPOS_XPAD_ADDR);
+    (void)input_gpiox_add_switch(PIPOS_XPIN_MODE, PIP_MODE_COUNT);
+    (void)input_gpiox_add_button(PIPOS_XPIN_LIGHT, INPUT_KEY_LIGHT);
+    (void)input_gpiox_add_button(PIPOS_XPIN_POWER, INPUT_KEY_POWER);
+    xpad = input_gpiox_start(PIPOS_XPAD_CHIP, PIPOS_XPAD_PERIOD_MS, PIPOS_XPAD_DEBOUNCE_MS);
+    if (xpad == 0) {
+        pipos_input_controls_found();
+        pipos_input_mode_boot();
+    }
+    pipos_input_xpad_status(input_gpiox_status());
+    xmode = pipos_input_mode();
+    if (xmode == PIPOS_CTL_MODE_NONE) {
+        k_snprintf(xmode_s, sizeof(xmode_s), "none");
+    } else {
+        k_snprintf(xmode_s, sizeof(xmode_s), "%d", xmode);
+    }
+    k_printf("@RC stage=" PIPOS_STAGE " ev=input gpio=%d dials=4 serial=%d mini=%d script=%d "
+             "expander=%s addr=0x%02x mode=%s\n",
+             gpio, serial, mini, script,
+             xpad == 0 ? "ok" : (i2c != 0 ? "bus" : "absent"), PIPOS_XPAD_ADDR, xmode_s);
 }
 
 static void start_audio(void)
@@ -459,6 +501,23 @@ static void check_rng(uint64_t start_us)
              (unsigned)(end - start_us), (unsigned)(end - begin));
 }
 
+/*
+ * The GPIO backend reports a push held since power-on only when its
+ * stuck-line guard ends. A ROM that starts before then would get that
+ * press as a live one. So the first ROM waits for the guard, at most twice
+ * its length, and the image start then takes the press as dead. The usual
+ * polls run meanwhile. With the backend off or stuck there is no wait.
+ */
+static void wait_input_guard(void)
+{
+    uint32_t start = tick_ms();
+
+    while (pipos_ctl_guard_wait(input_gpio_status(), tick_ms() - start,
+                                2 * INPUT_GPIO_GUARD_MS)) {
+        pipos_poll();
+    }
+}
+
 void robco_main(void)
 {
     const robco_board_t *b = board_get();
@@ -484,7 +543,7 @@ void robco_main(void)
     start_heap();
     start_tick();
     i2c = start_i2c();
-    start_input();
+    start_input(i2c);
     start_audio();
     start_clock(i2c);
 
@@ -505,6 +564,7 @@ void robco_main(void)
     pipos_screen_typing(0); /* later lines, a fault for one, appear at once */
     rom_loaded = rom;
     if (rom) {
+        wait_input_guard();
         pipos_dsound_jump();
         pipos_rom_run(&res);
         pipos_dsound_rom_ended();

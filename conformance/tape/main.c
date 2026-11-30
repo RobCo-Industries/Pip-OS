@@ -14,12 +14,29 @@
  *             with: 3 for games.
  *   trim      sets its trim to 40 and returns the trim it started with:
  *             100.
+ *   mode      asks for a new position of the mode selector, prints the
+ *             prompt marker "tape_mode", then waits for events in steps
+ *             of 50 ms and notes a PIP_EV_MODE. The event never ends it:
+ *             Pip-OS must, 1000 ms after a new position. A mode event or a
+ *             position other than the one at its start counts as a turn.
+ *             Not ended, it returns TAPE_MODE_SEEN 2 x PIP_MODE_EXIT_MS
+ *             after the first turn, even past 30 s, or TAPE_MODE_NONE
+ *             after 30 s with no turn. Before its marker it writes
+ *             TURN_NONE to the save TURN_SAVE, and at the first turn the
+ *             ticks_ms of that turn: the ROM reads it after the kernel
+ *             ended the tape.
  *
  * Each check prints "@RC stage=conform ev=tape_check name=<name> ok=<0|1>".
  */
 #include <pipos/pip.h>
 
 #define TAPE_OK 42
+/* The exit status of "mode" when not ended. conformance/rom/conform.h has the same values. */
+#define TAPE_MODE_NONE 0
+#define TAPE_MODE_SEEN 44
+/* The save of the first turn's time, and its value before a turn. As in conform.h. */
+#define TURN_SAVE "CONFTURN"
+#define TURN_NONE (-1)
 
 static int failures;
 
@@ -131,6 +148,63 @@ static int check(const pipos_startup_t *su, uint32_t rom_text)
     return failures ? 100 + failures : TAPE_OK;
 }
 
+/*
+ * Waits to be ended by the mode selector. Short waits: a call in progress
+ * runs to its end before the kernel ends the tape.
+ */
+/* Notes the first turn at t and leaves its time for the ROM. */
+static void turned(int *seen, int32_t *first, int32_t t)
+{
+    *seen = 1;
+    *first = t;
+    /* A card that cannot be written leaves no save: the ROM's check is SKIP. */
+    (void)pip_write_save(TURN_SAVE, first, sizeof(*first));
+}
+
+static int mode(void)
+{
+    pip_event_t ev;
+    int32_t start, first = TURN_NONE, m0, m;
+    int seen = 0;
+
+    pip_clear(0);
+    pip_set_color(0x33E066, PIP_COLOR_NONE);
+    pip_draw_text(8, 80, "Turn the mode selector", 1);
+    pip_draw_text(8, 100, "to another position.", 1);
+    pip_draw_text(8, 204, "No turn in 30 s: SKIP", 1);
+    pip_present();
+    /* Before any turn: a kernel that ends the tape at its first call after
+     * the turn leaves this value, and the ROM sees the end came too soon. */
+    (void)pip_write_save(TURN_SAVE, &first, sizeof(first));
+    pip_printf("@RC stage=conform ev=prompt name=tape_mode\n");
+    /* A change made while the tape loaded is not seen here: no time runs for it. */
+    m0 = pip_read_mode();
+    start = pip_ticks_ms();
+    /*
+     * Once a turn is seen, by its event or by the position, the tape waits
+     * 2 x PIP_MODE_EXIT_MS from then, past the 30 s if need be, so a turn
+     * in the last second is not a FAIL. A later turn does not restart it.
+     */
+    for (;;) {
+        int32_t now = pip_ticks_ms();
+
+        if (seen ? (uint32_t)(now - first) >= 2u * PIP_MODE_EXIT_MS
+                 : (uint32_t)(now - start) >= 30000u) {
+            break;
+        }
+        /* By its event, the turn's time is the event's stamp. */
+        if (pip_wait_event(&ev, 50) == 1 && ev.type == PIP_EV_MODE && !seen) {
+            turned(&seen, &first, (int32_t)ev.time_ms);
+        }
+        /* Two reads that fail with -PIP_ENODEV are no change. */
+        m = pip_read_mode();
+        if (!seen && m != m0) {
+            turned(&seen, &first, pip_ticks_ms());
+        }
+    }
+    return seen ? TAPE_MODE_SEEN : TAPE_MODE_NONE;
+}
+
 int pip_main(const pipos_startup_t *su)
 {
     const char *a = su->args;
@@ -155,6 +229,9 @@ int pip_main(const pipos_startup_t *su)
         int32_t prev = pip_volume(40);
 
         return prev < 0 ? 99 : prev;
+    }
+    if (strcmp(a, "mode") == 0) {
+        return mode();
     }
     if (strcmp(a, "fault") == 0) {
         *(volatile uint32_t *)(uintptr_t)PIP_ROM_BASE = 0;

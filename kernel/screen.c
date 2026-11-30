@@ -4,9 +4,12 @@
  *
  * With typing on and a ROM to run, the text scrolls away after the last
  * line. The screen keeps the lines and writes them again when the ROM ends.
- * After every ROM, scroll or not, the kernel ends a blank or the light
- * the ROM left.
+ * The screen state stays as the ROM left it. While the screen is off or in
+ * the light, text goes into the console and the panel's held lines only:
+ * the framebuffer is covered again and the panel gets no send. The next
+ * change to on shows it all in one frame.
  */
+#include <pipos/abi.h>
 #include <robco/audio.h>
 #include <robco/console.h>
 #include <robco/klibc.h>
@@ -84,6 +87,8 @@ void pipos_screen_line(const char *text)
 {
     unsigned owed = 0;
     int last = last_next;
+    int shown = pipos_gfx_screen() == PIP_SCREEN_ON;
+    int typed = char_delay_ms > 0 && shown; /* hidden text is not typed */
 
     last_next = 0;
     if (lines_shown++ > 0 && line_delay_ms > 0) {
@@ -99,17 +104,22 @@ void pipos_screen_line(const char *text)
     }
     keep(text);
     audio_poll(); /* prints audio trace records queued so far */
-    if (char_delay_ms > 0) {
+    if (typed) {
         owed = pipos_dsound_line(text);
         type_line(text);
     } else {
         console_puts(text);
     }
     console_putc('\n');
-    pipos_display_line(text);
+    if (shown) {
+        pipos_display_line(text);
+    } else {
+        pipos_display_hold_line(text);
+        pipos_gfx_cover();
+    }
     uart_puts(text);
     uart_putc('\n');
-    if (char_delay_ms > 0) {
+    if (typed) {
         pipos_dsound_line_done(owed);
     }
     if (last) {
@@ -163,7 +173,8 @@ void pipos_screen_end(int rom)
 /*
  * Runs after the ROM ends and before the image end hooks. The text is in
  * the console and the panel's buffer, so the gfx hook's console redraw is
- * the one frame that brings it back.
+ * the one frame that brings it back. With the screen off or in the light
+ * the text stays hidden until the next change to on.
  */
 void pipos_screen_ready(void)
 {
@@ -178,15 +189,13 @@ void pipos_screen_ready(void)
         console_putc('\n');
     }
     pipos_display_set_text(kept_at, nkept);
+    if (pipos_gfx_screen() != PIP_SCREEN_ON) {
+        pipos_gfx_cover();
+    }
 }
 
-/*
- * Ends a blank or the light the ROM left: nobody else can. The screen
- * shows the console, which is the one frame the panel gets. A screen that
- * is on is left alone.
- */
+/* After the ROM: the next ROM's text is new. The screen state stays. */
 void pipos_screen_restore(void)
 {
     scrolled = 0;
-    pipos_gfx_wake();
 }

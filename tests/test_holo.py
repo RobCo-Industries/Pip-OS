@@ -11,6 +11,7 @@ import struct
 import time
 
 from harness.boot import boot, parse_markers
+from hosttiming import CannotJudge, judged
 from harness.pigpio import PiGpio
 
 from pipos_helpers import (TIMEOUT, _mtools, assert_rom_checks, booted, config, corrupt,
@@ -22,8 +23,8 @@ ROM = "PIPBOY/ROM1.ROM"
 HOLO = "PIPBOY/HOLO/"
 PART_OFFSET = 2048 * 512
 # kernel/robco_config.h: the default input pins, BCM numbers, all active low.
-GPIO_PINS = {"up": 5, "down": 6, "left": 17, "right": 22, "select": 26, "back": 27,
-             "dial_push": 16, "dial_a": 23, "dial_b": 24}
+GPIO_PINS = {"dial_push": 16, "list_a": 23, "list_b": 24, "sub_a": 17, "sub_b": 27,
+             "tune_a": 5, "tune_b": 6, "vol_a": 22, "vol_b": 26}
 
 
 def state(vm):
@@ -424,8 +425,17 @@ def test_mode_after_a_dropped_switch_event(board, kernel_image, test_rom, test_h
     the rule. A round proves it only when no switch marker of its position
     shows, even after a settle step, and the kernel's mode marker comes
     before the tape starts. A slow host can bring the bytes after the launch,
-    and such a round proves nothing.
+    and a fast one can bring the whole line before the pass. Such a round
+    proves nothing. A round whose event was dropped and whose mode marker
+    comes after the tape started fails the test: the kernel did not set the
+    mode at the image start. When no round of a boot proves or fails the
+    rule, the run cannot judge it. See tests/hosttiming.py.
     """
+    judged(lambda: mode_after_a_dropped_switch_event(board, kernel_image, test_rom, test_holo,
+                                                     tmp_path))
+
+
+def mode_after_a_dropped_switch_event(board, kernel_image, test_rom, test_holo, tmp_path):
     sd = make_card(tmp_path / "sd.img", {
         ROM: test_rom("mode_image"),
         HOLO + "TAPE.HTP": test_holo("tape"),
@@ -461,10 +471,19 @@ def test_mode_after_a_dropped_switch_event(board, kernel_image, test_rom, test_h
             if not seen and control_first:
                 dropped = (n + 1, pos, marks)
                 break
+            # The event was dropped, and the mode came only once the tape ran.
+            control_late = ("control:mode" in evs and "holo_start:" in evs
+                            and "tape_mode:" in evs
+                            and evs.index("holo_start:") < evs.index("control:mode")
+                            < evs.index("tape_mode:"))
+            assert seen or not control_late, (
+                f"round {n + 1}: the switch event was dropped and the kernel set the mode "
+                f"after the tape started\n{marks}")
             assert vm.script("dial 1", timeout=TIMEOUT).status == "ok"
-        assert dropped is not None, (
-            f"no round of {MODE_ROUNDS} dropped its switch event at the image start: the "
-            f"last bytes of the line never came inside that pass on this host\n{vm.serial}")
+        if dropped is None:
+            raise CannotJudge(
+                f"no round of {MODE_ROUNDS} dropped its switch event at the image start: "
+                f"the last bytes of the line never came inside that pass on this host")
         rounds, pos, marks = dropped
         assert vm.script("dial 2 1", timeout=TIMEOUT).status == "ok"
         vm.wait_for("ev=rom_exit", timeout=TIMEOUT, line=True)

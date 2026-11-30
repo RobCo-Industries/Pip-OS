@@ -13,9 +13,9 @@ The firmware loads `PIPOS.IMG` at `0x8000` and enters it. RobCo-Core's start-up 
 | 3 | Framebuffer at 640x480x32, screen console in green | none |
 | 4 | Heap from the end of the image to `0x003FFFFF` | `ev=heap` |
 | 5 | Interrupts and a 100 Hz tick | `ev=tick` |
-| 6 | Input: the list knob and its push, the six old GPIO buttons that reach no image, serial console, script channel on the mini UART | `ev=input` |
-| 7 | Audio. QEMU has no PWM, so the trace backend is picked there. | `ev=audio_init` |
-| 8 | I2C and the RTC. A chip that answers sets the software clock. | `ev=clock` |
+| 6 | The I2C bus | none |
+| 7 | Input: the four encoders and the list push on GPIO, serial console, script channel on the mini UART, then the control expander. A selector position read at power-on is taken here, with its `ev=control what=mode` marker before `ev=input`. | `ev=input gpio=<rc> dials=4 serial=<rc> mini=<rc> script=<rc> expander=<ok\|absent\|bus> addr=0x20 mode=<0 to 4\|none>` |
+| 8 | Audio, then the RTC. QEMU has no PWM, so the trace backend is picked there. A clock chip that answers sets the software clock. | `ev=audio_init`, `ev=clock` |
 | 9 | SD card and its boot volume, see [The card](#the-card) | `ev=card`, `ev=mount` |
 | 10 | `/PIPBOY/PIPOS.CFG`, see [CONFIG.md](CONFIG.md) | `ev=config` |
 | 10a | `/PIPBOY/PIPOS.SET`, the stored levels, see [CONFIG.md](CONFIG.md#stored-levels). Its levels replace those of `PIPOS.CFG`. A missing or valid file prints nothing. | `ev=levels` when the file is not valid |
@@ -386,7 +386,8 @@ Every marker is one line on the PL011 that starts with `@RC stage=pipos`. The fo
 | `mmu` | `on` | MMU state |
 | `heap` | `base size` | Kernel heap |
 | `tick` | `hz` | Tick rate |
-| `input` | `gpio serial mini script` | Return codes of the input backends, `0` for success |
+| `input` | `gpio dials serial mini script expander addr mode` | Return codes of the input backends, `0` for success. `expander` is `ok` when the control expander answered, `bus` when the I2C bus did not start, else `absent`. `mode` is the kept mode after the expander start, or `none`. |
+| `expander` | `status lost` | The control expander went `lost` or `active` again. `lost` counts the losses since boot. |
 | `audio_init` | `rc backend probe` | Audio backend, `pwm` or `trace` |
 | `clock` | `rtc time` | `rtc=present` or `absent`. `time` in ISO form, or `unset`. |
 | `card` | `rc`, then `sd`, `part` or `fs why` | `ok`, `nocard`, `nopart` or `nomount`. See [The card](#the-card). |
@@ -414,7 +415,7 @@ Every marker is one line on the PL011 that starts with `@RC stage=pipos`. The fo
 | `rom_kill` | `reason pc` and `dfar dfsr` or `ifar ifsr`, or `reason=killed code pc` | The ROM faulted, or the `kill` command ended it |
 | `holo_start` | `name` | The kernel enters a holotape |
 | `holo_exit` | `status` | The holotape called `exit` or returned. `status` is 0 to 255. |
-| `holo_kill` | As `rom_kill`, or `reason=eject pc` | The holotape faulted, the `kill` command ended it, or its slot card left. For `eject`, `pc` is the tape's program counter at the system call where Pip-OS ended it, as `0x` and 8 hex digits like a fault's. Not shown on the screen. |
+| `holo_kill` | As `rom_kill`, or `reason=eject pc`, or `reason=mode pc` | The holotape faulted, the `kill` command ended it, its slot card left, or the mode selector ended it. For `eject` and `mode`, `pc` is the tape's program counter at the system call where Pip-OS ended it, as `0x` and 8 hex digits like a fault's. Not shown on the screen. |
 | `holo_error` | `code name` | The holotape failed to load. `code` is a `rimg` error name. |
 | `holo_slot` | `backend rc` | `[holotape] slot = on` only: the slot backend at boot. `backend` is `holo`, or `ram` in a test build. |
 | `holo_slot` | `state bits` | One slot change: the new state and the `PIP_HOLO_EV_*` bits it set |
@@ -426,8 +427,11 @@ Every marker is one line on the PL011 that starts with `@RC stage=pipos`. The fo
 | `halt` | none | `power(1)`, right before the halt |
 | `error` | `code=umode rc` | `umode_run()` refused the ROM or holotape task |
 | `ready` | `rom` | The kernel is in its main loop. `rom=1` when the ROM passed the check. |
-| `key` | `type src code value` | One input event, also while an image runs. `type` is `key`, `dial`, `switch` or `char`. A `switch` event has the switch index as `code` and its position as `value`, and reaches no image. `src` is `gpio`, `gpiox`, `serial` or `script`. |
+| `key` | `type src code value` | One input event, also while an image runs. `type` is `key`, `dial`, `switch` or `char`. A `switch` event has the switch index as `code` and its position as `value`. An image never gets it as it is: switch 0 sets the kept mode, and a new mode reaches the image as `PIP_EV_MODE`. `src` is `gpio`, `gpiox`, `serial` or `script`. |
 | `control` | `what=mode value` | The kept mode changed. `value` is the new position, 0 to 4. |
+| `control` | `what=master value` | The volume wheel moved the master, with or without an image. `value` is the master after it, 0 to 100, also at a limit. |
+| `control` | `what=screen value` | A flashlight press or a power click changed the screen state, with or without an image. `value` is the new state: `off`, `on` or `light`. |
+| `control` | `what=halt` | The power button was down for `[input] power_hold_ms`. `ev=halt` follows. |
 | `screen`, `screen_end` | `cols rows cx cy scheme` | Screen dump |
 | `panic` | `msg` | Fatal kernel error |
 | `exception` | `type pc lr spsr ...` | A CPU exception in the kernel. Printed by RobCo-Core. |

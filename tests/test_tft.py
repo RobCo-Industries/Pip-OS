@@ -26,11 +26,11 @@ from harness.env import minimal_env
 
 from hosttiming import judge_stream, judged
 from panelsends import (FULL_BYTES, H, W, Sends, both_sends, end_sends, judged_sends,
-                        panic_sends, restore_sends, window_sends)
+                        panic_sends, rect, restore_sends, window_sends)
 
 from pipos_helpers import (TIMEOUT, assert_rom_checks, booted, click, config, config_issues,
                            dump, make_card, no_exception, one, pipos_markers, rom_markers,
-                           screenshot, script, wait_markers)
+                           screenshot, script, turn, wait_markers)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROM = "PIPBOY/ROM1.ROM"
@@ -315,8 +315,26 @@ def test_panic_wakes_a_blanked_panel(board, tft_build, test_rom, tmp_path, need_
     judged_sends(strict)
 
 
-def test_boot_text_wakes_a_blanked_panel(board, tft_build, test_rom, tmp_path, need_mtools):
-    """The boot text after a ROM that left the screen blanked: one wake, then one frame."""
+def stays_dark(vm, tmp_path):
+    """After the ROM's end the screen stays off and the panel gets nothing. The console
+    holds the boot text. Then screen on: one wake and one whole frame on the panel."""
+    assert screenshot(vm, tmp_path).getcolors() == [(640 * 480, (0, 0, 0))]
+    assert script(vm, "screen").lines == ["state=off"]
+    after = restore_sends(vm.markers(), None)
+    assert after == [], after
+    rows = [r.rstrip() for r in dump(vm)]
+    assert "PIP-OS READY" in rows and "PIP-OS KERNEL INITIALIZED" in rows, rows
+    assert script(vm, "screen on").lines == ["state=on"]
+    wait_until(lambda: len(restore_sends(vm.markers(), None)) >= 2, vm)
+    # HDMI: the console with the boot text.
+    img = screenshot(vm, tmp_path)
+    assert len(img.getcolors(640 * 480)) > 1, img.getcolors(640 * 480)
+
+
+def test_boot_text_waits_for_screen_on_on_a_blanked_panel(board, tft_build, test_rom, tmp_path,
+                                                          need_mtools):
+    """Typing on, so pipos_screen_ready() writes the boot text after a ROM that left the
+    screen blanked: no send at the ROM's end, then at screen on one wake and one frame."""
     def strict():
         image, _ = tft_build
         cfg = config(beep="no", extra="[display]\nbackend = both\nchar_delay_ms = 1\n"
@@ -333,19 +351,17 @@ def test_boot_text_wakes_a_blanked_panel(board, tft_build, test_rom, tmp_path, n
             assert screenshot(vm, tmp_path).getcolors() == [(640 * 480, (0, 0, 0))]
             vm.script("kill", timeout=TIMEOUT)
             vm.wait_for("ev=ready", timeout=TIMEOUT)
-            # HDMI: the boot text lands on the black screen.
-            img = screenshot(vm, tmp_path)
-            assert len(img.getcolors(640 * 480)) > 1, img.getcolors(640 * 480)
-            rows = [r.rstrip() for r in dump(vm)]
-            assert "PIP-OS READY" in rows and "PIP-OS KERNEL INITIALIZED" in rows, rows
+            stays_dark(vm, tmp_path)
         # SLPOUT, then DISPON: one command byte each, DC low.
         return restore_sends(vm.markers(), zlib.crc32(bytes([0, 0x11, 0, 0x29])))
 
     judged_sends(strict)
 
 
-def test_typing_off_wakes_a_blanked_panel(board, tft_build, test_rom, tmp_path, need_mtools):
-    """Typing off, a ROM killed with the screen blanked: one wake, then one frame."""
+def test_typing_off_waits_for_screen_on_on_a_blanked_panel(board, tft_build, test_rom, tmp_path,
+                                                           need_mtools):
+    """Typing off, a ROM killed with the screen blanked: no text, no send at the ROM's end,
+    then at screen on one wake and one frame."""
     def strict():
         image, _ = tft_build
         cfg = config(beep="no", extra="[display]\nbackend = both\nchar_delay_ms = 0\n"
@@ -362,10 +378,7 @@ def test_typing_off_wakes_a_blanked_panel(board, tft_build, test_rom, tmp_path, 
             vm.script("kill", timeout=TIMEOUT)
             vm.wait_for("ev=ready", timeout=TIMEOUT)
             assert not pipos_markers(vm, "scroll"), vm.serial
-            img = screenshot(vm, tmp_path)
-            assert len(img.getcolors(640 * 480)) > 1, img.getcolors(640 * 480)
-            rows = [r.rstrip() for r in dump(vm)]
-            assert "PIP-OS READY" in rows and "PIP-OS KERNEL INITIALIZED" in rows, rows
+            stays_dark(vm, tmp_path)
         # SLPOUT, then DISPON: one command byte each, DC low.
         return restore_sends(vm.markers(), zlib.crc32(bytes([0, 0x11, 0, 0x29])))
 
@@ -459,3 +472,124 @@ def test_screen_light_fills_the_whole_panel(board, tft_build, test_rom, tmp_path
         return Sends(vm.markers())
 
     judged_sends(strict)
+
+
+def transcript(vm):
+    """The panel transcript as one string, and its byte count from the end line."""
+    lines = script(vm, "tftdump").lines
+    assert lines[-1].startswith("end "), lines[-1]
+    return "".join(lines[:-1]), int(lines[-1].split()[1][len("bytes="):])
+
+
+def power_call(vm, op, count):
+    """Turns the list knob by op for tests/roms/screen_power.c and waits for its count-th
+    return of power with that op. Returns the kernel's sends during the call."""
+    turn(vm, op)
+    wait_until(lambda: len([m for m in rom_markers(vm, "power_rc") if m["op"] == str(op)])
+               >= count, vm)
+    seq, inside = [], False
+    seen = 0
+    for m in Sends(vm.markers()).markers:
+        if m.get("stage") == "testrom" and m.get("ev") == "power" and m["op"] == str(op):
+            seen += 1
+            inside = seen == count
+        elif m.get("stage") == "testrom" and m.get("ev") == "power_rc":
+            if inside:
+                assert m["rc"] == "0", m
+            inside = False
+        elif inside and m.get("stage") == "pipos" and m.get("ev") == "tft_send":
+            seq.append(m)
+    return seq
+
+
+def test_power_same_state_does_nothing(board, tft_build, test_rom, tmp_path, need_mtools):
+    """power with op 3 on a screen that is on, then op 2 twice: no send, one blank, no send."""
+    def strict():
+        image, _ = tft_build
+        sd = card(tmp_path, display_cfg("backend = both"), {ROM: test_rom("screen_power")})
+        with boot(image, board, sd=sd, serial2=True, timeout=TIMEOUT) as vm:
+            wait_rom(vm, "drawn", 1)
+            text, n = transcript(vm)
+            assert power_call(vm, 3, 1) == []
+            assert transcript(vm) == (text, n)
+            assert power_call(vm, 2, 1) == []
+            after, m = transcript(vm)
+            # DISPOFF, then SLPIN: two command bytes.
+            assert after.startswith(text) and after[len(text):].lstrip("C") == "2810", \
+                after[len(text):]
+            assert m == n + 2, (n, m)
+            assert power_call(vm, 2, 2) == []
+            assert transcript(vm) == (after, m)
+            assert script(vm, "screen").lines == ["state=off"]
+            no_exception(vm)
+        return Sends(vm.markers())
+
+    judged_sends(strict)
+
+
+def sends_after(markers, ev):
+    """The kernel's sends after the ROM's marker ev."""
+    seq, seen = [], False
+    for m in Sends(markers).markers:
+        if m.get("stage") == "testrom" and m.get("ev") == ev:
+            seen = True
+        elif seen and m.get("stage") == "pipos" and m.get("ev") == "tft_send":
+            seq.append(m)
+    return seq
+
+
+def test_text_under_the_light_stays_hidden(board, tft_build, test_rom, tmp_path, need_mtools):
+    """Typing off. The ROM faults in the light: pipos_screen_line() writes the fault line
+    into the console and sends nothing after the white frame."""
+    def strict():
+        image, model = tft_build
+        sd = card(tmp_path, display_cfg("backend = both"), {ROM: test_rom("screen_power")})
+        with boot(image, board, sd=sd, serial2=True, timeout=TIMEOUT) as vm:
+            wait_rom(vm, "drawn", 1)
+            assert script(vm, "screen light").lines == ["state=light"]
+            turn(vm, 5)
+            vm.wait_for("ev=ready", timeout=TIMEOUT)
+            assert one(vm, "rom_kill")["reason"] == "undef", vm.serial
+            assert sends_after(vm.markers(), "fault") == []
+            view = panel_view(vm, model)
+            assert all(px == 0xFFFF for row in view for px in row)
+            assert script(vm, "screen").lines == ["state=light"]
+            no_exception(vm)
+        return Sends(vm.markers())
+
+    judged_sends(strict)
+
+
+def test_halt_turns_the_screen_on(board, tft_build, test_rom, tmp_path, need_mtools):
+    """power with op 2, then op 1: after ev=halt one wake, then one console frame."""
+    def strict():
+        image, _ = tft_build
+        sd = card(tmp_path, display_cfg("backend = both"), {ROM: test_rom("screen_power")})
+        with boot(image, board, sd=sd, serial2=True, timeout=TIMEOUT) as vm:
+            wait_rom(vm, "drawn", 1)
+            turn(vm, 2)
+            wait_rom(vm, "power_rc", 1)
+            turn(vm, 1)
+            vm.wait_for("ev=halt", timeout=TIMEOUT, line=True)
+            wait_until(lambda: any(m["why"] == "full" for m in halt_sends(vm.markers())), vm)
+            time.sleep(0.5)
+            seq = halt_sends(vm.markers())
+        assert [m["why"] for m in seq] == ["wake", "full"], seq
+        assert (rect(seq[0]), seq[0]["bytes"]) == ((0, 0, 0, 0), "2"), seq[0]
+        assert rect(seq[1]) == (0, 0, W, H), seq[1]
+        s = Sends(vm.markers())
+        s.bytes_are(seq[1], lambda n: n >= FULL_BYTES, "the console")
+        return s
+
+    judged_sends(strict)
+
+
+def halt_sends(markers):
+    """The kernel's sends after ev=halt."""
+    seq, seen = [], False
+    for m in Sends(markers).markers:
+        if m.get("stage") == "pipos" and m.get("ev") == "halt":
+            seen = True
+        elif seen and m.get("stage") == "pipos" and m.get("ev") == "tft_send":
+            seq.append(m)
+    return seq

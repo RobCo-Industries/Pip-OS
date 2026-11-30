@@ -328,10 +328,30 @@ def turn(vm, detents, dial=0):
     script(vm, f"dial {detents}" if dial == 0 else f"dial {dial} {detents}")
 
 
+def volume(vm, detents):
+    """One event of `detents` detents on the volume wheel, dial 3. Positive
+    is clockwise. Raises ValueError for 0, and sends nothing then."""
+    if detents == 0:
+        raise ValueError("volume() needs a nonzero number of detents")
+    script(vm, f"dial 3 {detents}")
+
+
 def long_push(vm):
     """A long push of the list knob: the press now, the long push after
     the hold time, then the release."""
     script(vm, "key back")
+
+
+def light(vm):
+    """A press and a release of the flashlight button in one command. The
+    press toggles the light."""
+    script(vm, "key light")
+
+
+def power(vm):
+    """A press and a release of the power button in one command: a click,
+    which turns the screen off or on."""
+    script(vm, "key power")
 
 
 def mode(vm, pos):

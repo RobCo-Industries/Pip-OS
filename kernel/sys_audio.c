@@ -36,6 +36,7 @@
 #include <robco/irq.h>
 
 #include "audio_rules.h"
+#include "controls.h"
 #include "dsound_rules.h"
 #include "levels.h"
 #include "pipos.h"
@@ -582,6 +583,20 @@ void pipos_audio_start_levels(unsigned master, const unsigned start[])
         levels.level[k] = start[k];
     }
     set_gain(PIPOS_SND_SFX, 0);
+}
+
+/*
+ * The trim, the four levels, the click state of an image's call and the
+ * card stay as they are.
+ */
+unsigned pipos_audio_master_turn(int32_t net, unsigned step)
+{
+    unsigned master = levels.master;
+
+    (void)pipos_ctl_volume_turn(&master, net, step);
+    levels.master = master;
+    regain();
+    return master;
 }
 
 /* The play before, as kind | tape << 8, for the undo. */

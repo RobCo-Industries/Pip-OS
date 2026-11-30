@@ -2,7 +2,7 @@
 
 This page is for a person with a Raspberry Pi who wants to run Pip-OS. It does not need kernel knowledge.
 
-Pip-OS has run on one real board so far: commit `2d10c2c` on a Pi Zero W 1.1, with serial keys as the controls. The screen, GPIO buttons, the dial, sound and the RTC chip have not been tried on a board. See [Hardware results](TESTING.md#hardware-results).
+Pip-OS has run on one real board so far: commit `2d10c2c` on a Pi Zero W 1.1, with serial keys as the controls. The screen, the controls, the control expander, sound and the RTC chip have not been tried on a board. See [Hardware results](TESTING.md#hardware-results).
 
 ## What you need
 
@@ -10,7 +10,7 @@ Pip-OS has run on one real board so far: commit `2d10c2c` on a Pi Zero W 1.1, wi
 - A micro SD card, or a full-size one for the Pi 1.
 - An HDMI display. Pip-OS draws at 640 by 480.
 - Optional: a 320 by 240 ILI9341 SPI panel instead of HDMI, or next to it. See [Choosing the display](#choosing-the-display).
-- Optional: a rotary encoder with a push button, the list knob, on GPIO pins.
+- Optional: the controls. Four rotary encoders on GPIO pins, the list knob with its push among them. A PCA9554 control expander on I2C, address `0x20`, for the mode selector, the flashlight button and the power button.
 - Optional: a speaker or amplifier on the PWM audio output.
 - Optional: an RTC module on I2C, address `0x68`, to keep the time.
 - Optional: a 3.3 V USB serial adapter on GPIO 14 and 15, to see the boot log.
@@ -20,9 +20,11 @@ Pip-OS has run on one real board so far: commit `2d10c2c` on a Pi Zero W 1.1, wi
 | Control | GPIO (BCM) |
 |---|---|
 | List knob A, B, push | 23, 24, 16 |
-| Six old buttons | 5, 6, 17, 22, 26, 27. Still read, but they reach no ROM. |
+| Submenu wheel A, B | 17, 27 |
+| Radio tuner A, B | 5, 6 |
+| Volume wheel A, B | 22, 26 |
 
-The push connects its pin to ground. [BUILD.md](BUILD.md#control-pins) shows how to build with other pins.
+Each line connects its pin to ground. The mode selector and the two buttons sit on the expander, see [HARDWARE.md](HARDWARE.md#the-control-expander). Nothing here is tested on hardware. [BUILD.md](BUILD.md#control-pins) shows how to build with other pins.
 
 ## Get a card
 
@@ -95,23 +97,23 @@ The ROM line says whether `PIPBOY/ROM1.ROM` passed its checks:
 | `ROM(1) NOT LOADED: WRONG ABI VERSION` | The ROM was built for another Pip-OS ABI |
 | `ROM(1) NOT LOADED: CHECKSUM MISMATCH` | The file is damaged |
 
-When the ROM starts, it owns the screen. When it ends, the boot text comes back. If the ROM crashes, the screen shows a line such as `ROM(1) DATA ABORT AT 0x00400120`. The ROM runs once per boot. To run it again, restart the Pi.
+When the ROM starts, it owns the screen. When it ends, the boot text comes back if the screen is on. A ROM that turned the screen off or white leaves it so. A press of the flashlight button or a click of the power button turns it back on. If the ROM crashes, the screen shows a line such as `ROM(1) DATA ABORT AT 0x00400120`. The ROM runs once per boot. To run it again, restart the Pi.
 
 ## Controls
 
-The device has seven controls. A ROM handles three of them, and Pip-OS handles the others.
+The device has seven controls. A ROM or a holotape handles three of them: the list knob, the submenu wheel and the tuner. Pip-OS handles the four others itself, the same with or without a ROM.
 
-| Control | Part | What works today |
-|---|---|---|
-| Mode selector | A switch with five positions | Pip-OS keeps the position and tells the ROM. From the serial console and the script channel only: no pin is read yet. |
-| List knob | An endless knob with a push | Works, on GPIO and from the serial console. A push is a click, a hold of 600 ms is a long push. |
-| Submenu wheel | An endless wheel | From the serial console and the script channel only |
-| Radio tuner | An endless knob | From the serial console and the script channel only |
-| Volume wheel | An endless wheel | Not yet |
-| Flashlight button | A button | Not yet |
-| Power button | A button | Not yet |
+| Control | Part | With a ROM or a holotape | With no image running |
+|---|---|---|---|
+| Mode selector | A switch with five positions | Pip-OS keeps the position and tells the image. A new position ends a holotape that still runs a second later. | Pip-OS keeps the position. The ROM reads it when it starts. |
+| List knob | An endless knob with a push | The image gets each turn. A push is a click, a hold of 600 ms, or `[input] long_push_ms`, is a long push. | Nothing. A push held while a ROM starts does nothing for it. |
+| Submenu wheel | An endless wheel | The image gets each turn | Nothing. The image reads the position later. |
+| Radio tuner | An endless knob | The image gets each turn | Nothing. The image reads the position later. |
+| Volume wheel | An endless wheel | Each detent moves the master volume by 5, or by `[input] volume_step`, and the image gets the new level | The same, with no event. The new level is not saved to the card. |
+| Flashlight button | A button | Each press turns the screen white, or back on from white. The image gets the new state. | The same, with no event |
+| Power button | A button | A short press turns the screen off, or back on. A press held 3 s, or `[input] power_hold_ms`, halts Pip-OS. | The same |
 
-Each knob reports 15 degrees per detent. A ROM reads the controls only while it runs.
+The four encoders and the push sit on GPIO. The mode selector and the two buttons are read through the control expander. Each knob reports 15 degrees per detent. A ROM reads the controls only while it runs. Each control also has a key in the serial console:
 
 | Control | Key in the serial console |
 |---|---|
@@ -120,7 +122,15 @@ Each knob reports 15 degrees per detent. A ROM reads the controls only while it 
 | List knob, long push | Backspace, or Escape alone |
 | Submenu wheel | Left and Right arrows |
 | Radio tuner | `[` and `]` |
+| Volume wheel | `-` and `=` |
 | Mode selector | `1` to `5` |
+| Flashlight button | `l` |
+| Power button, short press | `p`. It does nothing while the power button is down. |
+| Power button, held | `P` |
+
+A console key sets a mode that stays until the selector moves. Turning the mode selector also leaves a running holotape. The tape gets a second to save, then Pip-OS ends it and the ROM shows the new position.
+
+A button held at power-on does nothing until it is released. If the expander stops answering, a held button counts as let go, with no effect. After a halt by the power button, Pip-OS shows `PIP-OS HALTED. SAFE TO POWER OFF.` and does nothing more. Turn the power off and on to start again.
 
 The example ROM ends on a long push.
 
@@ -224,7 +234,7 @@ Each sound also has a kind with its own level: radio tunes 30, effects 100, reco
 
 ## Turning it off
 
-A ROM can halt the system. The screen then shows `PIP-OS HALTED. SAFE TO POWER OFF.` Pip-OS has no shutdown key of its own. Avoid pulling the power while a ROM writes a save.
+Hold the power button for 3 s, or `[input] power_hold_ms`, and Pip-OS halts. A ROM can halt the system too. The screen then turns on and shows `PIP-OS HALTED. SAFE TO POWER OFF.` Avoid pulling the power while a ROM writes a save.
 
 ## Troubleshooting
 
@@ -243,6 +253,7 @@ A ROM can halt the system. The screen then shows `PIP-OS HALTED. SAFE TO POWER O
 | Colours or delay not applied | A bad value or a syntax error in `PIPOS.CFG` | Check the file against [CONFIG.md](CONFIG.md). The serial log names the bad line. |
 | The time is unset or wrong | No RTC module, or its time is not valid | Fit an RTC module and set it |
 | The push does nothing | Wrong pins, or the push does not connect the pin to ground | Check the pins above |
+| The mode selector and the two buttons do nothing | No control expander answers at `0x20` | The serial log's `ev=input` line shows `expander=absent` or `expander=bus`. Check the wiring in [HARDWARE.md](HARDWARE.md#the-control-expander). |
 
 To check that your Pi runs every system call right, run the conformance ROM. [HARDWARE_VALIDATION.md](HARDWARE_VALIDATION.md) gives the steps.
 
