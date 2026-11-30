@@ -36,11 +36,11 @@ The `set_time` check writes the real-time clock chip. If the chip held a valid t
 5. Answer the prompts. Each one waits 30 s, then moves on and marks its check SKIP.
    - "Press and hold the list knob in": push it and keep it down until the screen says "Now let go", then let go. A tap that ends too soon shows "Too quick" and asks again.
    - "Turn the list knob clockwise" and "counter-clockwise", then the same for the submenu wheel and the tuner: turn it a few clicks that way.
-   - "Push the list knob in and let go at once": a short push, `push_click`.
+   - "Push the list knob in and let go at once": a short push, `push_click`. Turns and other controls are ignored here and in the next step.
    - "Push the list knob in and hold it": keep it down until the screen says "Now let go", then let go. Checks `push_long`, `push_long_time` and `push_long_release`.
    - "Turn the mode selector to STAT", then the other positions in turn: turn it there. Checks `mode_stat`, `mode_inv`, `mode_data`, `mode_map` and `mode_radio`. The first prompt names the position after the one the selector rests in.
-   - "Turn the volume wheel up by one click", then down: `volume_up`, `volume_no_dial` and `volume_down`.
-   - "Press the flashlight button": the screen turns white. Press it again: the screen comes back. Checks `light_on`, `light_no_button` and `light_off`.
+   - "Turn the volume wheel up by one click", then down: `volume_up`, `volume_no_dial` and `volume_down`. A turn of the three dials does not fail `volume_no_dial`.
+   - "Press the flashlight button": the screen turns white. Press it again: the screen comes back. A quick second press counts for the next step. A push of the list knob does not fail `light_no_button`. Checks `light_on`, `light_no_button` and `light_off`.
    - "Press the power button briefly": the screen goes dark. Press it again to turn it on. Do not hold it: a hold halts the board. Checks `power_off` and `power_on`.
    - "Turn the mode selector to another position": the tape asks this, and the selector ends it about 1 s later. Checks `launch_canceled`, `last_canceled` and `mode_after_tape`.
    - "Did you hear it?" for a tone, a tune, a buzz and a buzz in two halves with no click between: the sound starts once the prompt shows. A turn of the list knob plays it again. A push for yes, a long push for no.

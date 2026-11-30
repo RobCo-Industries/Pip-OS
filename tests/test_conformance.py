@@ -165,11 +165,15 @@ ANSWERS = {
     **{k: v for d, p in DIALS
        for k, v in ((f"{d}_clockwise", [f"{p}-1", f"{p}2"]), (f"{d}_counter", [f"{p}-3"]))},
     # A click, then a long push: held until its time check shows, then let go.
-    "push_click": ["key dial_push"],
-    "push_long": ["key dial_push 1", ("wait", "push_long_time"), "key dial_push 0"],
+    # A turn of the submenu wheel comes between the press and the release of
+    # the click, and before the long push: the ROM ignores it.
+    "push_click": ["key dial_push 1", "dial 1 1", "key dial_push 0"],
+    "push_long": ["key dial_push 1", "dial 1 1", ("wait", "push_long_time"), "key dial_push 0"],
     **{m: [f"switch 0 {pos}"] for m, pos in MODES},
-    "volume_up": ["dial 3 1"], "volume_down": ["dial 3 -1"],
-    "light_on": ["key light"], "light_off": ["key light"],
+    # A turn of the list knob first: only a dial the interface lacks fails volume_no_dial.
+    "volume_up": ["dial 1", "dial 3 1"], "volume_down": ["dial 3 -1"],
+    # Both presses at once: the second one answers light_off, which gets nothing more.
+    "light_on": ["key light", "key light"], "light_off": [],
     "power_off": ["key power"], "power_on": ["key power"],
     # The tape prints this marker itself: a new position ends it after 1000 ms.
     "tape_mode": ["switch 0 0"],

@@ -86,12 +86,19 @@ static int is_dial(const pip_event_t *ev, int dial)
     return ev->type == PIP_EV_DIAL && ev->code == (uint32_t)dial;
 }
 
+/* The master level, for a baseline. arg is unused. */
+static int32_t rd_master(int arg)
+{
+    (void)arg;
+    return pip_sound_level(PIP_LEVEL_MASTER, PIP_LEVEL_ASK);
+}
+
 /*
- * Drain, read the dial, then poll: input comes in at each call, so an empty
- * queue after the read means no turn is both in the result and queued. An
- * event means a turn came in around the read: start again.
+ * Drain, read the state, then poll: input comes in at each call, so an
+ * empty queue after the read means no change is both in the result and
+ * queued. An event means a change came in around the read: start again.
  */
-static int32_t dial_baseline(int dial)
+static int32_t baseline(int32_t (*rd)(int), int arg)
 {
     pip_event_t ev;
     int32_t d;
@@ -99,12 +106,12 @@ static int32_t dial_baseline(int dial)
 
     for (i = 0; i < 64; i++) {
         drain_events();
-        d = rd_dial(dial);
+        d = rd(arg);
         if (pip_poll_event(&ev) != 1) {
             return d;
         }
     }
-    return d;   /* the dial never stopped; the position check may be off */
+    return d;   /* the control never stopped; the check may be off */
 }
 
 /* Draws a prompt screen: up to three lines and a hint. Presents nothing.
@@ -135,15 +142,16 @@ static void prompt_draw(const char *l1, const char *l2, const char *l3, const ch
 
 /*
  * Shows a prompt: drain, present, then play (a sound, may be NULL), then
- * the marker. With d0 not NULL, *d0 is the dial baseline taken with the
- * drain.
+ * the marker. With d0 not NULL, *d0 is the baseline rd(arg) taken with the
+ * drain, before the screen shows.
  */
 static void prompt_full(const char *name, const char *l1, const char *l2, const char *l3,
-                        const char *hint, int dial, int32_t *d0, void (*play)(void))
+                        const char *hint, int32_t (*rd)(int), int arg, int32_t *d0,
+                        void (*play)(void))
 {
     prompt_draw(l1, l2, l3, hint);
     if (d0 != NULL) {
-        *d0 = dial_baseline(dial);
+        *d0 = baseline(rd, arg);
     } else {
         drain_events();
     }
@@ -157,12 +165,12 @@ static void prompt_full(const char *name, const char *l1, const char *l2, const 
 static void prompt_dial(const char *name, const char *l1, const char *l2, const char *hint,
                         int dial, int32_t *d0)
 {
-    prompt_full(name, l1, l2, NULL, hint, dial, d0, NULL);
+    prompt_full(name, l1, l2, NULL, hint, rd_dial, dial, d0, NULL);
 }
 
 static void prompt(const char *name, const char *l1, const char *l2, const char *hint)
 {
-    prompt_full(name, l1, l2, NULL, hint, 0, NULL, NULL);
+    prompt_full(name, l1, l2, NULL, hint, NULL, 0, NULL, NULL);
 }
 
 static void skip(const char *name)
@@ -358,8 +366,9 @@ static void ask_dial(int i, int dir)
 }
 
 /*
- * The list push. A click: press, release and click in a row, the click with
- * the stamp of the release. A long push: the long event right after the
+ * The list push. Only the push's own events count; other events between
+ * them are dropped. A click: press, release and click in a row, the click
+ * with the stamp of the release. A long push: the long event right after the
  * press, the hold time or more after it, then a release with no click.
  */
 #define LONG_MIN_MS   300u    /* the lowest hold time PIPOS.CFG can set */
@@ -369,6 +378,22 @@ static void ask_dial(int i, int dir)
 static int is_push(const pip_event_t *ev, int32_t value)
 {
     return is_button(ev, PIP_BTN_PUSH, value);
+}
+
+/*
+ * Waits up to ms for the next event of the push, any value, dropping other
+ * events. Returns 1 with *ev, or 0.
+ */
+static int next_push(pip_event_t *ev, uint32_t ms)
+{
+    int32_t start = pip_ticks_ms();
+
+    while (next_event(ev, start, ms)) {
+        if (ev->type == PIP_EV_BUTTON && ev->code == PIP_BTN_PUSH) {
+            return 1;
+        }
+    }
+    return 0;
 }
 
 /* Waits up to PROMPT_MS for a press of the push, dropping other events. */
@@ -394,8 +419,9 @@ static void ask_click(void)
         skip("push_click");
         return;
     }
-    ok = pip_wait_event(&rel, LONG_WAIT_MS) == 1 && is_push(&rel, PIP_EV_RELEASE) &&
-         pip_wait_event(&clk, AFTER_MS) == 1 && is_push(&clk, PIP_EV_CLICK) &&
+    /* The next two events of the push; a turn or any other event between is ignored. */
+    ok = next_push(&rel, LONG_WAIT_MS) && is_push(&rel, PIP_EV_RELEASE) &&
+         next_push(&clk, AFTER_MS) && is_push(&clk, PIP_EV_CLICK) &&
          clk.time_ms == rel.time_ms;
     ck_res("push_click", ok ? R_PASS : R_FAIL, 1, clk.value, PIP_EV_CLICK);
 }
@@ -413,7 +439,7 @@ static void ask_long(void)
         skip("push_long_release");
         return;
     }
-    if (pip_wait_event(&lg, LONG_WAIT_MS) != 1 || !is_push(&lg, PIP_EV_LONG)) {
+    if (!next_push(&lg, LONG_WAIT_MS) || !is_push(&lg, PIP_EV_LONG)) {
         ck_res("push_long", R_FAIL, 1, lg.value, PIP_EV_LONG);
         skip("push_long_time");
         skip("push_long_release");
@@ -480,9 +506,20 @@ static void ask_modes(void)
 }
 
 /*
+ * 1 for a dial event none of the three dials sends: the wheel, wrongly
+ * queued. A turn of the list knob, the submenu wheel or the tuner is not.
+ */
+static int foreign_dial(const pip_event_t *ev)
+{
+    return ev->type == PIP_EV_DIAL && ev->code != PIP_DIAL_LIST && ev->code != PIP_DIAL_SUB &&
+           ev->code != PIP_DIAL_TUNE;
+}
+
+/*
  * One click of the volume wheel, dir 1 up or -1 down. The master event's
  * value moves the right way, or stays at a limit, and sound_level reads it.
- * *dial is set when a PIP_EV_DIAL came. Returns 0 when nothing came.
+ * *dial is set when a PIP_EV_DIAL came that none of the three dials sends.
+ * Returns 0 when nothing came.
  */
 static int ask_volume(const char *name, const char *l1, int dir, int *dial)
 {
@@ -490,11 +527,12 @@ static int ask_volume(const char *name, const char *l1, int dir, int *dial)
     int32_t start, m0, m1, v = -1;
     int got = 0;
 
-    prompt(name, l1, "by one click.", "Other controls are ignored.");
-    m0 = pip_sound_level(PIP_LEVEL_MASTER, PIP_LEVEL_ASK);
+    /* The baseline comes before the screen: a turn after it is a queued event. */
+    prompt_full(name, l1, "by one click.", NULL, "Other controls are ignored.", rd_master, 0,
+                &m0, NULL);
     start = pip_ticks_ms();
     while (!got && next_event(&ev, start, PROMPT_MS)) {
-        *dial |= ev.type == PIP_EV_DIAL;
+        *dial |= foreign_dial(&ev);
         if (ev.type == PIP_EV_SYSTEM && ev.code == PIP_SYSEV_MASTER) {
             got = 1;
             v = ev.value;
@@ -510,7 +548,7 @@ static int ask_volume(const char *name, const char *l1, int dir, int *dial)
     ck_res(name, (v - m0) * dir >= 0 && m1 == v ? R_PASS : R_FAIL, 1, v, m1);
     start = pip_ticks_ms();
     while (next_event(&ev, start, AFTER_MS)) {
-        *dial |= ev.type == PIP_EV_DIAL;
+        *dial |= foreign_dial(&ev);
     }
     return 1;
 }
@@ -532,27 +570,89 @@ static void ask_volumes(void)
 }
 
 /*
- * Waits for a PIP_SYSEV_SCREEN event and checks its state. *button is set
- * when a PIP_EV_BUTTON came. Returns 0 when nothing came.
+ * The button events seen around a screen step. The flashlight's own press
+ * has the stamp of its screen event, so a button event with that stamp, or
+ * any button other than the push, is one the flashlight caused. A click of
+ * the push by the person at another time is not.
  */
-static int wait_screen(const char *name, int32_t want, int *button)
-{
-    pip_event_t ev;
-    int32_t start = pip_ticks_ms();
+#define STAMPS 8
 
-    while (next_event(&ev, start, PROMPT_MS)) {
-        *button |= ev.type == PIP_EV_BUTTON;
-        if (ev.type == PIP_EV_SYSTEM && ev.code == PIP_SYSEV_SCREEN) {
-            ck_eq(name, ev.value, want);
-            start = pip_ticks_ms();
-            while (next_event(&ev, start, AFTER_MS)) {
-                *button |= ev.type == PIP_EV_BUTTON;
-            }
+typedef struct {
+    int other;              /* a button that is not the push came */
+    int n;
+    uint32_t t[STAMPS];     /* the stamps of the push events */
+} seen_t;
+
+static void note_button(const pip_event_t *ev, seen_t *b)
+{
+    if (ev->type != PIP_EV_BUTTON) {
+        return;
+    }
+    if (ev->code != PIP_BTN_PUSH) {
+        b->other = 1;
+    } else if (b->n < STAMPS) {
+        b->t[b->n++] = ev->time_ms;
+    }
+}
+
+static int caused(const seen_t *b, uint32_t t)
+{
+    int i;
+
+    for (i = 0; i < b->n; i++) {
+        if (b->t[i] == t) {
             return 1;
         }
     }
-    skip(name);
-    return 0;
+    return b->other;
+}
+
+/*
+ * A screen event that came in the window after another one: a quick second
+ * press. The next step takes it instead of waiting.
+ */
+static pip_event_t held_screen;
+static int held_valid;
+
+static int is_screen(const pip_event_t *ev)
+{
+    return ev->type == PIP_EV_SYSTEM && ev->code == PIP_SYSEV_SCREEN;
+}
+
+/*
+ * Waits for a PIP_SYSEV_SCREEN event and checks its state. Button events
+ * go in *b. Returns 1 with *t the event's stamp, or 0 when nothing came.
+ */
+static int wait_screen(const char *name, int32_t want, seen_t *b, uint32_t *t)
+{
+    pip_event_t ev;
+    int32_t start = pip_ticks_ms();
+    int got = 0;
+
+    if (held_valid) {
+        ev = held_screen;
+        held_valid = 0;
+        got = 1;
+    }
+    while (!got && next_event(&ev, start, PROMPT_MS)) {
+        note_button(&ev, b);
+        got = is_screen(&ev);
+    }
+    if (!got) {
+        skip(name);
+        return 0;
+    }
+    ck_eq(name, ev.value, want);
+    *t = ev.time_ms;
+    start = pip_ticks_ms();
+    while (next_event(&ev, start, AFTER_MS)) {
+        note_button(&ev, b);
+        if (is_screen(&ev) && !held_valid) {
+            held_screen = ev;
+            held_valid = 1;
+        }
+    }
+    return 1;
 }
 
 /* The marker alone: the screen hides what the ROM would show. */
@@ -565,22 +665,26 @@ static void prompt_hidden(const char *name)
 /* The flashlight button and a power click: each sends the new screen state. */
 static void ask_screen(void)
 {
-    int button = 0;
+    seen_t light = { 0 }, any = { 0 };
+    uint32_t t;
 
+    held_valid = 0;
     prompt_full("light_on", "Press the flashlight button.", "The screen turns white.",
-                "Then press it again.", "Other controls are ignored.", 0, NULL, NULL);
-    if (wait_screen("light_on", PIP_SCREEN_LIGHT, &button)) {
-        ck("light_no_button", !button);
+                "Then press it again.", "Other controls are ignored.", NULL, 0, NULL, NULL);
+    if (wait_screen("light_on", PIP_SCREEN_LIGHT, &light, &t)) {
+        ck("light_no_button", !caused(&light, t));
     } else {
         skip("light_no_button");
     }
     prompt_hidden("light_off");
-    wait_screen("light_off", PIP_SCREEN_ON, &button);
+    wait_screen("light_off", PIP_SCREEN_ON, &any, &t);
+    /* The power prompt drops stale events: a held screen event is one too. */
+    held_valid = 0;
     prompt_full("power_off", "Press the power button briefly.", "The screen goes dark.",
-                "Press it again to go on.", "Do not hold it: a hold halts.", 0, NULL, NULL);
-    wait_screen("power_off", PIP_SCREEN_OFF, &button);
+                "Press it again to go on.", "Do not hold it: a hold halts.", NULL, 0, NULL, NULL);
+    wait_screen("power_off", PIP_SCREEN_OFF, &any, &t);
     prompt_hidden("power_on");
-    wait_screen("power_on", PIP_SCREEN_ON, &button);
+    wait_screen("power_on", PIP_SCREEN_ON, &any, &t);
 }
 
 /*
@@ -650,7 +754,7 @@ static void ask_heard(const char *name, const char *l1, void (*play)(void))
     pip_event_t ev;
     int a;
 
-    prompt_full(name, l1, "Did you hear it?", HINT_AGAIN, HINT_YES_NO, 0, NULL, play);
+    prompt_full(name, l1, "Did you hear it?", HINT_AGAIN, HINT_YES_NO, NULL, 0, NULL, play);
     start = pip_ticks_ms();
     while (next_event(&ev, start, PROMPT_MS)) {
         a = answer_of(&ev);
