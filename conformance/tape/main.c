@@ -14,6 +14,10 @@
  *             with: 3 for games.
  *   trim      sets its trim to 40 and returns the trim it started with:
  *             100.
+ *   mode      asks for a new position of the mode selector, prints the
+ *             prompt marker "tape_mode", then only sleeps in steps of
+ *             50 ms. Pip-OS ends it 1000 ms after a new position. Not
+ *             ended, it returns 0 after 30 s.
  *
  * Each check prints "@RC stage=conform ev=tape_check name=<name> ok=<0|1>".
  */
@@ -131,6 +135,24 @@ static int check(const pipos_startup_t *su, uint32_t rom_text)
     return failures ? 100 + failures : TAPE_OK;
 }
 
+/* Waits to be ended by the mode selector. */
+static int mode(void)
+{
+    int i;
+
+    pip_clear(0);
+    pip_set_color(0x33E066, PIP_COLOR_NONE);
+    pip_draw_text(8, 80, "Turn the mode selector", 1);
+    pip_draw_text(8, 100, "to another position.", 1);
+    pip_draw_text(8, 204, "No turn in 30 s: SKIP", 1);
+    pip_present();
+    pip_printf("@RC stage=conform ev=prompt name=tape_mode\n");
+    for (i = 0; i < 600; i++) {
+        pip_sleep_ms(50);
+    }
+    return 0;
+}
+
 int pip_main(const pipos_startup_t *su)
 {
     const char *a = su->args;
@@ -155,6 +177,9 @@ int pip_main(const pipos_startup_t *su)
         int32_t prev = pip_volume(40);
 
         return prev < 0 ? 99 : prev;
+    }
+    if (strcmp(a, "mode") == 0) {
+        return mode();
     }
     if (strcmp(a, "fault") == 0) {
         *(volatile uint32_t *)(uintptr_t)PIP_ROM_BASE = 0;

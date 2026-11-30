@@ -1,6 +1,8 @@
 /*
  * The interactive part: a person pushes the list knob, turns the three
- * knobs and judges sound and picture. Each prompt waits PROMPT_MS, then the check
+ * dials, the mode selector and the volume wheel, presses the flashlight
+ * and power buttons, ends a tape with the mode selector, and judges sound
+ * and picture. Each prompt waits PROMPT_MS, then the check
  * is SKIP. A wrong answer is FAIL. In auto mode every check here is SKIP
  * without a prompt.
  *
@@ -356,6 +358,288 @@ static void ask_dial(int i, int dir)
 }
 
 /*
+ * The list push. A click: press, release and click in a row, the click with
+ * the stamp of the release. A long push: the long event right after the
+ * press, the hold time or more after it, then a release with no click.
+ */
+#define LONG_MIN_MS   300u    /* the lowest hold time PIPOS.CFG can set */
+#define LONG_WAIT_MS  3000u   /* above the highest hold time, 2000 ms */
+#define AFTER_MS      300u    /* a click, a button or a dial event that follows comes within this */
+
+static int is_push(const pip_event_t *ev, int32_t value)
+{
+    return is_button(ev, PIP_BTN_PUSH, value);
+}
+
+/* Waits up to PROMPT_MS for a press of the push, dropping other events. */
+static int wait_press(pip_event_t *ev)
+{
+    int32_t start = pip_ticks_ms();
+
+    while (next_event(ev, start, PROMPT_MS)) {
+        if (is_push(ev, PIP_EV_PRESS)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void ask_click(void)
+{
+    pip_event_t ev, rel = { 0 }, clk = { 0 };
+    int ok;
+
+    prompt("push_click", "Push the list knob in", "and let go at once.", "Turns are ignored.");
+    if (!wait_press(&ev)) {
+        skip("push_click");
+        return;
+    }
+    ok = pip_wait_event(&rel, LONG_WAIT_MS) == 1 && is_push(&rel, PIP_EV_RELEASE) &&
+         pip_wait_event(&clk, AFTER_MS) == 1 && is_push(&clk, PIP_EV_CLICK) &&
+         clk.time_ms == rel.time_ms;
+    ck_res("push_click", ok ? R_PASS : R_FAIL, 1, clk.value, PIP_EV_CLICK);
+}
+
+static void ask_long(void)
+{
+    pip_event_t ev, lg = { 0 };
+    int32_t start, held;
+    int clicked = 0;
+
+    prompt("push_long", "Push the list knob in and hold it", HOLD_L2, "Turns are ignored.");
+    if (!wait_press(&ev)) {
+        skip("push_long");
+        skip("push_long_time");
+        skip("push_long_release");
+        return;
+    }
+    if (pip_wait_event(&lg, LONG_WAIT_MS) != 1 || !is_push(&lg, PIP_EV_LONG)) {
+        ck_res("push_long", R_FAIL, 1, lg.value, PIP_EV_LONG);
+        skip("push_long_time");
+        skip("push_long_release");
+        return;
+    }
+    ck("push_long", 1);
+    held = elapsed_ms((int32_t)ev.time_ms, (int32_t)lg.time_ms);
+    ck_res("push_long_time", held >= (int32_t)LONG_MIN_MS ? R_PASS : R_FAIL, 1, held,
+           (int32_t)LONG_MIN_MS);
+    prompt_draw("Now let go.", NULL, NULL, "Turns are ignored.");
+    pip_present();
+    start = pip_ticks_ms();
+    while (next_event(&ev, start, PROMPT_MS)) {
+        if (is_push(&ev, PIP_EV_RELEASE)) {
+            start = pip_ticks_ms();
+            while (next_event(&ev, start, AFTER_MS)) {
+                clicked |= is_push(&ev, PIP_EV_CLICK);
+            }
+            ck("push_long_release", !clicked);
+            return;
+        }
+    }
+    skip("push_long_release");
+}
+
+/* The mode selector: one prompt per position, each one a change. */
+static const struct {
+    const char *name;
+    const char *label;
+} modes[PIP_MODE_COUNT] = {
+    { "mode_stat", "to STAT." },
+    { "mode_inv", "to INV." },
+    { "mode_data", "to DATA." },
+    { "mode_map", "to MAP." },
+    { "mode_radio", "to RADIO." },
+};
+
+static void ask_mode(int pos)
+{
+    pip_event_t ev;
+    int32_t start;
+
+    prompt(modes[pos].name, "Turn the mode selector", modes[pos].label,
+           "Other positions are ignored.");
+    start = pip_ticks_ms();
+    while (next_event(&ev, start, PROMPT_MS)) {
+        if (ev.type == PIP_EV_MODE && ev.value == pos) {
+            ck_eq(modes[pos].name, pip_read_mode(), pos);
+            return;
+        }
+    }
+    skip(modes[pos].name);
+}
+
+static void ask_modes(void)
+{
+    int32_t now = pip_read_mode();
+    int first = now < 0 ? PIP_MODE_STAT : (int)(now + 1) % PIP_MODE_COUNT;
+    int i;
+
+    for (i = 0; i < PIP_MODE_COUNT; i++) {
+        ask_mode((first + i) % PIP_MODE_COUNT);
+    }
+}
+
+/*
+ * One click of the volume wheel, dir 1 up or -1 down. The master event's
+ * value moves the right way, or stays at a limit, and sound_level reads it.
+ * *dial is set when a PIP_EV_DIAL came. Returns 0 when nothing came.
+ */
+static int ask_volume(const char *name, const char *l1, int dir, int *dial)
+{
+    pip_event_t ev;
+    int32_t start, m0, m1, v = -1;
+    int got = 0;
+
+    prompt(name, l1, "by one click.", "Other controls are ignored.");
+    m0 = pip_sound_level(PIP_LEVEL_MASTER, PIP_LEVEL_ASK);
+    start = pip_ticks_ms();
+    while (!got && next_event(&ev, start, PROMPT_MS)) {
+        *dial |= ev.type == PIP_EV_DIAL;
+        if (ev.type == PIP_EV_SYSTEM && ev.code == PIP_SYSEV_MASTER) {
+            got = 1;
+            v = ev.value;
+        }
+    }
+    if (!got) {
+        skip(name);
+        return 0;
+    }
+    /* got is the event's level, expected the level sound_level reads. */
+    cur_call = "sound_level";
+    m1 = pip_sound_level(PIP_LEVEL_MASTER, PIP_LEVEL_ASK);
+    ck_res(name, (v - m0) * dir >= 0 && m1 == v ? R_PASS : R_FAIL, 1, v, m1);
+    start = pip_ticks_ms();
+    while (next_event(&ev, start, AFTER_MS)) {
+        *dial |= ev.type == PIP_EV_DIAL;
+    }
+    return 1;
+}
+
+static void ask_volumes(void)
+{
+    int dial = 0;
+
+    cur_call = "sound_level";
+    if (ask_volume("volume_up", "Turn the volume wheel up", 1, &dial)) {
+        cur_call = "wait_event";
+        ck("volume_no_dial", !dial);
+    } else {
+        cur_call = "wait_event";
+        skip("volume_no_dial");
+    }
+    cur_call = "sound_level";
+    ask_volume("volume_down", "Turn the volume wheel down", -1, &dial);
+}
+
+/*
+ * Waits for a PIP_SYSEV_SCREEN event and checks its state. *button is set
+ * when a PIP_EV_BUTTON came. Returns 0 when nothing came.
+ */
+static int wait_screen(const char *name, int32_t want, int *button)
+{
+    pip_event_t ev;
+    int32_t start = pip_ticks_ms();
+
+    while (next_event(&ev, start, PROMPT_MS)) {
+        *button |= ev.type == PIP_EV_BUTTON;
+        if (ev.type == PIP_EV_SYSTEM && ev.code == PIP_SYSEV_SCREEN) {
+            ck_eq(name, ev.value, want);
+            start = pip_ticks_ms();
+            while (next_event(&ev, start, AFTER_MS)) {
+                *button |= ev.type == PIP_EV_BUTTON;
+            }
+            return 1;
+        }
+    }
+    skip(name);
+    return 0;
+}
+
+/* The marker alone: the screen hides what the ROM would show. */
+static void prompt_hidden(const char *name)
+{
+    drain_events();
+    pip_printf("@RC stage=conform ev=prompt name=%s\n", name);
+}
+
+/* The flashlight button and a power click: each sends the new screen state. */
+static void ask_screen(void)
+{
+    int button = 0;
+
+    prompt_full("light_on", "Press the flashlight button.", "The screen turns white.",
+                "Then press it again.", "Other controls are ignored.", 0, NULL, NULL);
+    if (wait_screen("light_on", PIP_SCREEN_LIGHT, &button)) {
+        ck("light_no_button", !button);
+    } else {
+        skip("light_no_button");
+    }
+    prompt_hidden("light_off");
+    wait_screen("light_off", PIP_SCREEN_ON, &button);
+    prompt_full("power_off", "Press the power button briefly.", "The screen goes dark.",
+                "Press it again to go on.", "Do not hold it: a hold halts.", 0, NULL, NULL);
+    wait_screen("power_off", PIP_SCREEN_OFF, &button);
+    prompt_hidden("power_on");
+    wait_screen("power_on", PIP_SCREEN_ON, &button);
+}
+
+/*
+ * The tape draws its own prompt and prints its marker. A new position ends
+ * it 1000 ms later: holo_launch returns -PIP_ECANCELED. A tape not ended
+ * exits with 0 after 30 s, and the checks are SKIP.
+ */
+static void ask_tape_mode(void)
+{
+    int32_t rc, m;
+
+    drain_events();
+    rc = pip_holo_launch(TAPE_FILE, "mode");
+    m = pip_read_mode();
+    if (rc == 0) {
+        cur_call = "holo_launch";
+        skip("launch_canceled");
+        cur_call = "holo_last_status";
+        skip("last_canceled");
+        cur_call = "read_mode";
+        skip("mode_after_tape");
+        return;
+    }
+    cur_call = "holo_launch";
+    ck_eq("launch_canceled", rc, -PIP_ECANCELED);
+    cur_call = "holo_last_status";
+    ck_eq("last_canceled", pip_holo_last_status(), -PIP_ECANCELED);
+    cur_call = "read_mode";
+    ck_res("mode_after_tape", m >= 0 && m < PIP_MODE_COUNT ? R_PASS : R_FAIL, 1, m, 0);
+}
+
+/* The control checks after the dials, in the order skip_all() reports them. */
+static const struct {
+    const char *name;
+    const char *call;
+} controls[] = {
+    { "push_click", "wait_event" },
+    { "push_long", "wait_event" },
+    { "push_long_time", "wait_event" },
+    { "push_long_release", "wait_event" },
+    { "mode_stat", "read_mode" },
+    { "mode_inv", "read_mode" },
+    { "mode_data", "read_mode" },
+    { "mode_map", "read_mode" },
+    { "mode_radio", "read_mode" },
+    { "volume_up", "sound_level" },
+    { "volume_no_dial", "wait_event" },
+    { "volume_down", "sound_level" },
+    { "light_on", "wait_event" },
+    { "light_no_button", "wait_event" },
+    { "light_off", "wait_event" },
+    { "power_off", "wait_event" },
+    { "power_on", "wait_event" },
+    { "launch_canceled", "holo_launch" },
+    { "last_canceled", "holo_last_status" },
+    { "mode_after_tape", "read_mode" },
+};
+
+/*
  * A yes or no question about a sound. The prompt shows first, then the
  * sound starts. A yes or a no answers; a turn plays the sound again
  * and starts the wait over.
@@ -461,9 +745,10 @@ static int intro(void)
 {
     int a;
 
-    prompt_draw("Next: push and turn the knobs,",
-                "hear four sounds, judge a picture.",
-                "Each step waits 30 s, then is SKIP.", NULL);
+    prompt_draw("Next: the knob, three dials,",
+                "the mode selector, the volume wheel,",
+                "two buttons, four sounds, a picture.", NULL);
+    pip_draw_text(8, 140, "Each step waits 30 s, then is SKIP.", 1);
     pip_set_color(fg, PIP_COLOR_NONE);
     pip_draw_text(8, 160, HINT_START, 1);
     pip_set_color(dim, PIP_COLOR_NONE);
@@ -511,6 +796,10 @@ static void skip_all(void)
         skip(dials[i].ccw);
         skip(dials[i].ccw_pos);
     }
+    for (i = 0; i < COUNT(controls); i++) {
+        cur_call = controls[i].call;
+        skip(controls[i].name);
+    }
     for (i = 0; i < COUNT(fixed); i++) {
         cur_call = fixed[i].call;
         skip(fixed[i].name);
@@ -539,6 +828,15 @@ void run_interactive(void)
         ask_dial((int)i, 1);
         ask_dial((int)i, -1);
     }
+    cur_call = "wait_event";
+    ask_click();
+    ask_long();
+    cur_call = "read_mode";
+    ask_modes();
+    ask_volumes();
+    cur_call = "wait_event";
+    ask_screen();
+    ask_tape_mode();
 
     cur_call = fixed[0].call;
     ask_heard(fixed[0].name, "A 440 Hz tone plays for 3 s.", play_tone);

@@ -32,6 +32,9 @@ BUTTONS = [("btn_push", "btn_push")]
 KEYS = {"btn_push": "dial_push"}
 # (check prefix, script prefix) of each dial, in order: list, submenu, tuner.
 DIALS = [("list", "dial "), ("sub", "dial 1 "), ("tune", "dial 2 ")]
+# The mode selector prompts. The test sets RADIO before the intro answer, so
+# the ROM asks from STAT on: (check, script position) in that order.
+MODES = [("mode_stat", 0), ("mode_inv", 1), ("mode_data", 2), ("mode_map", 3), ("mode_radio", 4)]
 
 # (call, [check names]) in the order the ROM runs them. "none" holds the
 # checks of unknown numbers.
@@ -119,6 +122,15 @@ CHECKS = [
       for part in (("wait_event", [btn]), ("read_buttons", [f"{short}_state", f"{short}_clear"]))],
     *[("read_dial", [f"{d}_clockwise", f"{d}_cw_position", f"{d}_counter", f"{d}_ccw_position"])
       for d, _ in DIALS],
+    ("wait_event", ["push_click", "push_long", "push_long_time", "push_long_release"]),
+    ("read_mode", [m for m, _ in MODES]),
+    ("sound_level", ["volume_up"]),
+    ("wait_event", ["volume_no_dial"]),
+    ("sound_level", ["volume_down"]),
+    ("wait_event", ["light_on", "light_no_button", "light_off", "power_off", "power_on"]),
+    ("holo_launch", ["launch_canceled"]),
+    ("holo_last_status", ["last_canceled"]),
+    ("read_mode", ["mode_after_tape"]),
     ("tone", ["heard_tone"]),
     ("play_seq", ["heard_tune"]),
     ("sample", ["heard_sample"]),
@@ -152,6 +164,15 @@ ANSWERS = {
     # A turn the wrong way first: the ROM ignores it but read_dial counts it.
     **{k: v for d, p in DIALS
        for k, v in ((f"{d}_clockwise", [f"{p}-1", f"{p}2"]), (f"{d}_counter", [f"{p}-3"]))},
+    # A click, then a long push: held until its time check shows, then let go.
+    "push_click": ["key dial_push"],
+    "push_long": ["key dial_push 1", ("wait", "push_long_time"), "key dial_push 0"],
+    **{m: [f"switch 0 {pos}"] for m, pos in MODES},
+    "volume_up": ["dial 3 1"], "volume_down": ["dial 3 -1"],
+    "light_on": ["key light"], "light_off": ["key light"],
+    "power_off": ["key power"], "power_on": ["key power"],
+    # The tape prints this marker itself: a new position ends it after 1000 ms.
+    "tape_mode": ["switch 0 0"],
     "heard_tone": [YES], "heard_tune": [YES],
     "heard_sample": [AGAIN, ("pcm", 2), YES],
     "heard_chain": [YES],
@@ -312,6 +333,9 @@ def test_conformance_interactive(board, kernel_image, conformance_card, tmp_path
             timeout = STEP_S
             if step["ev"] == "intro":
                 intro = screenshot(vm, tmp_path)
+                # RADIO first, so the mode prompts start at STAT every run.
+                reply = vm.script(f"switch 0 {MODES[-1][1]}", timeout=TIMEOUT)
+                assert reply.status == "ok", reply
                 reply = vm.script(YES, timeout=TIMEOUT)
                 assert reply.status == "ok", reply
             elif step["ev"] == "prompt":
