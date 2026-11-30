@@ -177,7 +177,7 @@ Pip-OS handles the flashlight button and the power button itself, as the spec's 
 The spec is silent on two points, and Pip-OS takes these rules:
 
 - The flashlight keeps no held state and no owner. A press from a second source while the first still holds the key toggles the light again. A press that the library's queue dropped is missed.
-- A release of the power button that the library's queue dropped ends the press with no click and no halt, as a lost release of the push sends no click.
+- A release of the power button that the library's queue dropped ends the press with no click and no halt, as a lost release of the push sends no click. After the queue dropped input, a hold counts from that moment.
 
 A power button that is up in the library never halts by time: its release waits in the queue or was dropped. `power` and the `screen` command still send no event.
 
