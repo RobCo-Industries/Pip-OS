@@ -97,7 +97,7 @@ The ROM line says whether `PIPBOY/ROM1.ROM` passed its checks:
 | `ROM(1) NOT LOADED: WRONG ABI VERSION` | The ROM was built for another Pip-OS ABI |
 | `ROM(1) NOT LOADED: CHECKSUM MISMATCH` | The file is damaged |
 
-When the ROM starts, it owns the screen. When it ends, the boot text comes back. If the ROM crashes, the screen shows a line such as `ROM(1) DATA ABORT AT 0x00400120`. The ROM runs once per boot. To run it again, restart the Pi.
+When the ROM starts, it owns the screen. When it ends, the boot text comes back if the screen is on. A ROM that turned the screen off or white leaves it so. Nothing turns it back on yet: the flashlight and power buttons are not read. If the ROM crashes, the screen shows a line such as `ROM(1) DATA ABORT AT 0x00400120`. The ROM runs once per boot. To run it again, restart the Pi.
 
 ## Controls
 
@@ -227,7 +227,7 @@ Each sound also has a kind with its own level: radio tunes 30, effects 100, reco
 
 ## Turning it off
 
-A ROM can halt the system. The screen then shows `PIP-OS HALTED. SAFE TO POWER OFF.` Pip-OS has no shutdown key of its own. Avoid pulling the power while a ROM writes a save.
+A ROM can halt the system. The screen then turns on and shows `PIP-OS HALTED. SAFE TO POWER OFF.` Pip-OS has no shutdown key of its own. Avoid pulling the power while a ROM writes a save.
 
 ## Troubleshooting
 

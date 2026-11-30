@@ -87,7 +87,7 @@ The drawing rules, the pixel rules of lines, rectangles, arcs and text, and the 
 - The back buffer is 320x240 words at `0x00C00000`, in kernel-only memory. The boot prints `ev=gfx bb=0x00c00000 size=307200 user=0 heap_end=...` and panics if an image could reach that memory or the kernel heap overlaps it.
 - `present` scales the back buffer by 2 onto the 640x480 framebuffer and centres it on black. Each `present` takes about 1.4 ms in QEMU.
 - When the ROM starts, the back buffer is cleared to black and the drawing state is reset. The boot screen stays until the ROM's first `present`.
-- When the ROM ends, by exit, return or fault, the console redraws the whole boot screen and the kernel prints its exit or fault line below it.
+- When the ROM ends, by exit, return or fault, the console redraws the whole boot screen and the kernel prints its exit or fault line below it. This shows only when the screen is on. The screen state stays as the ROM left it, see [Screen states](#screen-states).
 - A holotape gets a fresh drawing state when it starts. The ROM's state comes back when the holotape ends.
 - With the SPI panel, `present` sends the smallest rectangle that changed since the last frame sent. A full frame is 153611 bytes: about 128 ms at 9.62 MHz, the rate set for the default 10 MHz. A 40-character line of text, 320x16 pixels, is 10251 bytes, about 8.5 ms. An unchanged frame sends nothing. The call returns when the bytes are out, so it blocks the ROM that long. Sound keeps playing: it runs from a timer interrupt. A ROM that streams with `sample_queue` must queue chunks that last longer than one `present`. See [ARCHITECTURE.md](ARCHITECTURE.md#display-path).
 
@@ -252,9 +252,20 @@ The clock and sensor rules are in the spec's [Time, sensors and power](https://g
 | `op` | What Pip-OS does |
 |---|---|
 | 0 | Prints `ev=reboot`, then resets the board through the watchdog |
-| 1 | Prints `ev=halt`, stops the sound, redraws the console and shows `PIP-OS HALTED. SAFE TO POWER OFF.`, then stops with interrupts masked |
-| 2 | Turns the screen black. Drawing and `present` keep working on the back buffer. The panel gets display off, then sleep in. The backlight line goes low. |
-| 3 | Shows the back buffer as it is now, or the console when the image has not called `present`. The panel gets sleep out and display on first, then the whole frame. |
+| 1 | Prints `ev=halt`, stops the sound, writes `PIP-OS HALTED. SAFE TO POWER OFF.` on the console, sets the screen on and shows the console on every display, then stops with interrupts masked |
+| 2 | Sets the screen off from on and from the light. The screen turns black. Drawing and `present` keep working on the back buffer. The panel gets display off, then sleep in. The backlight line goes low. When the screen is off already, nothing changes. |
+| 3 | Sets the screen on from off and from the light. It shows the back buffer as it is now, or the console when the image has not called `present`. From off the panel gets sleep out and display on first, then the whole frame. When the screen is on already, nothing changes and the panel gets nothing. |
+
+`power` sends no event. Ops 2 and 3 return 0 whether they change the state or not.
+
+### Screen states
+
+The screen has one state: off, on or light, a white screen. It is on at boot. The rules are in the spec's [Screen states](https://github.com/RobCo-Industries/RobCo-Core/blob/7df15b2058ec19673319b2dd9fcf83c879fee31d/docs/spec/PIPOS_ABI.md#screen-states) section.
+
+- The state belongs to the device. An image start or end does not change it. A ROM that ends with the screen off leaves the device dark, and a ROM that ends in the light leaves it white.
+- Until the flashlight and power buttons are read, only the `screen` script command and a `power` call can turn the screen on again.
+- Text the kernel writes while the screen is off or in the light, such as a fault line or the boot text after a ROM, goes into the console and stays hidden. The next change to on shows the console with every line in one frame, on HDMI and on the panel.
+- A halt sets the screen on. A panic shows on every display and changes no state.
 
 ## Saves and files
 
