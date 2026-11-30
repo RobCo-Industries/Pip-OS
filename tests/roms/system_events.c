@@ -1,13 +1,17 @@
 /*
- * The system controls, for tests/test_system_controls.py. Prints
- * "ev=sys_ready master=<m>" at start, then every event it reads as
- * "ev=event type code value master", the master read right after it.
- * An event of the list dial is a command by its value:
+ * The system controls, for tests/test_system_controls.py. Presents one
+ * frame of 0x203040, neither black nor white, then prints
+ * "ev=sys_ready master=<m>", then every event it reads as
+ * "ev=event type code value master buttons", the master and read_buttons
+ * read right after it. An event of the list dial is a command by its value:
  *
+ *   5   launches TAPE.HTP with the argument "screen 2"
+ *   6   calls power with op 2, then prints ev=power_rc rc=<rc>
  *   8   plays a tone of 440 Hz for 10 s
  *   9   spins 2 s with no call but ticks_ms, then prints ev=spun
  *   7   launches TAPE.HTP with the argument "wheel"
  *   10  launches TAPE.HTP with the argument "push_spin"
+ *   12  launches TAPE.HTP with the argument "screen 0"
  *   99  returns 0
  *
  * After a launch it prints "ev=launched rc master queued", where queued is
@@ -28,6 +32,7 @@ static void print_event(const pip_event_t *ev)
     rt_dec("code", (int32_t)ev->code);
     rt_dec("value", ev->value);
     rt_dec("master", master());
+    rt_dec("buttons", pip_read_buttons());
     rt_end();
 }
 
@@ -63,6 +68,8 @@ int pip_main(const pipos_startup_t *startup)
     pip_event_t ev;
 
     (void)startup;
+    pip_clear(0x203040);
+    pip_present();
     rt_begin("sys_ready");
     rt_dec("master", master());
     rt_end();
@@ -75,6 +82,14 @@ int pip_main(const pipos_startup_t *startup)
             continue;
         }
         switch (ev.value) {
+        case 5:
+            launch("screen 2");
+            break;
+        case 6:
+            rt_begin("power_rc");
+            rt_dec("rc", pip_power(PIP_POWER_SCREEN_OFF));
+            rt_end();
+            break;
         case 7:
             launch("wheel");
             break;
@@ -86,6 +101,9 @@ int pip_main(const pipos_startup_t *startup)
             break;
         case 10:
             launch("push_spin");
+            break;
+        case 12:
+            launch("screen 0");
             break;
         case 99:
             return 0;

@@ -4,7 +4,9 @@
  * pipos_input_event(). controls.c holds the rules of the list push, the
  * mode selector and the development keys; input_events.c keeps the queue.
  * read_buttons asks RobCo-Core's held-key state and read_dial its dial
- * totals; both stay right when RobCo-Core's own queue drops events.
+ * totals; both stay right when RobCo-Core's own queue drops events. The
+ * flashlight and power buttons change the screen state here, and a power
+ * button held its hold time halts.
  * See docs/API.md.
  */
 #include <robco/input.h>
@@ -26,6 +28,7 @@ static int tape_to_rom;     /* a holotape ends: its slot events go to the ROM */
 /* The control state. No image hook resets the kept mode or the totals. */
 static struct {
     pipos_ctl_push_t push;
+    pipos_ctl_power_t power;
     int mode;                           /* the kept mode, PIPOS_CTL_MODE_NONE before one */
     int seen_switch;                    /* the library position last acted on */
     int32_t key_total[INPUT_DIAL_COUNT]; /* detents the development keys made */
@@ -67,7 +70,26 @@ static void queue_event(uint32_t type, uint32_t code, int32_t value, uint32_t t_
     }
 }
 
-/* One control event: the push, a dial or the mode selector. */
+/*
+ * A button changes the screen state: the next state is set and shown, the
+ * marker prints, and the running image gets PIP_SYSEV_SCREEN.
+ */
+static void screen_by(unsigned cause, uint32_t t_ms)
+{
+    static const char *const names[] = { "off", "on", "light" }; /* by PIP_SCREEN_ value */
+    unsigned next = pipos_ctl_screen_next((unsigned)pipos_gfx_screen(), cause);
+
+    pipos_gfx_screen_set((int)next);
+    k_printf("@RC stage=" PIPOS_STAGE " ev=control what=screen value=%s\n",
+             next < 3 ? names[next] : "?");
+    queue_event(PIP_EV_SYSTEM, PIP_SYSEV_SCREEN, (int32_t)next, t_ms);
+}
+
+/*
+ * One control event: the push, a dial, the mode selector or one of the two
+ * buttons. The flashlight acts at each press, from any source, and keeps
+ * no state. The power button has one owner per press, as the push has.
+ */
 static void take(unsigned source, unsigned type, unsigned code, int32_t value, uint32_t t_ms)
 {
     pipos_ctl_ev_t out[PIPOS_CTL_PUSH_OUT_MAX];
@@ -78,6 +100,15 @@ static void take(unsigned source, unsigned type, unsigned code, int32_t value, u
         n = pipos_ctl_push_key(&ctl.push, source, value, t_ms, ctl.long_push_ms, out);
         for (i = 0; i < n; i++) {
             queue_event(PIP_EV_BUTTON, PIP_BTN_PUSH, out[i].value, out[i].time_ms);
+        }
+    } else if (type == INPUT_EV_KEY && code == INPUT_KEY_LIGHT) {
+        if (pipos_ctl_light_key(value)) {
+            screen_by(PIPOS_CTL_BY_LIGHT, t_ms);
+        }
+    } else if (type == INPUT_EV_KEY && code == INPUT_KEY_POWER) {
+        if (pipos_ctl_power_key(&ctl.power, source, value, t_ms, ctl.power_hold_ms) ==
+            PIPOS_CTL_POWER_CLICK) {
+            screen_by(PIPOS_CTL_BY_POWER_CLICK, t_ms);
         }
     } else if (type == INPUT_EV_DIAL && pipos_ctl_dial_passes(code, value)) {
         queue_event(PIP_EV_DIAL, code, value, t_ms);
@@ -93,6 +124,12 @@ static void take(unsigned source, unsigned type, unsigned code, int32_t value, u
 static int push_lib_down(void)
 {
     return input_key_down(INPUT_KEY_DIAL_PUSH) != 0;
+}
+
+/* The library's held state of the power button. */
+static int power_lib_down(void)
+{
+    return input_key_down(INPUT_KEY_POWER) != 0;
 }
 
 /*
@@ -111,15 +148,18 @@ static void sync_switch(void)
 
 /*
  * Called when no event waits in the library's queue: the push repairs of
- * pipos_ctl_push_repair(), then the switch.
+ * pipos_ctl_push_repair(), the power button's of pipos_ctl_power_repair(),
+ * then the switch.
  */
 static void sync_with_library(void)
 {
     pipos_ctl_ev_t out;
+    uint32_t t = stamp_now();
 
-    if (pipos_ctl_push_repair(&ctl.push, push_lib_down(), stamp_now(), &out)) {
+    if (pipos_ctl_push_repair(&ctl.push, push_lib_down(), t, &out)) {
         queue_event(PIP_EV_BUTTON, PIP_BTN_PUSH, out.value, out.time_ms);
     }
+    pipos_ctl_power_repair(&ctl.power, power_lib_down(), t);
     sync_switch();
 }
 
@@ -128,11 +168,17 @@ static void wheel_look(void);
 /*
  * An image start or end, after the waiting input: see
  * pipos_ctl_push_image_change(). A wheel turn that waited moves the master
- * here, with no image running, so no image gets its event.
+ * here, with no image running, so no image gets its event. A power button
+ * that is down stays down: the controls work the same whatever runs, so
+ * its click goes to the image that runs at its release. Only its repairs
+ * run here.
  */
 static void image_change(void)
 {
-    pipos_ctl_push_image_change(&ctl.push, push_lib_down(), stamp_now(), ctl.long_push_ms);
+    uint32_t t = stamp_now();
+
+    pipos_ctl_push_image_change(&ctl.push, push_lib_down(), t, ctl.long_push_ms);
+    pipos_ctl_power_repair(&ctl.power, power_lib_down(), t);
     sync_switch();
     wheel_look();
 }
@@ -176,8 +222,17 @@ void pipos_input_event(const input_event_t *ev)
         for (i = 0; i < n; i++) {
             queue_event(PIP_EV_BUTTON, PIP_BTN_PUSH, out[i].value, out[i].time_ms);
         }
+    } else if (a.code == INPUT_KEY_LIGHT) {
+        take(ev->source, INPUT_EV_KEY, INPUT_KEY_LIGHT, INPUT_PRESS, t);
+    } else if (a.code == INPUT_KEY_POWER) {
+        unsigned r = a.gesture == PIPOS_CTL_TAP
+                         ? pipos_ctl_power_tap(&ctl.power, t)
+                         : pipos_ctl_power_hold(&ctl.power, t, ctl.power_hold_ms);
+
+        if (r == PIPOS_CTL_POWER_CLICK) {
+            screen_by(PIPOS_CTL_BY_POWER_CLICK, t);
+        }
     }
-    /* INPUT_KEY_LIGHT and INPUT_KEY_POWER: not handled yet. */
 }
 
 void pipos_input_tape(uint32_t bits)
@@ -292,6 +347,7 @@ const pipos_sys_table_t pipos_input_table = PIPOS_SYS_TABLE(INPUT, "input", inpu
 void pipos_input_init(void)
 {
     pipos_input_state_init(&state);
+    pipos_ctl_power_init(&ctl.power);
 }
 
 /*
@@ -365,7 +421,9 @@ static void wheel_look(void)
  * push found by time. A push that is up in the library gets no long push
  * by time: its release waits in the queue, with its own stamp, or was
  * dropped. A development key that stands for a long push releases right
- * after it.
+ * after it. Then the wheel, then the power button: held its hold time, it
+ * halts, with no event for the image. A button up in the library never
+ * halts by time, for the same reason as the push.
  */
 void pipos_input_poll(void)
 {
@@ -391,4 +449,10 @@ void pipos_input_poll(void)
         queue_event(PIP_EV_BUTTON, PIP_BTN_PUSH, out[i].value, out[i].time_ms);
     }
     wheel_look();
+    if (pipos_ctl_power_tick(&ctl.power, power_lib_down(),
+                             pipos_input_stamp_peek(&state, tick_ms()),
+                             ctl.power_hold_ms) == PIPOS_CTL_POWER_HALT) {
+        k_printf("@RC stage=" PIPOS_STAGE " ev=control what=halt\n");
+        pipos_halt();
+    }
 }

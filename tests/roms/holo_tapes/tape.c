@@ -37,6 +37,10 @@
  *   wheel       sets its trim to 40, logs ev=tape_wheel, waits up to 30 s
  *               for one PIP_EV_SYSTEM event and checks that it gives the
  *               master and that the trim did not move. Returns 0.
+ *   screen S    logs ev=tape_screen, waits up to 10 s for one PIP_EV_SYSTEM
+ *               event and checks that it is PIP_SYSEV_SCREEN with the
+ *               state S, and that power with op 2 returns -PIP_EPERM.
+ *               Returns 0.
  *
  * Checks print "@RC stage=testrom ev=tcheck name=<name> ok=<0|1>", apart
  * from the ROM's ev=check lines. Faults print "ev=tfault pc=<hex>" first.
@@ -289,6 +293,28 @@ static int wheel(void)
     return 0;
 }
 
+/* A button changes the screen state: the holotape gets the event and still cannot call power. */
+static int screen(const char *state)
+{
+    pip_event_t ev = { 0 };
+    uint32_t t0;
+    int32_t rc = 0;
+
+    pip_log("@RC stage=testrom ev=tape_screen\n");
+    t0 = pip_ticks_ms();
+    while (pip_ticks_ms() - t0 < 10000u) {
+        rc = pip_wait_event(&ev, 100);
+        if (rc == 1 && ev.type == PIP_EV_SYSTEM) {
+            break;
+        }
+    }
+    tcheck("sc_event", rc == 1 && ev.type == PIP_EV_SYSTEM);
+    tcheck("sc_code", ev.code == PIP_SYSEV_SCREEN);
+    tcheck("sc_value", ev.value == (int32_t)(state[0] - '0'));
+    tcheck("sc_perm", pip_power(PIP_POWER_SCREEN_OFF) == -PIP_EPERM);
+    return 0;
+}
+
 int pip_main(const pipos_startup_t *startup)
 {
     const char *a = startup->args;
@@ -379,6 +405,9 @@ int pip_main(const pipos_startup_t *startup)
         while (pip_ticks_ms() - t0 < 2000) {
         }
         return 0;
+    }
+    if (starts(a, "screen")) {
+        return screen(arg(a));
     }
     if (starts(a, "wheel")) {
         return wheel();
