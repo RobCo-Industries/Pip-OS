@@ -17,9 +17,11 @@
  *   mode      asks for a new position of the mode selector, prints the
  *             prompt marker "tape_mode", then waits for events in steps
  *             of 50 ms and notes a PIP_EV_MODE. The event never ends it:
- *             Pip-OS must, 1000 ms after a new position. Not ended, it
- *             returns after 30 s: TAPE_MODE_NONE when no mode event came,
- *             TAPE_MODE_SEEN when one did.
+ *             Pip-OS must, 1000 ms after a new position. A mode event or a
+ *             position other than the one at its start counts as a turn.
+ *             Not ended, it returns TAPE_MODE_SEEN 2 x PIP_MODE_EXIT_MS
+ *             after the first turn, even past 30 s, or TAPE_MODE_NONE
+ *             after 30 s with no turn.
  *
  * Each check prints "@RC stage=conform ev=tape_check name=<name> ok=<0|1>".
  */
@@ -147,7 +149,7 @@ static int check(const pipos_startup_t *su, uint32_t rom_text)
 static int mode(void)
 {
     pip_event_t ev;
-    int32_t start;
+    int32_t start, first = 0, m0, m;
     int seen = 0;
 
     pip_clear(0);
@@ -157,10 +159,30 @@ static int mode(void)
     pip_draw_text(8, 204, "No turn in 30 s: SKIP", 1);
     pip_present();
     pip_printf("@RC stage=conform ev=prompt name=tape_mode\n");
+    /* A change made while the tape loaded is not seen here: no time runs for it. */
+    m0 = pip_read_mode();
     start = pip_ticks_ms();
-    while ((uint32_t)(pip_ticks_ms() - start) < 30000u) {
-        if (pip_wait_event(&ev, 50) == 1 && ev.type == PIP_EV_MODE) {
+    /*
+     * Once a turn is seen, by its event or by the position, the tape waits
+     * 2 x PIP_MODE_EXIT_MS from then, past the 30 s if need be, so a turn
+     * in the last second is not a FAIL. A later turn does not restart it.
+     */
+    for (;;) {
+        int32_t now = pip_ticks_ms();
+
+        if (seen ? (uint32_t)(now - first) >= 2u * PIP_MODE_EXIT_MS
+                 : (uint32_t)(now - start) >= 30000u) {
+            break;
+        }
+        if (pip_wait_event(&ev, 50) == 1 && ev.type == PIP_EV_MODE && !seen) {
             seen = 1;
+            first = pip_ticks_ms();
+        }
+        /* Two reads that fail with -PIP_ENODEV are no change. */
+        m = pip_read_mode();
+        if (!seen && m != m0) {
+            seen = 1;
+            first = pip_ticks_ms();
         }
     }
     return seen ? TAPE_MODE_SEEN : TAPE_MODE_NONE;
