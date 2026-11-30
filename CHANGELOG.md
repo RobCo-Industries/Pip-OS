@@ -182,6 +182,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 
 ### Fixed
+- `sdk/pipos-app.mk` rebuilds every object, the start code too, when `BUILD` or the SDK folder moves. Before, a moved `BUILD` kept the old start code after an edit of `pipos/abi.h` and sealed the old ABI into the image. `tests/host/sdk_rebuild_test.sh` checks it.
 - `pytest tests/test_sdk_boot.py` without `--sdk-zip` skips its tests with a reason that names the option. Before, each test ended in an error. `tests/tools/test_sdk_boot_option.py` checks it.
 - A ROM that ends with the screen blanked no longer leaves it dark with typing off. The kernel wakes the screen after every ROM and shows the console, then a fault's line.
 - `sdk/pipos-app.mk` refuses a `SUBTYPE` of more than one word. `SUBTYPE=0 game` built a game tape before.
