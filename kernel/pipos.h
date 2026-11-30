@@ -190,6 +190,11 @@ void pipos_gfx_cover(void);
 int pipos_gfx_screen(void);
 /* Sets the screen state and shows it. A state the screen already has, or a bad value, does nothing. */
 void pipos_gfx_screen_set(int state);
+/*
+ * Sets the screen on and shows the console on both displays, over a ROM's
+ * frame too, as one frame for the panel. For the halt.
+ */
+void pipos_gfx_show_console(void);
 
 /* sys_input.c: queues PIP_EV_TAPE with `bits` for the ROM, never for a holotape. */
 void pipos_input_tape(uint32_t bits);

@@ -15,6 +15,7 @@
 #include <robco/uart.h>
 
 #include "controls.h"
+#include "display.h"
 #include "pipos.h"
 #include "sys.h"
 #include "time_clock.h"
@@ -53,9 +54,14 @@ void pipos_halt(void)
 {
     k_printf("@RC stage=" PIPOS_STAGE " ev=halt\n");
     audio_stop();
-    /* Redraws the console over whatever the ROM showed, then one line. */
-    console_set_scheme(console_scheme());
+    /*
+     * The line goes into the console and the panel's lines first. Then the
+     * screen goes on and the console shows over whatever the ROM showed.
+     */
     console_puts("\nPIP-OS HALTED. SAFE TO POWER OFF.\n");
+    pipos_display_hold_line("");
+    pipos_display_hold_line("PIP-OS HALTED. SAFE TO POWER OFF.");
+    pipos_gfx_show_console();
     uart_flush();
     robco_halt();
 }

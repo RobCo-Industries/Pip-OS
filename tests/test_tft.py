@@ -26,7 +26,7 @@ from harness.env import minimal_env
 
 from hosttiming import judge_stream, judged
 from panelsends import (FULL_BYTES, H, W, Sends, both_sends, end_sends, judged_sends,
-                        panic_sends, restore_sends, window_sends)
+                        panic_sends, rect, restore_sends, window_sends)
 
 from pipos_helpers import (TIMEOUT, assert_rom_checks, booted, click, config, config_issues,
                            dump, make_card, no_exception, one, pipos_markers, rom_markers,
@@ -558,3 +558,38 @@ def test_text_under_the_light_stays_hidden(board, tft_build, test_rom, tmp_path,
         return Sends(vm.markers())
 
     judged_sends(strict)
+
+
+def test_halt_turns_the_screen_on(board, tft_build, test_rom, tmp_path, need_mtools):
+    """power with op 2, then op 1: after ev=halt one wake, then one console frame."""
+    def strict():
+        image, _ = tft_build
+        sd = card(tmp_path, display_cfg("backend = both"), {ROM: test_rom("screen_power")})
+        with boot(image, board, sd=sd, serial2=True, timeout=TIMEOUT) as vm:
+            wait_rom(vm, "drawn", 1)
+            turn(vm, 2)
+            wait_rom(vm, "power_rc", 1)
+            turn(vm, 1)
+            vm.wait_for("ev=halt", timeout=TIMEOUT, line=True)
+            wait_until(lambda: any(m["why"] == "full" for m in halt_sends(vm.markers())), vm)
+            time.sleep(0.5)
+            seq = halt_sends(vm.markers())
+        assert [m["why"] for m in seq] == ["wake", "full"], seq
+        assert (rect(seq[0]), seq[0]["bytes"]) == ((0, 0, 0, 0), "2"), seq[0]
+        assert rect(seq[1]) == (0, 0, W, H), seq[1]
+        s = Sends(vm.markers())
+        s.bytes_are(seq[1], lambda n: n >= FULL_BYTES, "the console")
+        return s
+
+    judged_sends(strict)
+
+
+def halt_sends(markers):
+    """The kernel's sends after ev=halt."""
+    seq, seen = [], False
+    for m in Sends(markers).markers:
+        if m.get("stage") == "pipos" and m.get("ev") == "halt":
+            seen = True
+        elif seen and m.get("stage") == "pipos" and m.get("ev") == "tft_send":
+            seq.append(m)
+    return seq
