@@ -191,6 +191,23 @@ def test_text_under_the_light_stays_hidden(board, kernel_image, test_rom, tmp_pa
         no_exception(vm)
 
 
+def test_panic_under_the_light(board, kernel_image, tmp_path):
+    with booted(kernel_image, board) as vm:
+        assert screen(vm, "light") == "light"
+        # A panic never answers, so send the line instead of vm.script().
+        vm.send("panic TEST\n", port=1)
+        vm.wait_for("ev=panic msg=TEST", timeout=TIMEOUT)
+        deadline = time.monotonic() + 5
+        while True:
+            img = screenshot(vm, tmp_path)
+            if img.getpixel((639, 479)) != (0xFF, 0xFF, 0xFF) or time.monotonic() > deadline:
+                break
+            time.sleep(0.1)
+    assert img.getpixel((639, 479)) == SCHEME_BG["green"], img.getpixel((639, 479))
+    # The console background and the panic text.
+    assert len(img.getcolors(640 * 480)) > 1, img.getcolors(640 * 480)
+
+
 def test_bad_words(board, kernel_image, test_rom, tmp_path, need_mtools):
     with booted(kernel_image, board, sd=card(tmp_path, test_rom), wait="jump") as vm:
         wait_rom(vm, "drawn")
