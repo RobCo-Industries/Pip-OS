@@ -88,7 +88,7 @@ The controls of ABI 2.0 have run only in QEMU. A real board must still show each
 | A lost expander | Pull SDA while Pip-OS runs, wait, put it back | `ev=expander status=lost`, the mode kept, no screen change, no halt. Then `status=active`. Note what the list knob and the sound do while the bus is dead. |
 | The clock chip on the same bus | Read the time while the selector turns | The time reads right |
 | The flashlight | Press its button | White on the whole panel, the border included. Note the brightness. |
-| The power button | Press it briefly, twice | The panel goes dark and the backlight off, then both come back |
+| The power button | Press it briefly, twice | The picture goes black, then comes back. With `tft_backlight` set to a wired line, the backlight goes off and comes back too. |
 | The power hold | Hold it for the hold time | The halt line on the panel. Letting go does nothing. Only a power cycle wakes it. |
 | A button held at power-on | Hold the power button, power on, wait 5 s | No halt. The button works after one release. |
 | The volume wheel | Turn it while a tone plays | The level follows with no click. One `ev=control what=master` per look. |
