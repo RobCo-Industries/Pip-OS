@@ -149,6 +149,9 @@ static void prompt_full(const char *name, const char *l1, const char *l2, const 
                         const char *hint, int32_t (*rd)(int), int arg, int32_t *d0,
                         void (*play)(void))
 {
+    /* A button pressed during an earlier prompt can have left the screen
+     * white or off. Every prompt a person must read starts with it on. */
+    (void)pip_power(PIP_POWER_SCREEN_ON);
     prompt_draw(l1, l2, l3, hint);
     if (d0 != NULL) {
         *d0 = baseline(rd, arg);
