@@ -234,34 +234,71 @@ int pipos_ctl_light_key(int32_t value)
 void pipos_ctl_power_init(pipos_ctl_power_t *p)
 {
     p->down = 0;
+    p->key_hold = 0;
+    p->owner = PIPOS_CTL_OWNER_NONE;
     p->press_ms = 0;
 }
 
-unsigned pipos_ctl_power_key(pipos_ctl_power_t *p, int32_t value, uint32_t t_ms,
+static void power_start(pipos_ctl_power_t *p, unsigned owner, uint32_t t_ms)
+{
+    p->down = 1;
+    p->key_hold = 0;
+    p->owner = (uint8_t)owner;
+    p->press_ms = t_ms;
+}
+
+unsigned pipos_ctl_power_key(pipos_ctl_power_t *p, unsigned source, int32_t value, uint32_t t_ms,
                              uint32_t power_hold_ms)
 {
+    uint32_t held;
+
     if (value == INPUT_PRESS) {
         if (!p->down) {
-            p->down = 1;
-            p->press_ms = t_ms;
+            power_start(p, source, t_ms);
         }
         return PIPOS_CTL_POWER_NONE;
     }
-    if (value == INPUT_RELEASE) {
-        if (!p->down) {
-            return PIPOS_CTL_POWER_NONE;
-        }
-        p->down = 0;
-        if (power_hold_ms == 0 || held_ms(p->press_ms, t_ms) < power_hold_ms) {
-            return PIPOS_CTL_POWER_CLICK;
-        }
-        /* Held the hold time but no poll saw it: the spec has no rule, nothing happens. */
+    if (!p->down || (p->owner != PIPOS_CTL_OWNER_FOUND && p->owner != source)) {
+        return PIPOS_CTL_POWER_NONE; /* only the owner ends a press */
+    }
+    if (value != INPUT_RELEASE && value != INPUT_LOST) {
         return PIPOS_CTL_POWER_NONE;
     }
-    if (value == INPUT_LOST) {
-        p->down = 0;
+    held = held_ms(p->press_ms, t_ms);
+    pipos_ctl_power_init(p);
+    if (value == INPUT_RELEASE && (power_hold_ms == 0 || held < power_hold_ms)) {
+        return PIPOS_CTL_POWER_CLICK;
     }
+    /* A loss, or held the hold time but no poll saw it: the spec has no rule, nothing happens. */
     return PIPOS_CTL_POWER_NONE;
+}
+
+unsigned pipos_ctl_power_tap(pipos_ctl_power_t *p, uint32_t t_ms)
+{
+    (void)t_ms;
+    return p->down ? PIPOS_CTL_POWER_NONE : PIPOS_CTL_POWER_CLICK;
+}
+
+unsigned pipos_ctl_power_hold(pipos_ctl_power_t *p, uint32_t t_ms, uint32_t power_hold_ms)
+{
+    if (p->down) {
+        return PIPOS_CTL_POWER_NONE;
+    }
+    if (power_hold_ms == 0) {
+        return PIPOS_CTL_POWER_CLICK;
+    }
+    power_start(p, PIPOS_CTL_OWNER_HOLD, t_ms);
+    p->key_hold = 1;
+    return PIPOS_CTL_POWER_NONE;
+}
+
+void pipos_ctl_power_repair(pipos_ctl_power_t *p, int lib_down, uint32_t t_ms)
+{
+    if (p->down && !p->key_hold && !lib_down) {
+        pipos_ctl_power_init(p);
+    } else if (!p->down && lib_down) {
+        power_start(p, PIPOS_CTL_OWNER_FOUND, t_ms);
+    }
 }
 
 unsigned pipos_ctl_power_poll(pipos_ctl_power_t *p, uint32_t now_ms, uint32_t power_hold_ms)
@@ -269,8 +306,17 @@ unsigned pipos_ctl_power_poll(pipos_ctl_power_t *p, uint32_t now_ms, uint32_t po
     if (!p->down || power_hold_ms == 0 || held_ms(p->press_ms, now_ms) < power_hold_ms) {
         return PIPOS_CTL_POWER_NONE;
     }
-    p->down = 0;
+    pipos_ctl_power_init(p);
     return PIPOS_CTL_POWER_HALT;
+}
+
+unsigned pipos_ctl_power_tick(pipos_ctl_power_t *p, int lib_down, uint32_t now_ms,
+                              uint32_t power_hold_ms)
+{
+    if (p->down && !p->key_hold && !lib_down) {
+        return PIPOS_CTL_POWER_NONE;
+    }
+    return pipos_ctl_power_poll(p, now_ms, power_hold_ms);
 }
 
 int32_t pipos_ctl_wheel_net(int32_t *seen, int32_t total)

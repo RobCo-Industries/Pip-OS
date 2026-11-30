@@ -690,19 +690,22 @@ TEST(power_click)
 {
     pipos_ctl_power_t p = power();
 
-    CHECK_EQ(pipos_ctl_power_key(&p, INPUT_PRESS, 0, 3000), PIPOS_CTL_POWER_NONE);
-    CHECK_EQ(pipos_ctl_power_key(&p, INPUT_RELEASE, 2999, 3000), PIPOS_CTL_POWER_CLICK);
+    CHECK_EQ(pipos_ctl_power_key(&p, INPUT_SRC_GPIOX, INPUT_PRESS, 0, 3000),
+             PIPOS_CTL_POWER_NONE);
+    CHECK_EQ(pipos_ctl_power_key(&p, INPUT_SRC_GPIOX, INPUT_RELEASE, 2999, 3000),
+             PIPOS_CTL_POWER_CLICK);
 }
 
 static void check_halt(uint32_t hold)
 {
     pipos_ctl_power_t p = power();
 
-    pipos_ctl_power_key(&p, INPUT_PRESS, 0, hold);
+    pipos_ctl_power_key(&p, INPUT_SRC_GPIOX, INPUT_PRESS, 0, hold);
     CHECK_EQ(pipos_ctl_power_poll(&p, hold - 1, hold), PIPOS_CTL_POWER_NONE);
     CHECK_EQ(pipos_ctl_power_poll(&p, hold, hold), PIPOS_CTL_POWER_HALT);
     CHECK_EQ(pipos_ctl_power_poll(&p, hold + 10, hold), PIPOS_CTL_POWER_NONE);
-    CHECK_EQ(pipos_ctl_power_key(&p, INPUT_RELEASE, hold + 20, hold), PIPOS_CTL_POWER_NONE);
+    CHECK_EQ(pipos_ctl_power_key(&p, INPUT_SRC_GPIOX, INPUT_RELEASE, hold + 20, hold),
+             PIPOS_CTL_POWER_NONE);
 }
 
 TEST(power_halt)
@@ -714,25 +717,28 @@ TEST(power_hold_zero)
 {
     pipos_ctl_power_t p = power();
 
-    pipos_ctl_power_key(&p, INPUT_PRESS, 0, 0);
+    pipos_ctl_power_key(&p, INPUT_SRC_GPIOX, INPUT_PRESS, 0, 0);
     CHECK_EQ(pipos_ctl_power_poll(&p, 60000, 0), PIPOS_CTL_POWER_NONE);
-    CHECK_EQ(pipos_ctl_power_key(&p, INPUT_RELEASE, 60001, 0), PIPOS_CTL_POWER_CLICK);
+    CHECK_EQ(pipos_ctl_power_key(&p, INPUT_SRC_GPIOX, INPUT_RELEASE, 60001, 0),
+             PIPOS_CTL_POWER_CLICK);
 }
 
 TEST(power_release_taken_late)
 {
     pipos_ctl_power_t p = power();
 
-    pipos_ctl_power_key(&p, INPUT_PRESS, 0, 3000);
-    CHECK_EQ(pipos_ctl_power_key(&p, INPUT_RELEASE, 3000, 3000), PIPOS_CTL_POWER_NONE);
+    pipos_ctl_power_key(&p, INPUT_SRC_GPIOX, INPUT_PRESS, 0, 3000);
+    CHECK_EQ(pipos_ctl_power_key(&p, INPUT_SRC_GPIOX, INPUT_RELEASE, 3000, 3000),
+             PIPOS_CTL_POWER_NONE);
 }
 
 TEST(power_lost)
 {
     pipos_ctl_power_t p = power();
 
-    pipos_ctl_power_key(&p, INPUT_PRESS, 0, 3000);
-    CHECK_EQ(pipos_ctl_power_key(&p, INPUT_LOST, 100, 3000), PIPOS_CTL_POWER_NONE);
+    pipos_ctl_power_key(&p, INPUT_SRC_GPIOX, INPUT_PRESS, 0, 3000);
+    CHECK_EQ(pipos_ctl_power_key(&p, INPUT_SRC_GPIOX, INPUT_LOST, 100, 3000),
+             PIPOS_CTL_POWER_NONE);
     CHECK_EQ(pipos_ctl_power_poll(&p, 90000, 3000), PIPOS_CTL_POWER_NONE);
 }
 
@@ -740,6 +746,218 @@ TEST(power_hold_is_argument)
 {
     check_halt(1000);
     check_halt(10000);
+}
+
+/*
+ * The power button as one table, in the style of push_table. The press of
+ * a state is at T0, an input comes at T0 + 100, and the hold time is 1000.
+ * The library shows the button down in PS_DOWN and PS_FOUND. A press from
+ * a library source belongs to the expander, the owner source. The other
+ * source is the script port. PS_HELD is the development key for a hold.
+ */
+#define P_HOLD      1000u
+#define P_T1        (T0 + 100u)
+#define P_OWN       INPUT_SRC_GPIOX
+#define P_OTHER     INPUT_SRC_SCRIPT
+
+enum { PS_UP, PS_DOWN, PS_HELD, PS_FOUND, PS_COUNT };
+enum { PI_PRESS_OWN, PI_PRESS_OTHER, PI_RELEASE_OWN, PI_RELEASE_OTHER, PI_LOST_OWN,
+       PI_LOST_OTHER, PI_TAP, PI_HOLD, PI_TIME, PI_TIME_UP, PI_REPAIR_UP, PI_REPAIR_DOWN,
+       PI_RELEASE_LATE, PI_COUNT };
+
+static const int power_lib_down[PS_COUNT] = { 0, 1, 0, 1 };
+
+static pipos_ctl_power_t make_power(int s, uint32_t hold)
+{
+    pipos_ctl_power_t p = power();
+
+    if (s == PS_DOWN) {
+        pipos_ctl_power_key(&p, P_OWN, INPUT_PRESS, T0, hold);
+    } else if (s == PS_HELD) {
+        pipos_ctl_power_hold(&p, T0, hold);
+    } else if (s == PS_FOUND) {
+        pipos_ctl_power_repair(&p, 1, T0);
+    }
+    return p;
+}
+
+/* Feeds one input. Returns what the kernel acts on: none, a click or a halt. */
+static unsigned feed_power(pipos_ctl_power_t *p, int s, int in, uint32_t hold)
+{
+    switch (in) {
+    case PI_PRESS_OWN:
+        return pipos_ctl_power_key(p, P_OWN, INPUT_PRESS, P_T1, hold);
+    case PI_PRESS_OTHER:
+        return pipos_ctl_power_key(p, P_OTHER, INPUT_PRESS, P_T1, hold);
+    case PI_RELEASE_OWN:
+        return pipos_ctl_power_key(p, P_OWN, INPUT_RELEASE, P_T1, hold);
+    case PI_RELEASE_OTHER:
+        return pipos_ctl_power_key(p, P_OTHER, INPUT_RELEASE, P_T1, hold);
+    case PI_LOST_OWN:
+        return pipos_ctl_power_key(p, P_OWN, INPUT_LOST, P_T1, hold);
+    case PI_LOST_OTHER:
+        return pipos_ctl_power_key(p, P_OTHER, INPUT_LOST, P_T1, hold);
+    case PI_TAP:
+        return pipos_ctl_power_tap(p, P_T1);
+    case PI_HOLD:
+        return pipos_ctl_power_hold(p, P_T1, hold);
+    case PI_TIME:
+        return pipos_ctl_power_tick(p, power_lib_down[s], T0 + P_HOLD, hold);
+    case PI_TIME_UP:
+        return pipos_ctl_power_tick(p, 0, T0 + P_HOLD, hold);
+    case PI_REPAIR_UP:
+        pipos_ctl_power_repair(p, 0, P_T1);
+        return PIPOS_CTL_POWER_NONE;
+    case PI_REPAIR_DOWN:
+        pipos_ctl_power_repair(p, 1, P_T1);
+        return PIPOS_CTL_POWER_NONE;
+    default:
+        return pipos_ctl_power_key(p, P_OWN, INPUT_RELEASE, T0 + P_HOLD, hold);
+    }
+}
+
+#define P_NONE  PIPOS_CTL_POWER_NONE
+#define P_CLICK PIPOS_CTL_POWER_CLICK
+#define P_HALT  PIPOS_CTL_POWER_HALT
+
+/* The state after, as down, key_hold and the owner while down. */
+#define PW_UP           { 0, 0, 0 }
+#define PW_DOWN_BY(o)   { 1, 0, o }
+#define PW_DOWN         PW_DOWN_BY(P_OWN)
+#define PW_HELD         { 1, 1, PIPOS_CTL_OWNER_HOLD }
+#define PW_FOUND        { 1, 0, PIPOS_CTL_OWNER_FOUND }
+
+typedef struct power_cell {
+    unsigned result;
+    uint8_t next[3];
+} power_cell_t;
+
+static const power_cell_t power_table[PS_COUNT][PI_COUNT] = {
+    [PS_UP] = {
+        [PI_PRESS_OWN] = { P_NONE, PW_DOWN },
+        [PI_PRESS_OTHER] = { P_NONE, PW_DOWN_BY(P_OTHER) },
+        [PI_RELEASE_OWN] = { P_NONE, PW_UP },
+        [PI_RELEASE_OTHER] = { P_NONE, PW_UP },
+        [PI_LOST_OWN] = { P_NONE, PW_UP },
+        [PI_LOST_OTHER] = { P_NONE, PW_UP },
+        [PI_TAP] = { P_CLICK, PW_UP },
+        [PI_HOLD] = { P_NONE, PW_HELD },
+        [PI_TIME] = { P_NONE, PW_UP },
+        [PI_TIME_UP] = { P_NONE, PW_UP },
+        [PI_REPAIR_UP] = { P_NONE, PW_UP },
+        [PI_REPAIR_DOWN] = { P_NONE, PW_FOUND },
+        [PI_RELEASE_LATE] = { P_NONE, PW_UP },
+    },
+    [PS_DOWN] = {
+        [PI_PRESS_OWN] = { P_NONE, PW_DOWN },
+        [PI_PRESS_OTHER] = { P_NONE, PW_DOWN },
+        [PI_RELEASE_OWN] = { P_CLICK, PW_UP },
+        [PI_RELEASE_OTHER] = { P_NONE, PW_DOWN },
+        [PI_LOST_OWN] = { P_NONE, PW_UP },
+        [PI_LOST_OTHER] = { P_NONE, PW_DOWN },
+        [PI_TAP] = { P_NONE, PW_DOWN },
+        [PI_HOLD] = { P_NONE, PW_DOWN },
+        [PI_TIME] = { P_HALT, PW_UP },
+        [PI_TIME_UP] = { P_NONE, PW_DOWN },
+        [PI_REPAIR_UP] = { P_NONE, PW_UP },
+        [PI_REPAIR_DOWN] = { P_NONE, PW_DOWN },
+        [PI_RELEASE_LATE] = { P_NONE, PW_UP },
+    },
+    [PS_HELD] = {
+        [PI_PRESS_OWN] = { P_NONE, PW_HELD },
+        [PI_PRESS_OTHER] = { P_NONE, PW_HELD },
+        [PI_RELEASE_OWN] = { P_NONE, PW_HELD },
+        [PI_RELEASE_OTHER] = { P_NONE, PW_HELD },
+        [PI_LOST_OWN] = { P_NONE, PW_HELD },
+        [PI_LOST_OTHER] = { P_NONE, PW_HELD },
+        [PI_TAP] = { P_NONE, PW_HELD },
+        [PI_HOLD] = { P_NONE, PW_HELD },
+        [PI_TIME] = { P_HALT, PW_UP },
+        [PI_TIME_UP] = { P_HALT, PW_UP },
+        [PI_REPAIR_UP] = { P_NONE, PW_HELD },
+        [PI_REPAIR_DOWN] = { P_NONE, PW_HELD },
+        [PI_RELEASE_LATE] = { P_NONE, PW_HELD },
+    },
+    [PS_FOUND] = {
+        [PI_PRESS_OWN] = { P_NONE, PW_FOUND },
+        [PI_PRESS_OTHER] = { P_NONE, PW_FOUND },
+        [PI_RELEASE_OWN] = { P_CLICK, PW_UP },
+        [PI_RELEASE_OTHER] = { P_CLICK, PW_UP },
+        [PI_LOST_OWN] = { P_NONE, PW_UP },
+        [PI_LOST_OTHER] = { P_NONE, PW_UP },
+        [PI_TAP] = { P_NONE, PW_FOUND },
+        [PI_HOLD] = { P_NONE, PW_FOUND },
+        [PI_TIME] = { P_HALT, PW_UP },
+        [PI_TIME_UP] = { P_NONE, PW_FOUND },
+        [PI_REPAIR_UP] = { P_NONE, PW_UP },
+        [PI_REPAIR_DOWN] = { P_NONE, PW_FOUND },
+        [PI_RELEASE_LATE] = { P_NONE, PW_UP },
+    },
+};
+
+/* Checks one cell. The cell number leads each value, so a failure names its cell. */
+static void check_power_cell(unsigned table, int s, int in, const power_cell_t *c, uint32_t hold)
+{
+    pipos_ctl_power_t p = make_power(s, hold);
+    unsigned got = feed_power(&p, s, in, hold);
+    unsigned id = (table * 1000u + (unsigned)(s * 100 + in)) * 10000u;
+    unsigned st = p.down * 10u + (p.down ? p.key_hold : 0);
+    unsigned want = c->next[0] * 10u + c->next[1];
+
+    CHECK_EQ(id + got, id + c->result);
+    CHECK_EQ(id + st, id + want);
+    CHECK_EQ(id + (p.down ? p.owner : 0u), id + c->next[2]);
+}
+
+TEST(power_table)
+{
+    int s;
+    int in;
+
+    for (s = 0; s < PS_COUNT; s++) {
+        for (in = 0; in < PI_COUNT; in++) {
+            check_power_cell(1, s, in, &power_table[s][in], P_HOLD);
+        }
+    }
+}
+
+/* A hold time of 0: the time never halts, and the hold key is a click at once. */
+static const power_cell_t power_zero_table[PS_COUNT][PI_COUNT] = {
+    [PS_UP] = {
+        [PI_TIME] = { P_NONE, PW_UP },
+        [PI_TIME_UP] = { P_NONE, PW_UP },
+        [PI_HOLD] = { P_CLICK, PW_UP },
+        [PI_RELEASE_LATE] = { P_NONE, PW_UP },
+    },
+    [PS_DOWN] = {
+        [PI_TIME] = { P_NONE, PW_DOWN },
+        [PI_TIME_UP] = { P_NONE, PW_DOWN },
+        [PI_HOLD] = { P_NONE, PW_DOWN },
+        [PI_RELEASE_LATE] = { P_CLICK, PW_UP },
+    },
+    [PS_FOUND] = {
+        [PI_TIME] = { P_NONE, PW_FOUND },
+        [PI_TIME_UP] = { P_NONE, PW_FOUND },
+        [PI_HOLD] = { P_NONE, PW_FOUND },
+        [PI_RELEASE_LATE] = { P_CLICK, PW_UP },
+    },
+};
+
+TEST(power_zero_table)
+{
+    static const int states[] = { PS_UP, PS_DOWN, PS_FOUND };
+    static const int inputs[] = { PI_TIME, PI_TIME_UP, PI_HOLD, PI_RELEASE_LATE };
+    unsigned i;
+    unsigned j;
+
+    for (i = 0; i < sizeof(states) / sizeof(states[0]); i++) {
+        for (j = 0; j < sizeof(inputs) / sizeof(inputs[0]); j++) {
+            int s = states[i];
+            int in = inputs[j];
+
+            check_power_cell(2, s, in, &power_zero_table[s][in], 0);
+        }
+    }
 }
 
 TEST(wheel_net)

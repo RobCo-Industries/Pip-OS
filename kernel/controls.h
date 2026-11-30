@@ -154,23 +154,59 @@ int pipos_ctl_light_key(int32_t value);
 enum { PIPOS_CTL_POWER_NONE, PIPOS_CTL_POWER_CLICK, PIPOS_CTL_POWER_HALT };
 
 typedef struct pipos_ctl_power {
-    uint8_t down;
-    uint32_t press_ms;
+    uint8_t down;       /* a press is in progress */
+    uint8_t key_hold;   /* a development key holds it: see pipos_ctl_power_hold() */
+    uint8_t owner;      /* who started the press: an INPUT_SRC_* or a PIPOS_CTL_OWNER_* */
+    uint32_t press_ms;  /* the stamp of the press */
 } pipos_ctl_power_t;
 
 void pipos_ctl_power_init(pipos_ctl_power_t *p);
 
 /*
- * One key value of the power button. A release held power_hold_ms or more
+ * One key value of the power button from source. A press has one owner,
+ * as a press of the push has: a press while the button is down does
+ * nothing, and a release or a loss acts only from the owner, or from any
+ * source for a found press. A release is a click when power_hold_ms is 0
+ * or the press lasted less than it. A release held power_hold_ms or more
  * that no poll saw does nothing: the kernel cannot know how long the
  * button was down, and a halt cannot be undone. The spec has no rule for
  * it. INPUT_LOST ends the press with no click and no halt.
  */
-unsigned pipos_ctl_power_key(pipos_ctl_power_t *p, int32_t value, uint32_t t_ms,
+unsigned pipos_ctl_power_key(pipos_ctl_power_t *p, unsigned source, int32_t value, uint32_t t_ms,
                              uint32_t power_hold_ms);
+
+/* A development key for a click: CLICK, or nothing while the button is down. */
+unsigned pipos_ctl_power_tap(pipos_ctl_power_t *p, uint32_t t_ms);
+
+/*
+ * A development key for a hold. With a hold time of 0 it is a click at
+ * once. Else a press owned by PIPOS_CTL_OWNER_HOLD that library events
+ * never end: it ends in a halt, see pipos_ctl_power_tick(). Nothing while
+ * the button is down.
+ */
+unsigned pipos_ctl_power_hold(pipos_ctl_power_t *p, uint32_t t_ms, uint32_t power_hold_ms);
+
+/*
+ * The repairs, run when no event waits in the library's queue. lib_down
+ * is the library's held state of the button. A press down in the kernel,
+ * held by no development key and up in the library lost its release: it
+ * ends with no click and no halt. A button up in the kernel and down in
+ * the library lost its press: a press starts at t_ms, owned by
+ * PIPOS_CTL_OWNER_FOUND, and its hold counts from there.
+ */
+void pipos_ctl_power_repair(pipos_ctl_power_t *p, int lib_down, uint32_t t_ms);
 
 /* HALT once the button is held power_hold_ms, unless that is 0. */
 unsigned pipos_ctl_power_poll(pipos_ctl_power_t *p, uint32_t now_ms, uint32_t power_hold_ms);
+
+/*
+ * Time passed, after the waiting events and the repairs: as
+ * pipos_ctl_power_poll(). A button up in the library and held by no
+ * development key never halts by time: its release waits in the queue or
+ * was dropped.
+ */
+unsigned pipos_ctl_power_tick(pipos_ctl_power_t *p, int lib_down, uint32_t now_ms,
+                              uint32_t power_hold_ms);
 
 /* The net detents since the last look, then stores total in *seen. Wraps. */
 int32_t pipos_ctl_wheel_net(int32_t *seen, int32_t total);
