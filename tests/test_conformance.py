@@ -119,6 +119,8 @@ CHECKS = [
                     "launch_args_no_nul", "launch_args_99"]),
     ("holo_last_status", ["last_before_launch", "last_status", "last_error"]),
     ("holo_eject_event", ["eject_mask", "eject_ev_tape"]),
+    ("holo_open", ["hopen_program", "hopen_reads_file", "hopen_lower_case", "hopen_missing",
+                   "hopen_bad_name", "hopen_null", "hopen_ninth", "hopen_data_payload"]),
     ("none", ["unknown_number", "unknown_gap"]),
     *[part for btn, short in BUTTONS
       for part in (("wait_event", [btn]), ("read_buttons", [f"{short}_state", f"{short}_clear"]))],

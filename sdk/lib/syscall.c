@@ -290,3 +290,8 @@ int32_t pip_holo_eject_event(void)
 {
     return pip_syscall(PIP_SYS_HOLO_EJECT_EVENT, 0, 0, 0, 0);
 }
+
+int32_t pip_holo_open(const char *name)
+{
+    return pip_syscall(PIP_SYS_HOLO_OPEN, P(name), 0, 0, 0);
+}

@@ -25,6 +25,7 @@
 #include "pipos.h"
 #include "slot.h"
 #include "slot_backend.h"
+#include "storage.h"
 
 static const pipos_slot_backend_t *be;  /* NULL: slot off, ABI 1.3 behaviour */
 static pipos_slot_t slot;
@@ -116,6 +117,8 @@ static void act(pipos_slot_out_t o)
             continue;
         }
         case PIPOS_SLOT_DO_EJECT:
+            /* The tape's handles go dead before its volume is detached. */
+            pipos_storage_tape_gone();
             fs_eject(PIPOS_TAPE_VOLUME);
             be->detach();
             break;

@@ -406,6 +406,31 @@ TEST(seek_check)
     CHECK_EQ(pipos_seek_check(0xFFFFFFFFu, 100), -PIP_EINVAL);
 }
 
+TEST(tape_handles)
+{
+    CHECK_EQ(pipos_handle_tape_gone(0x07, 0x05, 0), 0x05u);
+    /* A tape bit of a handle that is not open stays out. */
+    CHECK_EQ(pipos_handle_tape_gone(0x01, 0x05, 0), 0x01u);
+    /* An earlier dead bit stays. */
+    CHECK_EQ(pipos_handle_tape_gone(0x07, 0x05, 0x08), 0x0Du);
+    /* A second call changes nothing. */
+    CHECK_EQ(pipos_handle_tape_gone(0x07, 0x05, 0x0D), 0x0Du);
+    /* No tape handle. */
+    CHECK_EQ(pipos_handle_tape_gone(0x07, 0, 0), 0u);
+}
+
+TEST(handle_live)
+{
+    CHECK_EQ(pipos_handle_live(0x01, 0, 1), -PIP_EBADF);
+    CHECK_EQ(pipos_handle_live(0x01, 0x02, 1), -PIP_EBADF);
+    CHECK_EQ(pipos_handle_live(0xFF, 0, -1), -PIP_EBADF);
+    CHECK_EQ(pipos_handle_live(0xFF, 0, 8), -PIP_EBADF);
+    CHECK_EQ(pipos_handle_live(0xFF, 0, 32), -PIP_EBADF);
+    CHECK_EQ(pipos_handle_live(0x03, 0, 0), 0);
+    CHECK_EQ(pipos_handle_live(0x03, 0x01, 0), -PIP_ENODEV);
+    CHECK_EQ(pipos_handle_live(0x03, 0x01, 1), 0);
+}
+
 TEST(dir_entry_skipped)
 {
     /* macOS side files and folders, by their long names. */

@@ -191,6 +191,7 @@ Include `<pipos/pip.h>` for everything, or the single headers in `sdk/include/pi
 | `0x61` | `holo_launch` | `pip_holo_launch()` |
 | `0x62` | `holo_last_status` | `pip_holo_last_status()` |
 | `0x63` | `holo_eject_event` | `pip_holo_eject_event()` |
+| `0x64` | `holo_open` | `pip_holo_open()` |
 
 `pip_syscall(nr, a0, a1, a2, a3)` makes any call by number. A number outside the table returns `-PIP_ENOSYS`.
 

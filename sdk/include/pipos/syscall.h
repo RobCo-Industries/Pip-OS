@@ -165,6 +165,12 @@ int32_t pip_holo_last_status(void);
  * clears. 0 from a holotape, with PIP_HW_TAPE clear, and before ABI 1.4.
  */
 int32_t pip_holo_eject_event(void);
+/*
+ * A read-only handle, 0 to 7, on the item `name`, at byte 0 of its file.
+ * Looks on the tape first, then on the boot card. A ROM and a program may
+ * call it. A handle on the tape returns -PIP_ENODEV once the tape left.
+ */
+int32_t pip_holo_open(const char *name);
 
 /* rect and set_clip with w and h apart: PIP_WH() packs them. */
 static inline int32_t pip_rect_xywh(int32_t x, int32_t y, uint32_t w, uint32_t h, uint32_t fill)

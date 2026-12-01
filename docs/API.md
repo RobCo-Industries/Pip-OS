@@ -4,7 +4,7 @@ A running image calls the kernel with `svc #0`. The call number goes in r7, the 
 
 [`sdk/include/pipos/abi.h`](../sdk/include/pipos/abi.h) holds the call numbers, the error codes, the structs and every limit. [`sdk/include/pipos/syscall.h`](../sdk/include/pipos/syscall.h) declares a `pip_<name>()` wrapper for every call, plus a raw `pip_syscall()`. They live in `libpip.a`. See [ROM_DEVELOPMENT.md](ROM_DEVELOPMENT.md).
 
-Pip-OS implements ABI 2.0, `PIP_ABI_VERSION` `0x00020000`. The SDK seals images with it. The loader checks only the major version, so an image sealed for 1.x is refused at load. A 1.x image meets the boot line `ROM(1) NOT LOADED: WRONG ABI VERSION`, or `-PIP_ENOEXEC` from `holo_launch` for a holotape, and never runs. It must be rebuilt for 2.0, see [Moving a ROM from ABI 1.x](ROM_DEVELOPMENT.md#moving-a-rom-from-abi-1x). The kernel serves all 57 calls of the spec's table. A number outside the table returns `-PIP_ENOSYS` (-38). The boot prints the served numbers in the `ev=syscalls` marker.
+Pip-OS implements ABI 2.0, `PIP_ABI_VERSION` `0x00020000`. The SDK seals images with it. The loader checks only the major version, so an image sealed for 1.x is refused at load. A 1.x image meets the boot line `ROM(1) NOT LOADED: WRONG ABI VERSION`, or `-PIP_ENOEXEC` from `holo_launch` for a holotape, and never runs. It must be rebuilt for 2.0, see [Moving a ROM from ABI 1.x](ROM_DEVELOPMENT.md#moving-a-rom-from-abi-1x). The kernel serves all 58 calls of the spec's table. A number outside the table returns `-PIP_ENOSYS` (-38). The boot prints the served numbers in the `ev=syscalls` marker.
 
 | Error | Value |
 |---|---|
@@ -304,10 +304,10 @@ The screen has one state: off, on or light, a white screen. It is on at boot. Th
 | `0x52` | `save_info` | `const char *name, uint32 *size` | 0, and the save's size in `*size` | `EINVAL`, `EFAULT`, `ENOENT`, `ERANGE`, `EIO` |
 | `0x53` | `save_delete` | `const char *name` | 0 | `EINVAL`, `EFAULT`, `ENOENT`, `EIO` |
 | `0x54` | `file_open` | `const char *path` | Handle 0 to 7 | `EINVAL`, `EFAULT`, `EPERM`, `ENOENT`, `ENOMEM`, `EIO` |
-| `0x55` | `file_read` | `int32 handle, void *buf, uint32 size` | Bytes read, 0 at the end | `EBADF`, `EFAULT`, `EIO` |
+| `0x55` | `file_read` | `int32 handle, void *buf, uint32 size` | Bytes read, 0 at the end | `EBADF`, `EFAULT`, `EIO`, `ENODEV` |
 | `0x56` | `file_close` | `int32 handle` | 0 | `EBADF` |
 | `0x57` | `dir_list` | `const char *path, pip_dirent_t *out, uint32 max, uint32 start` | Entries written, 0 past the end | `EINVAL`, `EFAULT`, `EPERM`, `ENOENT`, `EIO` |
-| `0x58` | `file_seek` | `int32 handle, uint32 offset` | 0 | `EBADF`, `EINVAL`, `EIO` |
+| `0x58` | `file_seek` | `int32 handle, uint32 offset` | 0 | `EBADF`, `EINVAL`, `EIO`, `ENODEV` |
 
 The name and path rules, the 64 KiB save limit and the read-only card rules are in the spec's [Save files](https://github.com/RobCo-Industries/RobCo-Core/blob/cfe925ff13f79bfd5718be1d034ddaa72cc3ca3a/docs/spec/PIPOS_ABI.md#save-files) and [Files](https://github.com/RobCo-Industries/RobCo-Core/blob/cfe925ff13f79bfd5718be1d034ddaa72cc3ca3a/docs/spec/PIPOS_ABI.md#files) sections. The work-file recovery is in RobCo-Core's [storage guide](https://github.com/RobCo-Industries/RobCo-Core/blob/cfe925ff13f79bfd5718be1d034ddaa72cc3ca3a/docs/guide/api/storage.md#whole-files).
 
@@ -329,6 +329,7 @@ The name and path rules, the 64 KiB save limit and the read-only card rules are 
 | `0x61` | `holo_launch` | `const char *name, const char *args` | The holotape's exit status, 0 to 255 | `EPERM`, `EINVAL`, `EFAULT`, `ENOENT`, `ENOEXEC`, `EIO`, `ENODEV` when the slot card of a running slot tape left, `ECANCELED` when the mode selector ended the tape |
 | `0x62` | `holo_last_status` | none | What the ROM's last `holo_launch` returned, `-PIP_ECANCELED` included | `ENOENT` before the first launch |
 | `0x63` | `holo_eject_event` | none | The ROM's `PIP_HOLO_EV_*` bits since its last call, then cleared. Bit 3, `PIP_HOLO_EV_AT_BOOT`, comes beside `INSERTED` or `BAD` for a tape that was in at boot. 0 for a holotape and with `PIP_HW_TAPE` clear. | none |
+| `0x64` | `holo_open` | `const char *name` | A read-only file handle, 0 to 7, at byte 0 of the item's file | `EFAULT`, `EINVAL`, `ENOENT`, `ENOEXEC`, `ENOMEM`, `EIO` |
 
 The listing, the launch steps, the name rules and what a holotape may touch are in the spec's [Holotapes](https://github.com/RobCo-Industries/RobCo-Core/blob/cfe925ff13f79bfd5718be1d034ddaa72cc3ca3a/docs/spec/PIPOS_ABI.md#holotapes) and [Sandbox](https://github.com/RobCo-Industries/RobCo-Core/blob/cfe925ff13f79bfd5718be1d034ddaa72cc3ca3a/docs/spec/PIPOS_ABI.md#sandbox) sections. [ROM_DEVELOPMENT.md](ROM_DEVELOPMENT.md#writing-a-holotape) shows how to build one.
 
@@ -365,7 +366,7 @@ ABI 1.4 adds a second place for tapes: the root folder of the card in the holota
 - `holo_eject_event` returns `PIP_HOLO_EV_INSERTED`, `PIP_HOLO_EV_REMOVED`, `PIP_HOLO_EV_BAD` and `PIP_HOLO_EV_AT_BOOT`. The fourth bit comes once, beside `INSERTED` or `BAD`, in the report of a tape that was in when Pip-OS started. A tape that comes in later never has it. Each change also queues `PIP_EV_TAPE` for the ROM, never for a holotape.
 - Slot work runs inside `sleep_ms`, `poll_event`, `wait_event`, `read_buttons`, `read_dial`, `file_read`, `holo_enumerate` and `holo_eject_event`.
 - A card attaches in small steps, one per pass of that work, so these calls return at their usual pace while it attaches. Until `INSERTED`, the slot is settling: no slot tape is listed or launched and no bit is set. A slow card only takes longer to report. See [ARCHITECTURE.md](ARCHITECTURE.md#the-stepped-attach).
-- `file_open`, `dir_list` and the save calls never reach the slot card.
+- `file_open`, `dir_list` and the save calls never reach the slot card. `holo_open` is the one call that opens a file there.
 - A folder named like a tape, such as `SLOT.HTP`, in the root of the slot card counts as missing, as on the boot card. `holo_enumerate` skips it and it shadows nothing, and `holo_launch` looks on the boot card next.
 
 ## Limits

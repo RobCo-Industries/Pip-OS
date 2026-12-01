@@ -136,6 +136,7 @@ _Static_assert(0, PIP_ABI_STR(target ABI PIPOS_ABI_TARGET is above the ABI of th
 #define PIP_SYS_HOLO_LAUNCH             0x61
 #define PIP_SYS_HOLO_LAST_STATUS        0x62
 #define PIP_SYS_HOLO_EJECT_EVENT        0x63
+#define PIP_SYS_HOLO_OPEN               0x64  /* ABI 2.0 */
 
 #define PIP_SYSCALLS(X) \
     X(DRAW_LINE, draw_line) \
@@ -194,10 +195,11 @@ _Static_assert(0, PIP_ABI_STR(target ABI PIPOS_ABI_TARGET is above the ABI of th
     X(HOLO_ENUMERATE, holo_enumerate) \
     X(HOLO_LAUNCH, holo_launch) \
     X(HOLO_LAST_STATUS, holo_last_status) \
-    X(HOLO_EJECT_EVENT, holo_eject_event)
+    X(HOLO_EJECT_EVENT, holo_eject_event) \
+    X(HOLO_OPEN, holo_open)
 
 /* Number of calls in the table. */
-#define PIP_SYSCALL_COUNT           57
+#define PIP_SYSCALL_COUNT           58
 /* Every number is below this. */
 #define PIP_SYS_NR_LIMIT            0x80
 

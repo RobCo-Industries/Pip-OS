@@ -177,6 +177,8 @@ TEST(owner_map_follows_the_layout)
     CHECK_EQ(PIPOS_SYS_OWNER(0x59), -1);
     CHECK_EQ(PIPOS_SYS_OWNER(0x60), PIPOS_GROUP_HOLO);
     CHECK_EQ(PIPOS_SYS_OWNER(0x63), PIPOS_GROUP_HOLO);
+    CHECK_EQ(PIPOS_SYS_OWNER(0x64), PIPOS_GROUP_HOLO);
+    CHECK_EQ(PIPOS_SYS_OWNER(0x65), -1);
 }
 
 /* ---- pointer helpers over a fake memory map ---------------------------- */

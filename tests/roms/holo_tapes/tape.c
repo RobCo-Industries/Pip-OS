@@ -52,6 +52,14 @@
  *               event and checks that it is PIP_SYSEV_SCREEN with the
  *               state S, and that power with op 2 returns -PIP_EPERM.
  *               Returns 0.
+ *   items       the item calls of ABI 2.0 from a program: the ROM's handles
+ *               do not work for it, it opens ITEM.HTP on its own handle 0,
+ *               seeks to 0x140 and reads one byte. Returns the failures and
+ *               leaves its handle open.
+ *   itemwait    opens ITEM.HTP and logs ev=tape_item rc=<handle>. Then
+ *               every 20 ms it seeks to 0x140 and reads one byte. The first
+ *               error ends it with that error as a positive number, 41 for
+ *               -PIP_ENODEV. After 30 s with no error it returns 250.
  *
  * Checks print "@RC stage=testrom ev=tcheck name=<name> ok=<0|1>", apart
  * from the ROM's ev=check lines. Faults print "ev=tfault pc=<hex>" first.
@@ -393,6 +401,44 @@ static int screen(const char *state)
     return 0;
 }
 
+static int items(void)
+{
+    uint8_t b = 0;
+
+    tcheck("it_rom_handle", pip_file_seek(1, 0) == -PIP_EBADF &&
+           pip_file_read(1, &b, 1) == -PIP_EBADF);
+    tcheck("it_open", pip_holo_open("ITEM.HTP") == 0);
+    tcheck("it_seek", pip_file_seek(0, 0x140) == 0);
+    tcheck("it_read", pip_file_read(0, &b, 1) == 1 && b == 3);
+    return failures;
+}
+
+static int itemwait(void)
+{
+    char line[64];
+    int32_t h = pip_holo_open("ITEM.HTP");
+    int32_t end = pip_ticks_ms() + 30000;
+    uint8_t b;
+    int32_t rc;
+
+    pip_snprintf(line, sizeof(line), "@RC stage=testrom ev=tape_item rc=%d\n", (int)h);
+    pip_log(line);
+    if (h < 0) {
+        return (int)-h;
+    }
+    while (pip_ticks_ms() - end < 0) {
+        rc = pip_file_seek(h, 0x140);
+        if (rc == 0) {
+            rc = pip_file_read(h, &b, 1);
+        }
+        if (rc < 0) {
+            return (int)-rc;
+        }
+        pip_sleep_ms(20);
+    }
+    return 250;
+}
+
 int pip_main(const pipos_startup_t *startup)
 {
     const char *a = startup->args;
@@ -499,6 +545,12 @@ int pip_main(const pipos_startup_t *startup)
     }
     if (starts(a, "eject")) {
         return pip_holo_eject_event();
+    }
+    if (starts(a, "items")) {
+        return items();
+    }
+    if (starts(a, "itemwait")) {
+        return itemwait();
     }
     if (starts(a, "undef")) {
         say_fault((uint32_t)(uintptr_t)fault_insn);

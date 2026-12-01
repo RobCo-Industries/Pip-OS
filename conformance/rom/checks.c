@@ -926,6 +926,61 @@ void check_holo_eject_event(void)
     ck_eq("eject_ev_tape", PIP_EV_TAPE, 3);
 }
 
+void check_holo_open(void)
+{
+    static uint8_t head[0x140], a[512], b[512];
+    int32_t h[PIP_FILES_MAX], extra, i, opened = 0;
+    int32_t item, tape;
+    uint32_t off = 0, len = 0, done = 0;
+    int same;
+
+    item = pip_holo_open(TAPE_FILE);
+    ck_eq("hopen_program", item, 0);
+    ck("hopen_reads_file", pip_file_read(item, head, 0x28) == 0x28 &&
+       memcmp(head + 0x20, "ROBCO78", 8) == 0);
+    pip_file_close(item);
+    ck_eq("hopen_lower_case", pip_holo_open("conftape.htp"), 0);
+    pip_file_close(0);
+    ck_eq("hopen_missing", pip_holo_open("NOTAPE.HTP"), -PIP_ENOENT);
+    ck_eq("hopen_bad_name", pip_holo_open("A B.HTP"), -PIP_EINVAL);
+    ck_eq("hopen_null", pip_holo_open(PTR(0)), -PIP_EFAULT);
+    for (i = 0; i < PIP_FILES_MAX; i++) {
+        h[i] = pip_holo_open(TAPE_FILE);
+        opened += h[i] == i;
+    }
+    extra = pip_holo_open(TAPE_FILE);
+    ck_res("hopen_ninth", opened == PIP_FILES_MAX && extra == -PIP_ENOMEM ? R_PASS : R_FAIL, 1,
+           extra, -PIP_ENOMEM);
+    for (i = 0; i < PIP_FILES_MAX; i++) {
+        if (h[i] >= 0) {
+            pip_file_close(h[i]);
+        }
+    }
+    /* The data item: its payload is the tape file, byte for byte. */
+    if (holo_file_size(DATA_FILE) < 0) {
+        ck_res("hopen_data_payload", R_ABSENT, 0, 0, 0);
+        return;
+    }
+    item = pip_holo_open(DATA_FILE);
+    tape = pip_file_open(TAPE_PATH);
+    if (item >= 0 && pip_file_read(item, head, sizeof(head)) == (int32_t)sizeof(head)) {
+        memcpy(&off, head + 0x120, 4);
+        memcpy(&len, head + 0x124, 4);
+    }
+    same = item >= 0 && tape >= 0 && len > 0 && len == (uint32_t)tape_size() &&
+           pip_file_seek(item, off) == 0;
+    while (same && done < len) {
+        uint32_t want = len - done < sizeof(a) ? len - done : (uint32_t)sizeof(a);
+
+        same = pip_file_read(item, a, want) == (int32_t)want &&
+               pip_file_read(tape, b, want) == (int32_t)want && memcmp(a, b, want) == 0;
+        done += want;
+    }
+    ck_res("hopen_data_payload", same ? R_PASS : R_FAIL, 1, (int32_t)done, (int32_t)len);
+    pip_file_close(item);
+    pip_file_close(tape);
+}
+
 /* ---- the rest ---------------------------------------------------------- */
 
 void check_unknown(void)

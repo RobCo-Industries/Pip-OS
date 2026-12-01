@@ -1,6 +1,6 @@
 /*
- * The holotapes group: holo_enumerate, holo_launch, holo_last_status and
- * holo_eject_event (0x60-0x63). See docs/API.md.
+ * The holotapes group: holo_enumerate, holo_launch, holo_last_status,
+ * holo_eject_event and holo_open (0x60-0x64). See docs/API.md.
  *
  * holo_launch runs the holotape as an inner user task (umode.h depth 2)
  * inside the ROM's system call, through the same pipos_image_run() as
@@ -341,11 +341,43 @@ static int32_t run_tape(const char *folder, const char *name, const char *args, 
     return result;
 }
 
+/*
+ * Finds `name` where holo_launch and holo_open look: on the tape first,
+ * while its volume is mounted, then on the boot card. 0 with *folder set
+ * and st holding the entry, or the call's error.
+ */
+static int32_t locate(const char *name, const char **folder)
+{
+    int32_t rc;
+
+    if (pipos_slot_mounted_now()) {
+        rc = find_tape(TAPE_DIR, name);
+        if (rc == 0) {
+            *folder = TAPE_DIR;
+            return 0;
+        }
+        if (rc < 0) {
+            /* BAD with the card in: -PIP_EIO. A pull: REMOVED and -PIP_ENOENT. No boot card try. */
+            return pipos_slot_read_error() ? -PIP_EIO : -PIP_ENOENT;
+        }
+    }
+    rc = find_tape(HOLO_DIR, name);
+    if (rc < 0) {
+        return pipos_storage_errno(rc);
+    }
+    if (rc != 0) {
+        return -PIP_ENOENT;
+    }
+    *folder = HOLO_DIR;
+    return 0;
+}
+
 static int32_t launch(const pipos_sys_ctx_t *ctx, uint32_t uname, uint32_t uargs)
 {
     char raw[PIPOS_HOLO_NAME_SIZE];
     char name[PIPOS_HOLO_NAME_SIZE];
     char args[PIP_ARGS_SIZE];
+    const char *folder = HOLO_DIR;
     long len;
     int32_t rc;
 
@@ -362,22 +394,8 @@ static int32_t launch(const pipos_sys_ctx_t *ctx, uint32_t uname, uint32_t uargs
     if (rc != 0) {
         return rc;
     }
-    /* The slot card first, while its volume is mounted. */
-    if (pipos_slot_mounted_now()) {
-        rc = find_tape(TAPE_DIR, name);
-        if (rc == 0) {
-            return run_tape(TAPE_DIR, name, args, st.size);
-        }
-        if (rc < 0) {
-            /* BAD with the card in: -PIP_EIO. A pull: REMOVED and -PIP_ENOENT. No boot card try. */
-            return pipos_slot_read_error() ? -PIP_EIO : -PIP_ENOENT;
-        }
-    }
-    rc = find_tape(HOLO_DIR, name);
-    if (rc < 0) {
-        return pipos_storage_errno(rc);
-    }
-    return rc != 0 ? -PIP_ENOENT : run_tape(HOLO_DIR, name, args, st.size);
+    rc = locate(name, &folder);
+    return rc != 0 ? rc : run_tape(folder, name, args, st.size);
 }
 
 static int32_t sys_holo_launch(const pipos_sys_ctx_t *ctx, uint32_t uname, uint32_t uargs,
@@ -409,11 +427,60 @@ static int32_t sys_holo_eject_event(const pipos_sys_ctx_t *ctx, uint32_t a0, uin
     return (int32_t)pipos_slot_take_bits(ctx->kind == PIP_KIND_ROM);
 }
 
+/*
+ * holo_open: opens an item for reading, where holo_launch looks for it.
+ * The file must be one holo_enumerate lists: steps 1 to 3 on its head. No
+ * CRC check and no look at the kind, so a program and an unknown kind open.
+ */
+static int32_t sys_holo_open(const pipos_sys_ctx_t *ctx, uint32_t uname, uint32_t a1,
+                             uint32_t a2, uint32_t a3)
+{
+    char raw[PIPOS_HOLO_NAME_SIZE];
+    char name[PIPOS_HOLO_NAME_SIZE];
+    char path[PATH_SIZE];
+    const char *folder = HOLO_DIR;
+    long len = pipos_user_str(ctx, raw, uname, sizeof(raw));
+    int from_slot;
+    int32_t rc;
+    int hrc;
+
+    (void)a1, (void)a2, (void)a3;
+    if (len < 0) {
+        return (int32_t)len;
+    }
+    rc = pipos_holo_name(raw, name);
+    if (rc == 0) {
+        rc = locate(name, &folder);
+    }
+    if (rc != 0) {
+        return rc;
+    }
+    from_slot = folder[0] == TAPE_DIR[0];
+    hrc = read_head(folder, name);
+    if (hrc < 0) {
+        /* The file was there: a failed read is the card's. */
+        if (from_slot) {
+            (void)pipos_slot_read_error();
+        }
+        return pipos_storage_errno(hrc);
+    }
+    if (hrc != 1 || !pipos_holo_listed(head, sizeof(head), st.size)) {
+        return -PIP_ENOEXEC;
+    }
+    holo_path(path, folder, name);
+    rc = pipos_storage_open(ctx->kind, path, from_slot);
+    if (rc < 0 && rc != -PIP_ENOMEM && from_slot) {
+        (void)pipos_slot_read_error();
+    }
+    return rc;
+}
+
 static const pipos_sys_entry_t holo_calls[] = {
     PIPOS_SYS_ENTRY(HOLO, HOLO_ENUMERATE, sys_holo_enumerate),
     PIPOS_SYS_ENTRY(HOLO, HOLO_LAUNCH, sys_holo_launch),
     PIPOS_SYS_ENTRY(HOLO, HOLO_LAST_STATUS, sys_holo_last_status),
     PIPOS_SYS_ENTRY(HOLO, HOLO_EJECT_EVENT, sys_holo_eject_event),
+    PIPOS_SYS_ENTRY(HOLO, HOLO_OPEN, sys_holo_open),
 };
 
 const pipos_sys_table_t pipos_holo_table = PIPOS_SYS_TABLE(HOLO, "holo", holo_calls);

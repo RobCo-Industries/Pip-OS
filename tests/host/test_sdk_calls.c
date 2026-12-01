@@ -169,6 +169,8 @@ TEST(wrappers_pass_number_and_arguments)
     CHECK_CALL(PIP_SYS_HOLO_LAST_STATUS, 0, 0, 0, 0);
     CHECK_EQ(pip_holo_eject_event(), RET);
     CHECK_CALL(PIP_SYS_HOLO_EJECT_EVENT, 0, 0, 0, 0);
+    CHECK_EQ(pip_holo_open((const char *)(uintptr_t)0x111), RET);
+    CHECK_CALL(PIP_SYS_HOLO_OPEN, 0x111, 0, 0, 0);
     CHECK_EQ(calls, PIP_SYSCALL_COUNT - 1);
 }
 

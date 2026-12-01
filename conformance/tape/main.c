@@ -118,6 +118,8 @@ static int check(const pipos_startup_t *su, uint32_t rom_text)
     const uint32_t heap = 0x01800000u, top = 0x02000000u;
     pip_mem_info_t mi;
     pip_sys_info_t si;
+    uint8_t magic[8];
+    int32_t h;
 
     tcheck("entry_kind", su->kind == PIP_KIND_HOLOTAPE);
     tcheck("entry_size", su->size == sizeof(pipos_startup_t));
@@ -145,6 +147,12 @@ static int check(const pipos_startup_t *su, uint32_t rom_text)
     tcheck("set_time_eperm", pip_set_time(1700000000u) == -PIP_EPERM);
     tcheck("sys_info", pip_sys_info(&si) == 0 && si.abi_version == PIP_ABI_VERSION);
     check_sound();
+    /* A program may open an item and seek in it. */
+    h = pip_holo_open("CONFTAPE.HTP");
+    tcheck("holo_open", h == 0);
+    tcheck("file_seek", pip_file_seek(h, 0x20) == 0 && pip_file_read(h, magic, 8) == 8 &&
+           memcmp(magic, "ROBCO78", 8) == 0);
+    pip_file_close(h);
     return failures ? 100 + failures : TAPE_OK;
 }
 
