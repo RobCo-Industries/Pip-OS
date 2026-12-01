@@ -57,7 +57,7 @@ _Static_assert(0, PIP_ABI_STR(target ABI PIPOS_ABI_TARGET is above the ABI of th
 
 /* Error codes. A call returns the negative value. */
 #define PIP_EPERM       1   /* not allowed for this caller */
-#define PIP_ENOENT      2   /* file, save or holotape not found */
+#define PIP_ENOENT      2   /* file, save or item not found */
 #define PIP_EIO         5   /* SD card or device error */
 #define PIP_EBADF       9   /* bad file handle */
 #define PIP_ENOMEM      12  /* out of memory or handles */
@@ -68,7 +68,7 @@ _Static_assert(0, PIP_ABI_STR(target ABI PIPOS_ABI_TARGET is above the ABI of th
 #define PIP_ENOSPC      28  /* card full */
 #define PIP_ERANGE      34  /* value out of range */
 #define PIP_ENOSYS      38  /* unknown syscall */
-#define PIP_ENOEXEC     40  /* holotape failed validation */
+#define PIP_ENOEXEC     40  /* the item failed validation */
 #define PIP_ENODEV      41  /* hardware not present or removed */
 #define PIP_ETIMEDOUT   42  /* wait timed out */
 #define PIP_ECANCELED   43  /* the mode selector ended the holotape, since ABI 2.0 */
@@ -330,7 +330,10 @@ _Static_assert(0, PIP_ABI_STR(target ABI PIPOS_ABI_TARGET is above the ABI of th
 #define PIP_HOLO_ENUM_MAX   32          /* holo_enumerate max */
 #define PIP_HOLO_GAME       0           /* pip_holo_info_t.subtype */
 #define PIP_HOLO_UTILITY    1
-#define PIP_HOLO_DATA       2
+#define PIP_HOLO_DATA       2           /* program data: a data item that a program opens */
+#define PIP_HOLO_AUDIO      3           /* an audio item, since ABI 2.0 */
+#define PIP_HOLO_TEXT       4           /* a text item, since ABI 2.0 */
+#define PIP_HOLO_LABEL      5           /* the label of a tape, since ABI 2.0 */
 #define PIP_HOLO_SLOT       (1u << 0)   /* pip_holo_info_t.flags: on the slot card, since ABI 1.4 */
 /* holo_eject_event bits, since ABI 1.4 */
 #define PIP_HOLO_EV_INSERTED (1u << 0)  /* a card came in and its volume is mounted */
@@ -464,7 +467,7 @@ PIP_ABI_AT(pip_dirent_t, size, 0x10);
 /* holo_enumerate */
 typedef struct __attribute__((packed)) pip_holo_info {
     char     file[PIP_NAME83_SIZE]; /* 8.3 file name, for holo_launch */
-    uint8_t  subtype;       /* PIP_HOLO_GAME, _UTILITY or _DATA */
+    uint8_t  subtype;       /* the kind: a PIP_HOLO_* value, or a later kind */
     uint16_t flags;         /* PIP_HOLO_*, since ABI 1.4. 0 before. */
     uint32_t size;          /* file size in bytes */
     uint32_t image_version;

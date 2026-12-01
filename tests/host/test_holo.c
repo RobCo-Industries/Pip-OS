@@ -133,6 +133,68 @@ TEST(listing_checks)
     CHECK(!pipos_holo_listed(b, sizeof(b), 0x400));
 }
 
+/* The head of a data item of `kind`: load_addr 0, mem_size equal to file_size. */
+static void make_item_head(uint8_t *b, uint32_t kind, uint32_t file_size)
+{
+    make_head(b, file_size);
+    set32(b, 0x30, 0);
+    set32(b, 0x48, kind);
+}
+
+TEST(kinds_match_the_library)
+{
+    CHECK_EQ(PIP_HOLO_GAME, RIMG_HOLO_GAME);
+    CHECK_EQ(PIP_HOLO_UTILITY, RIMG_HOLO_UTILITY);
+    CHECK_EQ(PIP_HOLO_DATA, RIMG_HOLO_DATA);
+    CHECK_EQ(PIP_HOLO_AUDIO, RIMG_HOLO_AUDIO);
+    CHECK_EQ(PIP_HOLO_TEXT, RIMG_HOLO_TEXT);
+    CHECK_EQ(PIP_HOLO_LABEL, RIMG_HOLO_LABEL);
+}
+
+TEST(program_kinds)
+{
+    static const uint32_t not_run[] = { 2, 3, 4, 5, 6, 9, 255, 256, 0xFFFFFFFFu };
+    unsigned i;
+
+    CHECK_EQ(pipos_holo_program(0), 1);
+    CHECK_EQ(pipos_holo_program(1), 1);
+    for (i = 0; i < sizeof(not_run) / sizeof(not_run[0]); i++) {
+        CHECK_EQ(pipos_holo_program(not_run[i]), 0);
+    }
+}
+
+TEST(data_items_are_listed)
+{
+    static const uint32_t kinds[] = { 2, 3, 4, 5, 9, 255 };
+    uint8_t b[PIPOS_HOLO_HEAD];
+    pip_holo_info_t info;
+    unsigned i;
+
+    for (i = 0; i < sizeof(kinds) / sizeof(kinds[0]); i++) {
+        make_item_head(b, kinds[i], 0x400);
+        CHECK(pipos_holo_listed(b, sizeof(b), 0x400));
+        pipos_holo_info_fill(&info, "ITEM.HTP", 0x400, b);
+        CHECK_EQ(info.subtype, kinds[i]);
+    }
+    /* Step 3 asks a data item for 0x140 bytes, an unknown kind for 0x120. */
+    make_item_head(b, 3, 0x13F);
+    CHECK(!pipos_holo_listed(b, sizeof(b), 0x13F));
+    make_item_head(b, 9, 0x13F);
+    CHECK(pipos_holo_listed(b, sizeof(b), 0x13F));
+    make_item_head(b, 3, 0x80000000u);
+    CHECK(!pipos_holo_listed(b, sizeof(b), 0x80000000u));
+}
+
+TEST(kind_256_is_not_listed)
+{
+    uint8_t b[PIPOS_HOLO_HEAD];
+
+    make_item_head(b, 256, 0x400);
+    CHECK(!pipos_holo_listed(b, sizeof(b), 0x400));
+    make_item_head(b, 0x00010003, 0x400);
+    CHECK(!pipos_holo_listed(b, sizeof(b), 0x400));
+}
+
 TEST(info_fill)
 {
     uint8_t b[PIPOS_HOLO_HEAD];

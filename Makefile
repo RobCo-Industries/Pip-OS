@@ -246,7 +246,7 @@ $(EXAMPLE_TAPE): example-tape
 # ---- Conformance ROM ------------------------------------------------------
 
 # conformance/: a ROM that runs every system call and shows a PASS/FAIL
-# table, its companion holotape, and a data holotape made from it.
+# table, its companion holotape, and a data item whose payload is that tape.
 # `make conformance-card` writes build/conformance.img through sdimage,
 # so build/sd.img is the same card afterwards. See docs/TESTING.md.
 CONF_BUILD   = $(abspath $(BUILD))/conformance
@@ -262,7 +262,8 @@ all: conformance
 conformance:
 	$(MAKE) --no-print-directory -C conformance/rom BUILD=$(CONF_BUILD)/rom
 	$(MAKE) --no-print-directory -C conformance/tape BUILD=$(CONF_BUILD)/tape
-	$(PYTHON) conformance/mkdata.py $(CONF_TAPE) $(CONF_DATA)
+	$(PYTHON) $(ROBCO_CORE)/tools/rimg.py data $(CONF_TAPE) -o $(CONF_DATA) --kind data \
+	    --name CONFDATA --title "Conformance data"
 
 conformance-card: conformance $(BUILD)/$(IMAGE).img
 	$(MAKE) --no-print-directory sdimage SDIMAGE_FILES="$(CONF_FILES)"

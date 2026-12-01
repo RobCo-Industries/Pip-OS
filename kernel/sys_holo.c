@@ -291,6 +291,16 @@ static int32_t run_tape(const char *folder, const char *name, const char *args, 
         }
         return pipos_holo_load_errno(rc, size);
     }
+    /*
+     * Pip-OS runs programs only, whatever the loader let through. The loader
+     * refuses every other kind first, so only the host test of
+     * pipos_holo_program() reaches this check.
+     */
+    if (!pipos_holo_program(res.hdr->subtype)) {
+        k_printf("@RC stage=" PIPOS_STAGE " ev=holo_error code=%s name=%s\n",
+                 rimg_strerror(RIMG_E_BOUNDS), name);
+        return -PIP_ENOEXEC;
+    }
     pipos_startup_holo((pipos_startup_t *)(uintptr_t)PIPOS_HOLO_STARTUP, args);
     k_snprintf(start, sizeof(start), "ev=holo_start name=%s", name);
     im.kind = PIP_KIND_HOLOTAPE;
