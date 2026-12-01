@@ -15,10 +15,15 @@ static pipos_slot_out_t out(unsigned action, uint32_t bits)
 /* Moves to `state` and records the bits of the change for the ROM. */
 static pipos_slot_out_t go(pipos_slot_t *s, unsigned state, unsigned action, uint32_t bits)
 {
+    /* The one report of a card that was in at boot. */
+    if (s->boot_card && (bits & (PIP_HOLO_EV_INSERTED | PIP_HOLO_EV_BAD)) != 0) {
+        bits |= PIP_HOLO_EV_AT_BOOT;
+    }
     s->state = state;
     s->pending |= bits;
     if (state != PIPOS_SLOT_SETTLING) {
         s->attaching = 0;
+        s->boot_card = 0;
     }
     return out(action, bits);
 }
@@ -28,10 +33,20 @@ void pipos_slot_reset(pipos_slot_t *s)
     s->state = PIPOS_SLOT_EMPTY;
     s->pending = 0;
     s->attaching = 0;
+    s->boot_card = 0;
+}
+
+void pipos_slot_boot(pipos_slot_t *s, int card)
+{
+    s->boot_card = card != 0;
 }
 
 pipos_slot_out_t pipos_slot_tick(pipos_slot_t *s, int card, int present)
 {
+    /* A card that left, at whatever step, is no longer the card of the boot. */
+    if (!card) {
+        s->boot_card = 0;
+    }
     switch (s->state) {
     case PIPOS_SLOT_EMPTY:
         return card ? go(s, PIPOS_SLOT_SETTLING, PIPOS_SLOT_DO_NOTHING, 0)

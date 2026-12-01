@@ -57,6 +57,8 @@ void pipos_slot_start(int on)
     rc = b->init();
     if (rc == 0) {
         be = b;
+        /* A card that is in now was in when Pip-OS started. */
+        pipos_slot_boot(&slot, b->card());
     }
     k_printf("@RC stage=" PIPOS_STAGE " ev=holo_slot backend=%s rc=%d\n", b->name, rc);
 }

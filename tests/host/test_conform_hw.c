@@ -78,6 +78,9 @@ TEST(eject_mask)
     CHECK_EQ(conform_eject_mask_ok(0, 0), 1);
     CHECK_EQ(conform_eject_mask_ok(1, 0), 0);
     CHECK_EQ(conform_eject_mask_ok(7, PIP_HW_TAPE), 1);
-    CHECK_EQ(conform_eject_mask_ok(8, PIP_HW_TAPE), 0);
+    CHECK_EQ(conform_eject_mask_ok(8, PIP_HW_TAPE), 1);
+    CHECK_EQ(conform_eject_mask_ok(9, PIP_HW_TAPE), 1);
+    CHECK_EQ(conform_eject_mask_ok(16, PIP_HW_TAPE), 0);
+    CHECK_EQ(conform_eject_mask_ok(8, 0), 0);
     CHECK_EQ(conform_eject_mask_ok(-1, PIP_HW_TAPE), 0);
 }

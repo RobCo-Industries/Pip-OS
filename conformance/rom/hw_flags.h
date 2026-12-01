@@ -74,11 +74,12 @@ static inline int conform_holo_flags_ok(uint16_t flags, uint32_t hw_flags)
 
 /*
  * holo_eject_event, ABI 1.4: 0 with PIP_HW_TAPE clear, else only the
- * PIP_HOLO_EV_* bits.
+ * PIP_HOLO_EV_* bits. Bit 3, PIP_HOLO_EV_AT_BOOT, is of ABI 2.0.
  */
 static inline int conform_eject_mask_ok(int32_t mask, uint32_t hw_flags)
 {
-    uint32_t all = PIP_HOLO_EV_INSERTED | PIP_HOLO_EV_REMOVED | PIP_HOLO_EV_BAD;
+    uint32_t all = PIP_HOLO_EV_INSERTED | PIP_HOLO_EV_REMOVED | PIP_HOLO_EV_BAD |
+                   PIP_HOLO_EV_AT_BOOT;
 
     if ((hw_flags & PIP_HW_TAPE) == 0) {
         return mask == 0;

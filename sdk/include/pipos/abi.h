@@ -335,10 +335,11 @@ _Static_assert(0, PIP_ABI_STR(target ABI PIPOS_ABI_TARGET is above the ABI of th
 #define PIP_HOLO_TEXT       4           /* a text item, since ABI 2.0 */
 #define PIP_HOLO_LABEL      5           /* the label of a tape, since ABI 2.0 */
 #define PIP_HOLO_SLOT       (1u << 0)   /* pip_holo_info_t.flags: on the slot card, since ABI 1.4 */
-/* holo_eject_event bits, since ABI 1.4 */
+/* holo_eject_event bits, since ABI 1.4. Bit 3 since ABI 2.0. */
 #define PIP_HOLO_EV_INSERTED (1u << 0)  /* a card came in and its volume is mounted */
 #define PIP_HOLO_EV_REMOVED (1u << 1)   /* the card left */
 #define PIP_HOLO_EV_BAD     (1u << 2)   /* the card in the slot cannot be used */
+#define PIP_HOLO_EV_AT_BOOT (1u << 3)   /* beside INSERTED or BAD: the card was in at boot, since ABI 2.0 */
 #define PIP_ARGS_MAX        99          /* holo_launch args: bytes before the NUL */
 #define PIP_ARGS_SIZE       100         /* pipos_startup_t.args */
 #define PIP_EXIT_STATUS_MAX 255

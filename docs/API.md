@@ -113,7 +113,7 @@ The queue, the event layout and the time stamps are in the spec's [Input](https:
 | The list push | `PIP_EV_BUTTON`, `code` 0, `PIP_BTN_PUSH`: press, then release and click, or press, long push and release |
 | One turn of a knob | `PIP_EV_DIAL`, `code` the dial, 0 to 2, the signed detent count |
 | A new position of the mode selector | `PIP_EV_MODE`, `code` 0, `value` the position, 0 to 4 |
-| One holotape slot change | `PIP_EV_TAPE`, `code` 0, `value` the `PIP_HOLO_EV_*` bits of that change. The ROM's queue only. New in ABI 1.4. |
+| One holotape slot change | `PIP_EV_TAPE`, `code` 0, `value` the `PIP_HOLO_EV_*` bits of that change, `PIP_HOLO_EV_AT_BOOT` included. The ROM's queue only. New in ABI 1.4. |
 | The volume wheel | `PIP_EV_SYSTEM`, `code` `PIP_SYSEV_MASTER`, `value` the master after the turn, 0 to 100. See [The volume wheel](#the-volume-wheel). |
 | A flashlight press or a power click | `PIP_EV_SYSTEM`, `code` `PIP_SYSEV_SCREEN`, `value` the new screen state. See [System controls](#system-controls). |
 | F1 to F4, characters | Nothing. Only the kernel sees them. |
@@ -326,7 +326,7 @@ The name and path rules, the 64 KiB save limit and the read-only card rules are 
 | `0x60` | `holo_enumerate` | `pip_holo_info_t *out, uint32 max` | Entries written | `EINVAL` for `max` outside 1 to 32, `EFAULT`, `EIO` |
 | `0x61` | `holo_launch` | `const char *name, const char *args` | The holotape's exit status, 0 to 255 | `EPERM`, `EINVAL`, `EFAULT`, `ENOENT`, `ENOEXEC`, `EIO`, `ENODEV` when the slot card of a running slot tape left, `ECANCELED` when the mode selector ended the tape |
 | `0x62` | `holo_last_status` | none | What the ROM's last `holo_launch` returned, `-PIP_ECANCELED` included | `ENOENT` before the first launch |
-| `0x63` | `holo_eject_event` | none | The ROM's `PIP_HOLO_EV_*` bits since its last call, then cleared. 0 for a holotape and with `PIP_HW_TAPE` clear. | none |
+| `0x63` | `holo_eject_event` | none | The ROM's `PIP_HOLO_EV_*` bits since its last call, then cleared. Bit 3, `PIP_HOLO_EV_AT_BOOT`, comes beside `INSERTED` or `BAD` for a tape that was in at boot. 0 for a holotape and with `PIP_HW_TAPE` clear. | none |
 
 The listing, the launch steps, the name rules and what a holotape may touch are in the spec's [Holotapes](https://github.com/RobCo-Industries/RobCo-Core/blob/cfe925ff13f79bfd5718be1d034ddaa72cc3ca3a/docs/spec/PIPOS_ABI.md#holotapes) and [Sandbox](https://github.com/RobCo-Industries/RobCo-Core/blob/cfe925ff13f79bfd5718be1d034ddaa72cc3ca3a/docs/spec/PIPOS_ABI.md#sandbox) sections. [ROM_DEVELOPMENT.md](ROM_DEVELOPMENT.md#writing-a-holotape) shows how to build one.
 
@@ -360,7 +360,7 @@ ABI 1.4 adds a second place for tapes: the root folder of the card in the holota
 - `holo_enumerate` lists the slot tapes first, with `PIP_HOLO_SLOT` in `flags`, then the boot card tapes whose name the slot card does not hold. A slot file shadows by name alone, also when its header fails. The 32 entries count both places.
 - `holo_launch` looks on the slot card first while its volume is mounted. A name the slot card does not hold goes to the boot card. A read error on the slot card returns `-PIP_EIO` and makes the card bad. A pull returns `-PIP_ENOENT` or `-PIP_EIO`, never a boot card tape.
 - A slot tape whose card leaves ends at its next system call of any kind. The kernel prints `ev=holo_kill reason=eject pc=<pc>` and `holo_launch` returns `-PIP_ENODEV`. A tape from the boot card runs on.
-- `holo_eject_event` returns `PIP_HOLO_EV_INSERTED`, `PIP_HOLO_EV_REMOVED` and `PIP_HOLO_EV_BAD`. Each change also queues `PIP_EV_TAPE` for the ROM, never for a holotape.
+- `holo_eject_event` returns `PIP_HOLO_EV_INSERTED`, `PIP_HOLO_EV_REMOVED`, `PIP_HOLO_EV_BAD` and `PIP_HOLO_EV_AT_BOOT`. The fourth bit comes once, beside `INSERTED` or `BAD`, in the report of a tape that was in when Pip-OS started. A tape that comes in later never has it. Each change also queues `PIP_EV_TAPE` for the ROM, never for a holotape.
 - Slot work runs inside `sleep_ms`, `poll_event`, `wait_event`, `read_buttons`, `read_dial`, `file_read`, `holo_enumerate` and `holo_eject_event`.
 - A card attaches in small steps, one per pass of that work, so these calls return at their usual pace while it attaches. Until `INSERTED`, the slot is settling: no slot tape is listed or launched and no bit is set. A slow card only takes longer to report. See [ARCHITECTURE.md](ARCHITECTURE.md#the-stepped-attach).
 - `file_open`, `dir_list` and the save calls never reach the slot card.
