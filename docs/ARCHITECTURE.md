@@ -127,8 +127,8 @@ Each group file defines one table with `PIPOS_SYS_ENTRY(GROUP, NAME, handler)` l
 | input | `sys_input.c` | `0x10`-`0x14` |
 | audio | `sys_audio.c` | `0x20`-`0x25` |
 | time | `sys_time.c` | `0x30`, `0x31`, `0x40`, `0x41`, `0x47`, `0x4A` |
-| storage | `sys_storage.c` | `0x50`-`0x57` |
-| holo | `sys_holo.c` | `0x60`-`0x63` |
+| storage | `sys_storage.c` | `0x50`-`0x58` |
+| holo | `sys_holo.c` | `0x60`-`0x64` |
 
 Each group exports four hooks, declared by `PIPOS_SYS_GROUP()` in `sys.h`:
 
@@ -220,13 +220,13 @@ The control expander is a fourth source, `INPUT_SRC_GPIOX`, beside GPIO, the ser
 
 ### storage
 
-`sys_storage.c`: saves and read-only files, `0x50`-`0x57`, through RobCo-Core's `fs.h`. Saves are `/PIPBOY/SAVE/<NAME>.SAV`, at most 64 KiB, written whole through work files marked `~` and `#`. File calls cannot reach the save folder by any name or 8.3 alias. State: one table of 8 handles per image level, so the ROM's files stay open and out of reach while a holotape runs. `image_start` and `image_end` close the level's handles. Pure rules in `storage_rules.c`, tested by `tests/host/test_storage.c`.
+`sys_storage.c`: saves and read-only files, `0x50`-`0x58`, through RobCo-Core's `fs.h`. Saves are `/PIPBOY/SAVE/<NAME>.SAV`, at most 64 KiB, written whole through work files marked `~` and `#`. File calls cannot reach the save folder by any name or 8.3 alias. State: one table of 8 handles per image level, so the ROM's files stay open and out of reach while a holotape runs. Each level also keeps two masks beside `used`: `tape`, the handles `holo_open` opened on the tape, and `dead`, the tape handles whose tape left. `pipos_storage_open()` opens a handle for `holo_open` and tags it. `pipos_storage_tape_gone()` marks every open tape handle dead. `file_read` and `file_seek` return `-PIP_ENODEV` for a dead handle, and `file_close` frees it with its bits. `image_start` and `image_end` close the level's handles. Pure rules in `storage_rules.c`, tested by `tests/host/test_storage.c`.
 
 RobCo-Core mounts up to `ROBCO_FS_VOLUMES` volumes at once, 2 by default, and Pip-OS keeps the default. The boot card uses the first slot. The second slot holds the holotape card. Each slot costs 592 bytes of BSS in `fs_vols`, so the second slot costs 592 bytes of kernel RAM, mostly the FatFs sector window.
 
 ### holo
 
-`sys_holo.c`: `holo_enumerate`, `holo_launch`, `holo_last_status`, `holo_eject_event`. Lists up to 32 `.HTP` files from the slot card's root folder, then `/PIPBOY/HOLO`. See [Holotape slot](#holotape-slot). The listing is a first header check: it checks magic, header version and file size. `holo_launch` loads and runs one tape as described above, after the full validation. So it can refuse a listed tape for its slot bounds, ABI major or CRC. The listing shows items of every kind, because it validates for the program slot and accepts a failure at step 4. The launch refuses every kind but 0 and 1 in the loader. `pipos_holo_program()` in `holo_rules.c` is the kernel's own check behind it. No kernel call validates with no slot. Only the ROM may launch. State: the last launch result and a running flag. `holo_eject_event` returns the slot module's pending bits to the ROM. Pure rules in `holo_rules.c` and `slot_rules.c`, tested by `tests/host/test_holo.c` and `tests/host/test_slot.c`.
+`sys_holo.c`: `holo_enumerate`, `holo_launch`, `holo_last_status`, `holo_eject_event` and `holo_open`, `0x64`. `locate()` is the one search of `holo_launch` and `holo_open`: the tape first while its volume is mounted, then the boot card. `holo_open` checks the first `0x120` bytes as the listing does, then takes a handle of the caller's table through `pipos_storage_open()`. Lists up to 32 `.HTP` files from the slot card's root folder, then `/PIPBOY/HOLO`. See [Holotape slot](#holotape-slot). The listing is a first header check: it checks magic, header version and file size. `holo_launch` loads and runs one tape as described above, after the full validation. So it can refuse a listed tape for its slot bounds, ABI major or CRC. The listing shows items of every kind, because it validates for the program slot and accepts a failure at step 4. The launch refuses every kind but 0 and 1 in the loader. `pipos_holo_program()` in `holo_rules.c` is the kernel's own check behind it. No kernel call validates with no slot. Only the ROM may launch. State: the last launch result and a running flag. `holo_eject_event` returns the slot module's pending bits to the ROM. Pure rules in `holo_rules.c` and `slot_rules.c`, tested by `tests/host/test_holo.c` and `tests/host/test_slot.c`.
 
 ### Holotape slot
 
@@ -257,6 +257,26 @@ flowchart TD
 Slot work runs in `pipos_holo_poll()`, so in every pass of `pipos_poll()` and of the main loop. The calls the spec lists all do that work: `sleep_ms`, `poll_event`, `wait_event`, `read_buttons`, `read_dial`, `file_read`, `holo_enumerate` and `holo_eject_event`. `file_read` and `holo_eject_event` gained a `pipos_poll()` for it.
 
 When the card of a running slot tape leaves, `on_svc()` in `syscall.c` sees it at the tape's next call of any kind. It reads the backend's card detect there, so a tape that never calls a work call is still caught. It calls `umode_request_kill()` and skips the call. The tape ends through the same path as a fault or the `kill` command, and `sys_holo.c` prints `ev=holo_kill reason=eject` and returns `-PIP_ENODEV`. A tape from the boot card is never marked.
+
+`slot.c` marks the tape's file handles dead with `pipos_storage_tape_gone()` right before `fs_eject()`. That is the one place that detaches the tape volume, so a pull the work pass sees, a pull a read meets and a read error with the tape in all pass there. The machine also keeps the card that was in at boot: `pipos_slot_boot()` notes it when the slot starts, and its one report, `INSERTED` or `BAD`, carries `PIP_HOLO_EV_AT_BOOT`. A card that leaves first loses the bit.
+
+```mermaid
+sequenceDiagram
+    participant C as Card detect
+    participant S as slot.c
+    participant F as sys_storage.c
+    participant L as Library
+    participant I as Image
+    C->>S: the tape leaves
+    S->>I: PIP_EV_TAPE with REMOVED, for a ROM
+    S->>F: pipos_storage_tape_gone()
+    F->>F: every open tape handle goes dead
+    S->>L: fs_eject("tape")
+    I->>F: file_read on a dead handle
+    F-->>I: -PIP_ENODEV
+    I->>F: file_close
+    F-->>I: 0, the handle is free
+```
 
 #### The stepped attach
 

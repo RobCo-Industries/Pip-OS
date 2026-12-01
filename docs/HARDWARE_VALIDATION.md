@@ -95,4 +95,7 @@ The controls of ABI 2.0 have run only in QEMU. A real board must still show each
 | A press during a long call | Press the flashlight button briefly while a ROM writes a large save | Note whether the press is missed. The spec allows it. |
 | A power click during a long call | Hold the power button for one second while a ROM writes a large save, then let go | A click or nothing. Never a halt. |
 | The mode selector inside a holotape | Start a tape, turn the selector | The tape ends about one second later and the ROM shows the new tab |
+| An item from a real tape | Put a tape with a data item in the slot. A ROM opens it with `holo_open` and reads it with `file_read` and `file_seek`. | The bytes of the item's file, the same as a PC reads. Note how long a read of 64 KiB takes. |
+| A pull while a ROM reads | Pull the tape while a ROM reads an item from it | `ev=holo_slot state=empty bits=2`. The ROM's next read returns `-PIP_ENODEV`, and `file_close` returns 0. No fault. |
+| A tape in at power-on | Power on with a tape in the slot. A ROM reads the mask of `holo_eject_event`. | `ev=holo_slot state=mounted bits=9`, and the mask holds bit 3 beside `INSERTED` |
 | The whole run | Run the conformance ROM with its prompts | No FAIL |
