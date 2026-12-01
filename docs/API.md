@@ -331,6 +331,9 @@ The name and path rules, the 64 KiB save limit and the read-only card rules are 
 The listing, the launch steps, the name rules and what a holotape may touch are in the spec's [Holotapes](https://github.com/RobCo-Industries/RobCo-Core/blob/cfe925ff13f79bfd5718be1d034ddaa72cc3ca3a/docs/spec/PIPOS_ABI.md#holotapes) and [Sandbox](https://github.com/RobCo-Industries/RobCo-Core/blob/cfe925ff13f79bfd5718be1d034ddaa72cc3ca3a/docs/spec/PIPOS_ABI.md#sandbox) sections. [ROM_DEVELOPMENT.md](ROM_DEVELOPMENT.md#writing-a-holotape) shows how to build one.
 
 - `holo_enumerate` skips a file smaller than 288 bytes, the stub, header and META block it reads.
+- `holo_enumerate` lists an item of any kind and gives the kind in `subtype`: `PIP_HOLO_GAME` 0, `PIP_HOLO_UTILITY` 1, `PIP_HOLO_DATA` 2, `PIP_HOLO_AUDIO` 3, `PIP_HOLO_TEXT` 4 and `PIP_HOLO_LABEL` 5. The values 6 to 255 are kinds this version does not know. The spec's [Item kinds](https://github.com/RobCo-Industries/RobCo-Core/blob/cfe925ff13f79bfd5718be1d034ddaa72cc3ca3a/docs/spec/PIPOS_ABI.md#item-kinds) has the rules.
+- `holo_enumerate` skips a data item shorter than 320 bytes, and a file whose subtype is above 255.
+- `holo_launch` runs kinds 0 and 1 only. For a data item and for an unknown kind it returns `-PIP_ENOEXEC` and prints `ev=holo_error code=bounds`.
 - `holo_enumerate` and `holo_launch` skip the entries `dir_list` skips, see [Saves and files](#saves-and-files). A hidden tape is not listed, and `holo_launch` returns `-PIP_ENOENT` for it.
 - `holo_launch` copies both strings in before it checks anything else. A `NULL` `args` returns `-PIP_EFAULT`.
 - The holotape runs inside the ROM's call, loaded at `0x00800000`. `exit` and a return from `pip_main` end the holotape only. A fault or a `kill` script command ends it with `-PIP_EFAULT`, and the ROM goes on.
