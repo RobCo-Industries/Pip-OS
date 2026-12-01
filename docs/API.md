@@ -4,7 +4,7 @@ A running image calls the kernel with `svc #0`. The call number goes in r7, the 
 
 [`sdk/include/pipos/abi.h`](../sdk/include/pipos/abi.h) holds the call numbers, the error codes, the structs and every limit. [`sdk/include/pipos/syscall.h`](../sdk/include/pipos/syscall.h) declares a `pip_<name>()` wrapper for every call, plus a raw `pip_syscall()`. They live in `libpip.a`. See [ROM_DEVELOPMENT.md](ROM_DEVELOPMENT.md).
 
-Pip-OS implements ABI 2.0, `PIP_ABI_VERSION` `0x00020000`. The SDK seals images with it. The loader checks only the major version, so an image sealed for 1.x is refused at load. A 1.x image meets the boot line `ROM(1) NOT LOADED: WRONG ABI VERSION`, or `-PIP_ENOEXEC` from `holo_launch` for a holotape, and never runs. It must be rebuilt for 2.0, see [Moving a ROM from ABI 1.x](ROM_DEVELOPMENT.md#moving-a-rom-from-abi-1x). The kernel serves all 56 calls of the spec's table. A number outside the table returns `-PIP_ENOSYS` (-38). The boot prints the served numbers in the `ev=syscalls` marker.
+Pip-OS implements ABI 2.0, `PIP_ABI_VERSION` `0x00020000`. The SDK seals images with it. The loader checks only the major version, so an image sealed for 1.x is refused at load. A 1.x image meets the boot line `ROM(1) NOT LOADED: WRONG ABI VERSION`, or `-PIP_ENOEXEC` from `holo_launch` for a holotape, and never runs. It must be rebuilt for 2.0, see [Moving a ROM from ABI 1.x](ROM_DEVELOPMENT.md#moving-a-rom-from-abi-1x). The kernel serves all 58 calls of the spec's table. A number outside the table returns `-PIP_ENOSYS` (-38). The boot prints the served numbers in the `ev=syscalls` marker.
 
 | Error | Value |
 |---|---|
@@ -113,7 +113,7 @@ The queue, the event layout and the time stamps are in the spec's [Input](https:
 | The list push | `PIP_EV_BUTTON`, `code` 0, `PIP_BTN_PUSH`: press, then release and click, or press, long push and release |
 | One turn of a knob | `PIP_EV_DIAL`, `code` the dial, 0 to 2, the signed detent count |
 | A new position of the mode selector | `PIP_EV_MODE`, `code` 0, `value` the position, 0 to 4 |
-| One holotape slot change | `PIP_EV_TAPE`, `code` 0, `value` the `PIP_HOLO_EV_*` bits of that change. The ROM's queue only. New in ABI 1.4. |
+| One holotape slot change | `PIP_EV_TAPE`, `code` 0, `value` the `PIP_HOLO_EV_*` bits of that change, `PIP_HOLO_EV_AT_BOOT` included. The ROM's queue only. New in ABI 1.4. |
 | The volume wheel | `PIP_EV_SYSTEM`, `code` `PIP_SYSEV_MASTER`, `value` the master after the turn, 0 to 100. See [The volume wheel](#the-volume-wheel). |
 | A flashlight press or a power click | `PIP_EV_SYSTEM`, `code` `PIP_SYSEV_SCREEN`, `value` the new screen state. See [System controls](#system-controls). |
 | F1 to F4, characters | Nothing. Only the kernel sees them. |
@@ -304,15 +304,22 @@ The screen has one state: off, on or light, a white screen. It is on at boot. Th
 | `0x52` | `save_info` | `const char *name, uint32 *size` | 0, and the save's size in `*size` | `EINVAL`, `EFAULT`, `ENOENT`, `ERANGE`, `EIO` |
 | `0x53` | `save_delete` | `const char *name` | 0 | `EINVAL`, `EFAULT`, `ENOENT`, `EIO` |
 | `0x54` | `file_open` | `const char *path` | Handle 0 to 7 | `EINVAL`, `EFAULT`, `EPERM`, `ENOENT`, `ENOMEM`, `EIO` |
-| `0x55` | `file_read` | `int32 handle, void *buf, uint32 size` | Bytes read, 0 at the end | `EBADF`, `EFAULT`, `EIO` |
+| `0x55` | `file_read` | `int32 handle, void *buf, uint32 size` | Bytes read, 0 at the end | `EBADF`, `EFAULT`, `EIO`, `ENODEV` |
 | `0x56` | `file_close` | `int32 handle` | 0 | `EBADF` |
 | `0x57` | `dir_list` | `const char *path, pip_dirent_t *out, uint32 max, uint32 start` | Entries written, 0 past the end | `EINVAL`, `EFAULT`, `EPERM`, `ENOENT`, `EIO` |
+| `0x58` | `file_seek` | `int32 handle, uint32 offset` | 0 | `EBADF`, `EINVAL`, `EIO`, `ENODEV` |
 
 The name and path rules, the 64 KiB save limit and the read-only card rules are in the spec's [Save files](https://github.com/RobCo-Industries/RobCo-Core/blob/cfe925ff13f79bfd5718be1d034ddaa72cc3ca3a/docs/spec/PIPOS_ABI.md#save-files) and [Files](https://github.com/RobCo-Industries/RobCo-Core/blob/cfe925ff13f79bfd5718be1d034ddaa72cc3ca3a/docs/spec/PIPOS_ABI.md#files) sections. The work-file recovery is in RobCo-Core's [storage guide](https://github.com/RobCo-Industries/RobCo-Core/blob/cfe925ff13f79bfd5718be1d034ddaa72cc3ca3a/docs/guide/api/storage.md#whole-files).
 
 - Saves live in `/PIPBOY/SAVE`. `write_save` copies the data in first, then creates the folder when it is missing.
 - `/PIPBOY/SAVE` and everything in it return `-PIP_EPERM` to the file calls. A PC tool can give `PIPBOY` or `SAVE` an 8.3 alias such as `SAVE~1`, so Pip-OS also looks the first two components up on the card by long and short name. That costs one scan of the root for a path with two or more components, and one more scan of `/PIPBOY` when the first component is that folder. A path with one component costs no scan.
 - `file_read` takes any `size` and reads through a 4 KiB kernel buffer. It runs the kernel's main-loop work between chunks, so script commands keep working during long reads.
+- `file_seek` sets the position of the next `file_read` on any open handle, from 0 to the size of the file. At the size the next `file_read` returns 0. A larger offset returns `-PIP_EINVAL`. A refused call does not move the position.
+- `file_open` and `holo_open` share one table of 8 handles per image. `file_read`, `file_seek` and `file_close` work on a handle of either call.
+- `file_read` and `file_seek` judge the handle first: a handle that is not open returns `-PIP_EBADF`, a dead one `-PIP_ENODEV`. Then `file_read` checks the buffer and `file_seek` the offset.
+- A handle that `holo_open` opened on the tape goes dead when the tape leaves. Pip-OS marks it before it detaches the volume. `file_read` and `file_seek` then return `-PIP_ENODEV`, and `file_close` returns 0 and frees it. It stays dead when a tape goes in again. A handle of a boot card file never goes dead.
+- A read error on a tape handle with the tape still in returns `-PIP_EIO` for that call and makes the tape bad. The tape's handles are dead from then on. A `file_read` that already has bytes when the error comes returns them, and the next call returns the error.
+- `file_seek` and `holo_open` do no slot work.
 - `dir_list` shows the save folder under the name that returns `-PIP_EPERM`.
 - A listing skips an entry whose long name starts with a dot, and an entry with the hidden, system or volume label attribute. A card written from a Mac holds `._<name>` side files and folders such as `.Spotlight-V100`, `.fseventsd` and `.Trashes`; FAT gives `._CULVERT.HTP` the 8.3 alias `_CULVE~1.HTP`, so the rule reads the long name. `dir_list` skips them too, and `start` counts only the entries it shows. `file_open` still opens such a file by its path.
 - Pip-OS keeps a 64 KiB static buffer for saves and file reads, 8 file handles of 640 bytes each, and a 1280-byte buffer for `dir_list`.
@@ -326,7 +333,8 @@ The name and path rules, the 64 KiB save limit and the read-only card rules are 
 | `0x60` | `holo_enumerate` | `pip_holo_info_t *out, uint32 max` | Entries written | `EINVAL` for `max` outside 1 to 32, `EFAULT`, `EIO` |
 | `0x61` | `holo_launch` | `const char *name, const char *args` | The holotape's exit status, 0 to 255 | `EPERM`, `EINVAL`, `EFAULT`, `ENOENT`, `ENOEXEC`, `EIO`, `ENODEV` when the slot card of a running slot tape left, `ECANCELED` when the mode selector ended the tape |
 | `0x62` | `holo_last_status` | none | What the ROM's last `holo_launch` returned, `-PIP_ECANCELED` included | `ENOENT` before the first launch |
-| `0x63` | `holo_eject_event` | none | The ROM's `PIP_HOLO_EV_*` bits since its last call, then cleared. 0 for a holotape and with `PIP_HW_TAPE` clear. | none |
+| `0x63` | `holo_eject_event` | none | The ROM's `PIP_HOLO_EV_*` bits since its last call, then cleared. Bit 3, `PIP_HOLO_EV_AT_BOOT`, comes beside `INSERTED` or `BAD` for a tape that was in at boot. 0 for a holotape and with `PIP_HW_TAPE` clear. | none |
+| `0x64` | `holo_open` | `const char *name` | A read-only file handle, 0 to 7, at byte 0 of the item's file | `EFAULT`, `EINVAL`, `ENOENT`, `ENOEXEC`, `ENOMEM`, `EIO` |
 
 The listing, the launch steps, the name rules and what a holotape may touch are in the spec's [Holotapes](https://github.com/RobCo-Industries/RobCo-Core/blob/cfe925ff13f79bfd5718be1d034ddaa72cc3ca3a/docs/spec/PIPOS_ABI.md#holotapes) and [Sandbox](https://github.com/RobCo-Industries/RobCo-Core/blob/cfe925ff13f79bfd5718be1d034ddaa72cc3ca3a/docs/spec/PIPOS_ABI.md#sandbox) sections. [ROM_DEVELOPMENT.md](ROM_DEVELOPMENT.md#writing-a-holotape) shows how to build one.
 
@@ -360,10 +368,12 @@ ABI 1.4 adds a second place for tapes: the root folder of the card in the holota
 - `holo_enumerate` lists the slot tapes first, with `PIP_HOLO_SLOT` in `flags`, then the boot card tapes whose name the slot card does not hold. A slot file shadows by name alone, also when its header fails. The 32 entries count both places.
 - `holo_launch` looks on the slot card first while its volume is mounted. A name the slot card does not hold goes to the boot card. A read error on the slot card returns `-PIP_EIO` and makes the card bad. A pull returns `-PIP_ENOENT` or `-PIP_EIO`, never a boot card tape.
 - A slot tape whose card leaves ends at its next system call of any kind. The kernel prints `ev=holo_kill reason=eject pc=<pc>` and `holo_launch` returns `-PIP_ENODEV`. A tape from the boot card runs on.
-- `holo_eject_event` returns `PIP_HOLO_EV_INSERTED`, `PIP_HOLO_EV_REMOVED` and `PIP_HOLO_EV_BAD`. Each change also queues `PIP_EV_TAPE` for the ROM, never for a holotape.
+- `holo_eject_event` returns `PIP_HOLO_EV_INSERTED`, `PIP_HOLO_EV_REMOVED`, `PIP_HOLO_EV_BAD` and `PIP_HOLO_EV_AT_BOOT`. The fourth bit comes once, beside `INSERTED` or `BAD`, in the report of a tape that was in when Pip-OS started. A tape that comes in later never has it. Each change also queues `PIP_EV_TAPE` for the ROM, never for a holotape.
 - Slot work runs inside `sleep_ms`, `poll_event`, `wait_event`, `read_buttons`, `read_dial`, `file_read`, `holo_enumerate` and `holo_eject_event`.
 - A card attaches in small steps, one per pass of that work, so these calls return at their usual pace while it attaches. Until `INSERTED`, the slot is settling: no slot tape is listed or launched and no bit is set. A slow card only takes longer to report. See [ARCHITECTURE.md](ARCHITECTURE.md#the-stepped-attach).
-- `file_open`, `dir_list` and the save calls never reach the slot card.
+- `file_open`, `dir_list` and the save calls never reach the slot card. `holo_open` is the one call that opens a file there.
+- `holo_open` looks where `holo_launch` looks: on the tape first while its volume is mounted, then on the boot card. A tape file shadows a boot card item of its name, also a damaged one. It checks what the listing checks on the first `0x120` bytes: magic, header version and size. It checks no CRC and does not look at the kind, so it opens a program and a kind it does not know. A ROM and a program may call it.
+- The errors of `holo_open` come in this order: a bad pointer `-PIP_EFAULT`, a bad name `-PIP_EINVAL`, a missing item `-PIP_ENOENT`, a file that fails the checks `-PIP_ENOEXEC`, no free handle `-PIP_ENOMEM`, then a card error `-PIP_EIO`. So a full table still tells a missing item from a bad one.
 - A folder named like a tape, such as `SLOT.HTP`, in the root of the slot card counts as missing, as on the boot card. `holo_enumerate` skips it and it shadows nothing, and `holo_launch` looks on the boot card next.
 
 ## Limits

@@ -98,6 +98,7 @@ What differs from a ROM:
 - The return value of `pip_main`, or the value given to `pip_exit()`, is the exit status, 0 to 255. The ROM gets it back from `pip_holo_launch()`. A fault ends the tape and the ROM gets `-PIP_EFAULT`.
 - Pip-OS stops the sound, empties the event queue and resets the drawing state before and after the tape. The ROM redraws its screen when the tape ends.
 - A new position of the mode selector ends the tape. The tape gets `PIP_EV_MODE`, saves what it keeps and calls `exit` within 1000 ms. A tape that still runs then ends at its next system call, and the ROM gets `-PIP_ECANCELED`. A ROM takes that result as an ordinary end: it calls `read_mode` and shows the tab of the new position. See [API.md](API.md#the-mode-selector-and-holotapes).
+- A program may call `holo_open` and `file_seek` to read an item, such as its own data. It has its own 8 handles. It gets no `PIP_EV_TAPE`, so it learns of a pull from `-PIP_ENODEV` on a handle of the tape.
 
 To put a tape on the card, copy it to `/PIPBOY/HOLO/` under an 8.3 name ending in `.HTP`. `make sdimage` already puts the example there as `/PIPBOY/HOLO/BEACON.HTP`. The rules are in RobCo-Core's [PIPOS_ABI.md](https://github.com/RobCo-Industries/RobCo-Core/blob/cfe925ff13f79bfd5718be1d034ddaa72cc3ca3a/docs/spec/PIPOS_ABI.md#holotapes).
 
@@ -107,7 +108,7 @@ Since ABI 1.4, tapes can also sit in the root folder of a removable card in the 
 
 1. At start, read `hw_flags` with `pip_sys_info()`. With `PIP_HW_TAPE` clear, the tape list changes only when the boot card does.
 2. Call `pip_holo_enumerate()` and show the list. `PIP_HOLO_SLOT` in `flags` marks the slot tapes. The list holds items of every kind, with the kind in `subtype`. Show kinds 0, 1, 3 and 4 and every kind you do not know, and hide kinds 2 and 5. Launch kinds 0 and 1 only. For a kind you do not know, say that it needs a newer system. The spec's [Item kinds](https://github.com/RobCo-Industries/RobCo-Core/blob/cfe925ff13f79bfd5718be1d034ddaa72cc3ca3a/docs/spec/PIPOS_ABI.md#item-kinds) has the rules.
-3. On each `PIP_EV_TAPE` event, and after each `pip_holo_launch()` returns, call `pip_holo_eject_event()`.
+3. On each `PIP_EV_TAPE` event, and after each `pip_holo_launch()` returns, call `pip_holo_eject_event()`. A mask with `PIP_HOLO_EV_AT_BOOT` is a tape that was in at power-on. Test each bit with `&`, never the whole mask with `==`, so the boot bit does not hide `INSERTED`.
 4. When it returns a non-zero mask, call `pip_holo_enumerate()` again. Show a message on `PIP_HOLO_EV_BAD` and drop it on `PIP_HOLO_EV_REMOVED`.
 
 ```c
@@ -121,6 +122,38 @@ if (pip_wait_event(&ev, PIP_WAIT_FOREVER) == 1 && ev.type == PIP_EV_TAPE) {
 ```
 
 The event is a hint: the queue is emptied around `holo_launch` and can drop events. `pip_holo_eject_event()` is the truth. `pip_holo_launch()` returns `-PIP_ENODEV` when the slot card of the running tape was pulled. The kernel does its slot work only inside `sleep_ms`, `poll_event`, `wait_event`, `read_buttons`, `read_dial`, `file_read`, `holo_enumerate` and `holo_eject_event`. A ROM that calls none of them sees no change.
+
+A ROM reads an item, such as an audio item, with `pip_holo_open()`. It looks on the tape first, then on the boot card, and returns a file handle at byte 0 of the item's file. Read the first `0x140` bytes: the data block at `0x120` holds `data_offset` and `data_size`, two little-endian words. Seek to `data_offset` with `pip_file_seek()`, then read `data_size` bytes in chunks with `pip_file_read()`. A read that returns `-PIP_ENODEV` means the tape left: close the handle and stop.
+
+```c
+static uint8_t head[0x140];
+static uint8_t chunk[4096];
+
+void play_item(const char *name)
+{
+    int32_t fd = pip_holo_open(name);
+    uint32_t off, size;
+    int32_t n;
+
+    if (fd < 0) {
+        return;
+    }
+    if (pip_file_read(fd, head, sizeof head) == (int32_t)sizeof head) {
+        memcpy(&off, head + 0x120, 4);
+        memcpy(&size, head + 0x124, 4);
+        if (pip_file_seek(fd, off) == 0) {
+            while (size > 0 && (n = pip_file_read(fd, chunk, sizeof chunk)) > 0) {
+                n = (uint32_t)n < size ? n : (int32_t)size;
+                while (pip_sample_queue(chunk, (uint32_t)n) == -PIP_EBUSY) {
+                    pip_sleep_ms(20);
+                }
+                size -= (uint32_t)n;
+            }
+        }
+    }
+    pip_file_close(fd);   /* also frees a dead handle */
+}
+```
 
 ## Start-up and entry state
 
@@ -186,10 +219,12 @@ Include `<pipos/pip.h>` for everything, or the single headers in `sdk/include/pi
 | `0x55` | `file_read` | `pip_file_read()` |
 | `0x56` | `file_close` | `pip_file_close()` |
 | `0x57` | `dir_list` | `pip_dir_list()` |
+| `0x58` | `file_seek` | `pip_file_seek()` |
 | `0x60` | `holo_enumerate` | `pip_holo_enumerate()` |
 | `0x61` | `holo_launch` | `pip_holo_launch()` |
 | `0x62` | `holo_last_status` | `pip_holo_last_status()` |
 | `0x63` | `holo_eject_event` | `pip_holo_eject_event()` |
+| `0x64` | `holo_open` | `pip_holo_open()` |
 
 `pip_syscall(nr, a0, a1, a2, a3)` makes any call by number. A number outside the table returns `-PIP_ENOSYS`.
 

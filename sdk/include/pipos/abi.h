@@ -131,10 +131,12 @@ _Static_assert(0, PIP_ABI_STR(target ABI PIPOS_ABI_TARGET is above the ABI of th
 #define PIP_SYS_FILE_READ               0x55
 #define PIP_SYS_FILE_CLOSE              0x56
 #define PIP_SYS_DIR_LIST                0x57
+#define PIP_SYS_FILE_SEEK               0x58  /* ABI 2.0 */
 #define PIP_SYS_HOLO_ENUMERATE          0x60
 #define PIP_SYS_HOLO_LAUNCH             0x61
 #define PIP_SYS_HOLO_LAST_STATUS        0x62
 #define PIP_SYS_HOLO_EJECT_EVENT        0x63
+#define PIP_SYS_HOLO_OPEN               0x64  /* ABI 2.0 */
 
 #define PIP_SYSCALLS(X) \
     X(DRAW_LINE, draw_line) \
@@ -189,13 +191,15 @@ _Static_assert(0, PIP_ABI_STR(target ABI PIPOS_ABI_TARGET is above the ABI of th
     X(FILE_READ, file_read) \
     X(FILE_CLOSE, file_close) \
     X(DIR_LIST, dir_list) \
+    X(FILE_SEEK, file_seek) \
     X(HOLO_ENUMERATE, holo_enumerate) \
     X(HOLO_LAUNCH, holo_launch) \
     X(HOLO_LAST_STATUS, holo_last_status) \
-    X(HOLO_EJECT_EVENT, holo_eject_event)
+    X(HOLO_EJECT_EVENT, holo_eject_event) \
+    X(HOLO_OPEN, holo_open)
 
 /* Number of calls in the table. */
-#define PIP_SYSCALL_COUNT           56
+#define PIP_SYSCALL_COUNT           58
 /* Every number is below this. */
 #define PIP_SYS_NR_LIMIT            0x80
 
@@ -335,10 +339,11 @@ _Static_assert(0, PIP_ABI_STR(target ABI PIPOS_ABI_TARGET is above the ABI of th
 #define PIP_HOLO_TEXT       4           /* a text item, since ABI 2.0 */
 #define PIP_HOLO_LABEL      5           /* the label of a tape, since ABI 2.0 */
 #define PIP_HOLO_SLOT       (1u << 0)   /* pip_holo_info_t.flags: on the slot card, since ABI 1.4 */
-/* holo_eject_event bits, since ABI 1.4 */
+/* holo_eject_event bits, since ABI 1.4. Bit 3 since ABI 2.0. */
 #define PIP_HOLO_EV_INSERTED (1u << 0)  /* a card came in and its volume is mounted */
 #define PIP_HOLO_EV_REMOVED (1u << 1)   /* the card left */
 #define PIP_HOLO_EV_BAD     (1u << 2)   /* the card in the slot cannot be used */
+#define PIP_HOLO_EV_AT_BOOT (1u << 3)   /* beside INSERTED or BAD: the card was in at boot, since ABI 2.0 */
 #define PIP_ARGS_MAX        99          /* holo_launch args: bytes before the NUL */
 #define PIP_ARGS_SIZE       100         /* pipos_startup_t.args */
 #define PIP_EXIT_STATUS_MAX 255

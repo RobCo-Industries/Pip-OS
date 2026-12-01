@@ -12,6 +12,7 @@
 #define INS PIP_HOLO_EV_INSERTED
 #define REM PIP_HOLO_EV_REMOVED
 #define BAD PIP_HOLO_EV_BAD
+#define BOOT PIP_HOLO_EV_AT_BOOT
 
 static pipos_slot_t fresh(void)
 {
@@ -359,6 +360,110 @@ TEST(holotape_take)
     CHECK_EQ(pipos_slot_take(&s, 0), 0);
     CHECK_EQ(pipos_slot_take(&s, 1), REM);
     CHECK_EQ(pipos_slot_take(&s, 1), 0);
+}
+
+/* Steps a machine up to the mount: card in, debounce over, the attach runs and ends. */
+static void to_mount(pipos_slot_t *s)
+{
+    CHECK_EQ(pipos_slot_tick(s, 1, 0).bits, 0);
+    CHECK_EQ(pipos_slot_tick(s, 1, 1).action, PIPOS_SLOT_DO_START);
+    CHECK_EQ(pipos_slot_attached(s, PIPOS_ATTACH_PENDING).bits, 0);
+    CHECK_EQ(pipos_slot_tick(s, 1, 1).action, PIPOS_SLOT_DO_STEP);
+    CHECK_EQ(pipos_slot_attached(s, PIPOS_ATTACH_OK).action, PIPOS_SLOT_DO_MOUNT);
+}
+
+/* A card through every step, from EMPTY: the bits of its mount. */
+static uint32_t new_card(pipos_slot_t *s)
+{
+    to_mount(s);
+    return pipos_slot_mounted(s, 1, 1).bits;
+}
+
+/* The card of the boot reports INSERTED once with the boot bit, later cards never. */
+TEST(boot_card_inserted)
+{
+    pipos_slot_t s = fresh();
+
+    pipos_slot_boot(&s, 1);
+    to_mount(&s);
+    CHECK_EQ(pipos_slot_mounted(&s, 1, 1).bits, INS | BOOT);
+    CHECK_EQ(pipos_slot_take(&s, 1), INS | BOOT);
+    CHECK_EQ(pipos_slot_tick(&s, 0, 0).bits, REM);
+    CHECK_EQ(pipos_slot_take(&s, 1), REM);
+    CHECK_EQ(new_card(&s), INS);
+    CHECK_EQ(pipos_slot_take(&s, 1), INS);
+}
+
+TEST(boot_card_refused)
+{
+    pipos_slot_t s = fresh();
+
+    pipos_slot_boot(&s, 1);
+    pipos_slot_tick(&s, 1, 1);
+    CHECK_EQ(pipos_slot_attached(&s, PIPOS_ATTACH_REFUSED).bits, BAD | BOOT);
+    CHECK_EQ(pipos_slot_take(&s, 1), BAD | BOOT);
+}
+
+TEST(boot_card_mount_refused)
+{
+    pipos_slot_t s = fresh();
+
+    pipos_slot_boot(&s, 1);
+    to_mount(&s);
+    CHECK_EQ(pipos_slot_mounted(&s, 0, 1).bits, BAD | BOOT);
+    CHECK_EQ(pipos_slot_take(&s, 1), BAD | BOOT);
+}
+
+/* A card of the boot that leaves before its report: no bit, and the next card has none. */
+TEST(boot_card_left_first)
+{
+    pipos_slot_t s = fresh();
+
+    pipos_slot_boot(&s, 1);
+    CHECK_EQ(pipos_slot_tick(&s, 0, 0).bits, 0);
+    CHECK_EQ(pipos_slot_take(&s, 1), 0);
+    CHECK_EQ(new_card(&s), INS);
+
+    s = fresh();
+    pipos_slot_boot(&s, 1);
+    CHECK_EQ(pipos_slot_tick(&s, 1, 0).bits, 0);
+    CHECK_EQ(pipos_slot_tick(&s, 0, 0).bits, 0);
+    CHECK_EQ(pipos_slot_take(&s, 1), 0);
+    CHECK_EQ(new_card(&s), INS);
+
+    s = fresh();
+    pipos_slot_boot(&s, 1);
+    pipos_slot_tick(&s, 1, 1);
+    CHECK_EQ(pipos_slot_attached(&s, PIPOS_ATTACH_NOMEDIA).bits, 0);
+    CHECK_EQ(pipos_slot_take(&s, 1), 0);
+    CHECK_EQ(new_card(&s), INS);
+}
+
+TEST(boot_with_no_card)
+{
+    pipos_slot_t s = fresh();
+
+    pipos_slot_boot(&s, 0);
+    CHECK_EQ(new_card(&s), INS);
+}
+
+/* The bit comes once: a later BAD of the same card has none. */
+TEST(boot_bit_once)
+{
+    pipos_slot_t s = fresh();
+
+    pipos_slot_boot(&s, 1);
+    CHECK_EQ(new_card(&s), INS | BOOT);
+    CHECK_EQ(pipos_slot_read_failed(&s, 1).bits, BAD);
+}
+
+TEST(reset_drops_the_boot_card)
+{
+    pipos_slot_t s = fresh();
+
+    pipos_slot_boot(&s, 1);
+    pipos_slot_reset(&s);
+    CHECK_EQ(new_card(&s), INS);
 }
 
 TEST(list_rule)

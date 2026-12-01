@@ -159,6 +159,8 @@ TEST(wrappers_pass_number_and_arguments)
     CHECK_CALL(PIP_SYS_FILE_CLOSE, 0x111, 0, 0, 0);
     CHECK_EQ(pip_dir_list((const char *)(uintptr_t)0x111, (pip_dirent_t *)(uintptr_t)0x122, 0x133, 0x144), RET);
     CHECK_CALL(PIP_SYS_DIR_LIST, 0x111, 0x122, 0x133, 0x144);
+    CHECK_EQ(pip_file_seek(0x111, 0x122), RET);
+    CHECK_CALL(PIP_SYS_FILE_SEEK, 0x111, 0x122, 0, 0);
     CHECK_EQ(pip_holo_enumerate((pip_holo_info_t *)(uintptr_t)0x111, 0x122), RET);
     CHECK_CALL(PIP_SYS_HOLO_ENUMERATE, 0x111, 0x122, 0, 0);
     CHECK_EQ(pip_holo_launch((const char *)(uintptr_t)0x111, (const char *)(uintptr_t)0x122), RET);
@@ -167,6 +169,8 @@ TEST(wrappers_pass_number_and_arguments)
     CHECK_CALL(PIP_SYS_HOLO_LAST_STATUS, 0, 0, 0, 0);
     CHECK_EQ(pip_holo_eject_event(), RET);
     CHECK_CALL(PIP_SYS_HOLO_EJECT_EVENT, 0, 0, 0, 0);
+    CHECK_EQ(pip_holo_open((const char *)(uintptr_t)0x111), RET);
+    CHECK_CALL(PIP_SYS_HOLO_OPEN, 0x111, 0, 0, 0);
     CHECK_EQ(calls, PIP_SYSCALL_COUNT - 1);
 }
 

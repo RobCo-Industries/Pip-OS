@@ -53,6 +53,7 @@ typedef struct pipos_slot {
     unsigned state;         /* PIPOS_SLOT_* */
     uint32_t pending;       /* PIP_HOLO_EV_* bits the ROM has not taken */
     int attaching;          /* SETTLING only: a stepped attach runs */
+    int boot_card;          /* the card that was in at boot is not reported yet */
 } pipos_slot_t;
 
 typedef struct pipos_slot_out {
@@ -61,6 +62,13 @@ typedef struct pipos_slot_out {
 } pipos_slot_out_t;
 
 void pipos_slot_reset(pipos_slot_t *s);
+
+/*
+ * Boot: `card` is the raw card detect when the slot starts. The one report
+ * of that card, INSERTED or BAD, then carries PIP_HOLO_EV_AT_BOOT. A card
+ * that leaves before its report loses it.
+ */
+void pipos_slot_boot(pipos_slot_t *s, int card);
 
 /*
  * One work pass: `card` is the raw card detect (1 with a card in),

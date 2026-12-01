@@ -110,6 +110,8 @@ CHECKS = [
     ("file_read", ["read_whole", "read_magic", "read_eof", "read_size0", "read_bad_buf", "read_closed"]),
     ("file_close", ["close_ok", "close_twice", "close_bad"]),
     ("dir_list", ["dir_tape", "dir_root", "dir_past_end", "dir_max0", "dir_file", "dir_bad_out"]),
+    ("file_seek", ["seek_start", "seek_reads_again", "seek_end", "seek_end_reads_0", "seek_past_end",
+                   "seek_refused_keeps", "seek_closed"]),
     ("holo_enumerate", ["enum_tape", "enum_data_tape", "enum_flags", "enum_max0", "enum_max33",
                         "enum_null"]),
     ("holo_launch", ["launch_tape", "launch_lower_case", "launch_fault", "launch_after_fault",
@@ -117,6 +119,8 @@ CHECKS = [
                     "launch_args_no_nul", "launch_args_99"]),
     ("holo_last_status", ["last_before_launch", "last_status", "last_error"]),
     ("holo_eject_event", ["eject_mask", "eject_ev_tape"]),
+    ("holo_open", ["hopen_program", "hopen_reads_file", "hopen_lower_case", "hopen_missing",
+                   "hopen_bad_name", "hopen_null", "hopen_ninth", "hopen_data_payload"]),
     ("none", ["unknown_number", "unknown_gap"]),
     *[part for btn, short in BUTTONS
       for part in (("wait_event", [btn]), ("read_buttons", [f"{short}_state", f"{short}_clear"]))],

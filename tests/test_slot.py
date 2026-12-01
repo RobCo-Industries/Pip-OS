@@ -12,6 +12,7 @@ card. Nothing here ran on hardware.
 
 import os
 import re
+import struct
 import time
 
 import pytest
@@ -49,6 +50,10 @@ HOLO_BASE = 0x00800000
 HOLO_SIZE = 0x00400000
 
 INS, REM, BAD = 1, 2, 4
+AT_BOOT = 8
+# kernel/slot_test.c: PIPOS_TEST_BOOT_ADDR and PIPOS_TEST_BOOT_MAGIC
+BOOT_RECORD = CARD_BASE + 4 * CARD_STRIDE
+BOOT_MAGIC = 0x544F4F42
 # RobCo-Core's include/robco/holo.h: the debounce before an attach.
 SETTLE_MS = 250
 ENODEV, ENOEXEC, EFAULT, EIO, ENOENT = -41, -40, -14, -5, -2
@@ -92,8 +97,26 @@ def loader(cards):
     return args
 
 
-def run(image, board, sd, cards=None):
-    return booted(image, board, sd=sd, wait="jump", extra_args=loader(cards or {}))
+def boot_record(tmp_path, n):
+    """QEMU loader arguments that put card n in the slot at boot."""
+    path = tmp_path / "bootcard.bin"
+    path.write_bytes(struct.pack("<III", BOOT_MAGIC, n, CARD_BLOCKS))
+    return ["-device", f"loader,file={path},addr={BOOT_RECORD:#x},force-raw=on"]
+
+
+def run(image, board, sd, cards=None, extra=()):
+    return booted(image, board, sd=sd, wait="jump", extra_args=loader(cards or {}) + list(extra))
+
+
+def wait_slot(vm, state):
+    """Waits for the kernel's marker of a slot change to `state`. Returns its bits."""
+    t = time.monotonic()
+    while True:
+        found = [m for m in pipos_markers(vm, "holo_slot") if m.get("state") == state]
+        if found:
+            return int(found[0]["bits"])
+        assert time.monotonic() - t < TIMEOUT, vm.serial
+        time.sleep(0.02)
 
 
 def holo(vm, *words):
@@ -259,8 +282,8 @@ def test_boot_with_no_card(board, holo_build, test_rom, test_holo, tmp_path, nee
         no_exception(vm)
 
 
-def test_boot_with_card_in(board, holo_build, test_rom, test_holo, tmp_path, need_mtools):
-    """A card in at boot reports INSERTED once, after boot."""
+def test_insert_reports_once(board, holo_build, test_rom, test_holo, tmp_path, need_mtools):
+    """A card reports INSERTED once."""
     sd = boot_card(tmp_path, test_rom)
     card = tape_card(tmp_path, 0, {"SLOT.HTP": test_holo("tape")})
     with run(holo_build, board, sd, {0: card}) as vm:
@@ -268,6 +291,47 @@ def test_boot_with_card_in(board, holo_build, test_rom, test_holo, tmp_path, nee
         assert mask(vm) == INS
         assert mask(vm) == 0
         assert tape_events(vm) == [INS]
+        no_exception(vm)
+
+
+def test_boot_with_card_in(board, holo_build, test_rom, test_holo, tmp_path, need_mtools):
+    """A card in at boot reports INSERTED once, after boot, with the boot bit."""
+    sd = boot_card(tmp_path, test_rom)
+    card = tape_card(tmp_path, 0, {"SLOT.HTP": test_holo("tape")})
+    with run(holo_build, board, sd, {0: card}, boot_record(tmp_path, 0)) as vm:
+        assert wait_slot(vm, "mounted") == INS | AT_BOOT
+        assert mask(vm) == INS | AT_BOOT
+        assert mask(vm) == 0
+        # The report comes before the ROM runs or as its first event.
+        assert tape_events(vm) in ([], [INS | AT_BOOT]), vm.serial
+        assert listing(vm) == [("SLOT.HTP", 1)]
+        count = len(tape_events(vm))
+        pull(vm)
+        insert(vm)
+        assert tape_events(vm)[count:] == [REM, INS]
+        assert mask(vm) == REM | INS
+        no_exception(vm)
+
+
+def test_boot_with_bad_card_in(board, holo_build, test_rom, tmp_path, need_mtools):
+    """A card with no FAT volume in at boot reports BAD with the boot bit."""
+    sd = boot_card(tmp_path, test_rom)
+    card = tape_card(tmp_path, 1, None)
+    with run(holo_build, board, sd, {1: card}, boot_record(tmp_path, 1)) as vm:
+        assert wait_slot(vm, "bad") == BAD | AT_BOOT
+        assert mask(vm) == BAD | AT_BOOT
+        pull(vm)
+        assert mask(vm) == REM
+        no_exception(vm)
+
+
+def test_boot_record_out_of_range(board, holo_build, test_rom, tmp_path, need_mtools):
+    """The backend has cards 0 to 3: a boot record for card 4 leaves the slot empty."""
+    sd = boot_card(tmp_path, test_rom)
+    with run(holo_build, board, sd, None, boot_record(tmp_path, 4)) as vm:
+        time.sleep(0.6)
+        assert mask(vm) == 0
+        assert vm.script("state", timeout=TIMEOUT).lines[0].endswith(" slot=empty")
         no_exception(vm)
 
 

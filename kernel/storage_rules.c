@@ -283,3 +283,23 @@ int pipos_dir_entry_skipped(const char *name, unsigned attr)
     return name[0] == '.' ||
            (attr & (FS_ATTR_HIDDEN | FS_ATTR_SYSTEM | PIPOS_FAT_ATTR_VOLUME)) != 0;
 }
+
+int32_t pipos_seek_check(uint32_t offset, uint32_t size)
+{
+    return offset > size ? -PIP_EINVAL : 0;
+}
+
+uint32_t pipos_handle_tape_gone(uint32_t used, uint32_t tape, uint32_t dead)
+{
+    return dead | (used & tape);
+}
+
+int32_t pipos_handle_live(uint32_t used, uint32_t dead, int32_t h)
+{
+    int32_t rc = pipos_handle_check(used, h);
+
+    if (rc != 0) {
+        return rc;
+    }
+    return (dead & (1u << h)) != 0 ? -PIP_ENODEV : 0;
+}

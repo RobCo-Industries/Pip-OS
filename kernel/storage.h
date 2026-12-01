@@ -80,8 +80,27 @@ int32_t pipos_handle_alloc(uint32_t *used);          /* handle, or -PIP_ENOMEM *
 int32_t pipos_handle_check(uint32_t used, int32_t h); /* 0 or -PIP_EBADF */
 void pipos_handle_free(uint32_t *used, int32_t h);
 unsigned pipos_handle_count(uint32_t used);
+/*
+ * Tape handles. holo_open tags a handle it opened on the tape volume. When
+ * that volume is detached, every tagged handle that is open goes dead.
+ * Bit n of each mask is handle n.
+ */
+/* The dead mask after the tape volume is detached. */
+uint32_t pipos_handle_tape_gone(uint32_t used, uint32_t tape, uint32_t dead);
+/* file_read and file_seek: 0, -PIP_EBADF for a handle that is not open, -PIP_ENODEV for a dead one. */
+int32_t pipos_handle_live(uint32_t used, uint32_t dead, int32_t h);
+/* file_seek: 0 for an offset of 0 to `size`, the size of the file, else -PIP_EINVAL. */
+int32_t pipos_seek_check(uint32_t offset, uint32_t size);
 
 /* sys_storage.c: open file handles of the running image, for "state". */
 unsigned pipos_storage_open_count(void);
+/*
+ * holo_open: opens `path` read-only on a free handle of an image of `kind`.
+ * on_tape tags the handle as the tape's. The handle, -PIP_ENOMEM with none
+ * free, or the card's error as pipos_storage_errno() gives it.
+ */
+int32_t pipos_storage_open(int kind, const char *path, int on_tape);
+/* slot.c, right before it detaches the tape volume: every open tape handle goes dead. */
+void pipos_storage_tape_gone(void);
 
 #endif

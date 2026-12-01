@@ -1,5 +1,5 @@
 /*
- * The saves and files group: system calls 0x50-0x57. See
+ * The saves and files group: system calls 0x50-0x58. See
  * docs/API.md and storage.h for the rules.
  *
  * Saves go through RobCo-Core's atomic whole-file calls. The kernel copies
@@ -26,6 +26,8 @@ static uint8_t buf[PIP_SAVE_MAX];
 #define LEVELS          2
 static fs_file_t files[LEVELS][PIPOS_STORAGE_HANDLES];
 static uint32_t used[LEVELS];
+static uint32_t tape[LEVELS];   /* handles holo_open opened on the tape volume */
+static uint32_t dead[LEVELS];   /* tape handles whose tape left */
 static pip_dirent_t ents[PIP_DIR_LIST_MAX];
 
 unsigned pipos_storage_open_count(void)
@@ -289,11 +291,53 @@ static int32_t sys_file_open(const pipos_sys_ctx_t *ctx, uint32_t upath, uint32_
     return h;
 }
 
+int32_t pipos_storage_open(int kind, const char *path, int on_tape)
+{
+    unsigned lv = level(kind);
+    int32_t h = pipos_handle_alloc(&used[lv]);
+    int frc;
+
+    if (h < 0) {
+        return h;
+    }
+    frc = fs_open(&files[lv][h], path, FS_READ);
+    if (frc != FS_OK) {
+        pipos_handle_free(&used[lv], h);
+        return pipos_storage_errno(frc);
+    }
+    if (on_tape) {
+        tape[lv] |= 1u << h;
+    }
+    return h;
+}
+
+void pipos_storage_tape_gone(void)
+{
+    unsigned lv;
+
+    for (lv = 0; lv < LEVELS; lv++) {
+        dead[lv] = pipos_handle_tape_gone(used[lv], tape[lv], dead[lv]);
+    }
+}
+
+/*
+ * A failed read or seek on handle h: the call's error. A tape handle tells
+ * the slot, which marks the tape bad or gone and detaches its volume.
+ */
+static int32_t card_error(unsigned lv, int32_t h, int frc)
+{
+    if ((tape[lv] & (1u << h)) == 0) {
+        return pipos_storage_errno(frc);
+    }
+    return pipos_slot_read_error() ? -PIP_EIO : -PIP_ENODEV;
+}
+
 static int32_t sys_file_read(const pipos_sys_ctx_t *ctx, uint32_t handle, uint32_t ubuf,
                              uint32_t size, uint32_t a3)
 {
+    unsigned lv = level(ctx->kind);
     int32_t h = (int32_t)handle;
-    int32_t rc = pipos_handle_check(used[level(ctx->kind)], h);
+    int32_t rc = pipos_handle_live(used[lv], dead[lv], h);
     uint32_t done = 0;
 
     (void)a3;
@@ -310,10 +354,21 @@ static int32_t sys_file_read(const pipos_sys_ctx_t *ctx, uint32_t handle, uint32
     pipos_poll();
     while (done < size) {
         uint32_t want = size - done < CHUNK ? size - done : CHUNK;
-        int n = fs_read(&files[level(ctx->kind)][h], buf, want);
+        int n;
 
+        /*
+         * The slot work of pipos_poll() can take the tape away. The library
+         * would refuse the stale handle too, but the kernel never asks it
+         * about a handle of a detached volume.
+         */
+        if ((dead[lv] & (1u << h)) != 0) {
+            return done > 0 ? (int32_t)done : -PIP_ENODEV;
+        }
+        n = fs_read(&files[lv][h], buf, want);
         if (n < 0) {
-            return done > 0 ? (int32_t)done : pipos_storage_errno(n);
+            int32_t err = card_error(lv, h, n);
+
+            return done > 0 ? (int32_t)done : err;
         }
         if (n == 0) {
             break;
@@ -331,16 +386,50 @@ static int32_t sys_file_read(const pipos_sys_ctx_t *ctx, uint32_t handle, uint32
 static int32_t sys_file_close(const pipos_sys_ctx_t *ctx, uint32_t handle, uint32_t a1,
                               uint32_t a2, uint32_t a3)
 {
+    unsigned lv = level(ctx->kind);
     int32_t h = (int32_t)handle;
-    int32_t rc = pipos_handle_check(used[level(ctx->kind)], h);
+    int32_t rc = pipos_handle_check(used[lv], h);
 
     (void)a1, (void)a2, (void)a3;
     if (rc != 0) {
         return rc;
     }
-    fs_close(&files[level(ctx->kind)][h]); /* a read handle has nothing to write back */
-    pipos_handle_free(&used[level(ctx->kind)], h);
+    /*
+     * A read handle has nothing to write back. The library clears a handle
+     * of an earlier mount, a dead one, without a call into FatFs.
+     */
+    fs_close(&files[lv][h]);
+    pipos_handle_free(&used[lv], h);
+    /* A free handle has no tape or dead bit. */
+    tape[lv] &= used[lv];
+    dead[lv] &= used[lv];
     return 0;
+}
+
+static int32_t sys_file_seek(const pipos_sys_ctx_t *ctx, uint32_t handle, uint32_t offset,
+                             uint32_t a2, uint32_t a3)
+{
+    unsigned lv = level(ctx->kind);
+    int32_t h = (int32_t)handle;
+    int32_t rc = pipos_handle_live(used[lv], dead[lv], h);
+    int64_t size;
+    int frc;
+
+    (void)a2, (void)a3;
+    if (rc != 0) {
+        return rc;
+    }
+    /* A read-only seek past the end stops at the end, so the offset is checked here. */
+    size = fs_size(&files[lv][h]);
+    if (size < 0) {
+        return card_error(lv, h, (int)size);
+    }
+    rc = pipos_seek_check(offset, (uint32_t)size);
+    if (rc != 0) {
+        return rc;
+    }
+    frc = fs_seek(&files[lv][h], (int64_t)offset, FS_SEEK_SET);
+    return frc == FS_OK ? 0 : card_error(lv, h, frc);
 }
 
 /* The 8.3 name of an entry: the short name, or the name when it has none. */
@@ -410,6 +499,7 @@ static const pipos_sys_entry_t storage_calls[] = {
     PIPOS_SYS_ENTRY(STORAGE, FILE_READ, sys_file_read),
     PIPOS_SYS_ENTRY(STORAGE, FILE_CLOSE, sys_file_close),
     PIPOS_SYS_ENTRY(STORAGE, DIR_LIST, sys_dir_list),
+    PIPOS_SYS_ENTRY(STORAGE, FILE_SEEK, sys_file_seek),
 };
 
 const pipos_sys_table_t pipos_storage_table = PIPOS_SYS_TABLE(STORAGE, "storage", storage_calls);
@@ -424,11 +514,15 @@ static void close_all(unsigned lv)
         }
     }
     used[lv] = 0;
+    tape[lv] = 0;
+    dead[lv] = 0;
 }
 
 void pipos_storage_init(void)
 {
     used[0] = used[1] = 0;
+    tape[0] = tape[1] = 0;
+    dead[0] = dead[1] = 0;
 }
 
 /* A holotape starts with no files and leaves the ROM's open. */

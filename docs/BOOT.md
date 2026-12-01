@@ -21,7 +21,7 @@ The firmware loads `PIPOS.IMG` at `0x8000` and enters it. RobCo-Core's start-up 
 | 10a | `/PIPBOY/PIPOS.SET`, the stored levels, see [CONFIG.md](CONFIG.md#stored-levels). Its levels replace those of `PIPOS.CFG`. A missing or valid file prints nothing. | `ev=levels` when the file is not valid |
 | 11 | Colour scheme, volume, line delay, power-on beep | `ev=audio` |
 | 11a | The SPI panel when `[display] backend` asks for it, see [The display backend](#the-display-backend) | `ev=display` |
-| 11b | The holotape slot when `[holotape] slot = on`. With `off`, the default, no slot pin is touched and no marker prints. A panel setting that clashes with the slot keeps it off, see [CONFIG.md](CONFIG.md#slot-and-panel). A card in at boot is reported later, from the first slot work. | `ev=holo_slot` |
+| 11b | The holotape slot when `[holotape] slot = on`. With `off`, the default, no slot pin is touched and no marker prints. A panel setting that clashes with the slot keeps it off, see [CONFIG.md](CONFIG.md#slot-and-panel). A card in at boot is reported later, from the first slot work. That report carries `PIP_HOLO_EV_AT_BOOT`, so `bits` of its `ev=holo_slot` marker is 9 or 12. | `ev=holo_slot` |
 | 12 | Boot text, holotape check, ROM check | `ev=holo`, `ev=load` or `ev=error`, `ev=rom` |
 | 12a | The generator check: the kernel reads one word and drops it, see [The generator check](#the-generator-check) | `ev=rng` |
 | 13 | The ROM, if it passed the check, see [Running the ROM](#running-the-rom) | `ev=jump`, then `ev=rom_exit` or `ev=rom_kill` |
@@ -418,7 +418,7 @@ Every marker is one line on the PL011 that starts with `@RC stage=pipos`. The fo
 | `holo_kill` | As `rom_kill`, or `reason=eject pc`, or `reason=mode pc` | The holotape faulted, the `kill` command ended it, its slot card left, or the mode selector ended it. For `eject` and `mode`, `pc` is the tape's program counter at the system call where Pip-OS ended it, as `0x` and 8 hex digits like a fault's. Not shown on the screen. |
 | `holo_error` | `code name` | The holotape failed to load. `code` is a `rimg` error name. |
 | `holo_slot` | `backend rc` | `[holotape] slot = on` only: the slot backend at boot. `backend` is `holo`, or `ram` in a test build. |
-| `holo_slot` | `state bits` | One slot change: the new state and the `PIP_HOLO_EV_*` bits it set |
+| `holo_slot` | `state bits` | One slot change: the new state and the `PIP_HOLO_EV_*` bits it set. `bits` can hold 8 beside 1 or 4: the report of a card that was in at boot. |
 | `holo_mount` | `rc` | The slot card's volume did not mount. `rc` is an `fs_strerror()` name. |
 | `holo_slot_error` | `rc` | A slot card read failed in `holo_enumerate`. `rc` is an `fs_strerror()` name. |
 | `holo_attach_start` | `t_ms` | Test builds only: a stepped attach began, at `tick_ms()`. |

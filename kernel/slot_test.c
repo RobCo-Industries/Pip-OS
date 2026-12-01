@@ -27,6 +27,12 @@
  *                             keeps the script channel from running;
  *                             replies t_ms=<tick_ms()>
  *
+ * A card can also be in at boot. The test loads a boot record of three
+ * little-endian words at PIPOS_TEST_BOOT_ADDR, 0x04000000, behind the last
+ * card: PIPOS_TEST_BOOT_MAGIC, the card number and its blocks. ram_init()
+ * then starts with that card in, as holo insert <n> <blocks> would put it.
+ * QEMU clears its RAM, so with no record the slot starts empty.
+ *
  * The attach is stepped, as holo.h's: a start, then one step per call.
  * A start that runs prints ev=holo_attach_start t_ms=<tick_ms()>. Each
  * attach, a refused start included, prints at its end ev=holo_attach
@@ -58,6 +64,8 @@
 #define PIPOS_TEST_CARD_BASE    0x02000000u
 #define PIPOS_TEST_CARD_STRIDE  0x00800000u
 #define PIPOS_TEST_CARDS        4u
+#define PIPOS_TEST_BOOT_ADDR    (PIPOS_TEST_CARD_BASE + PIPOS_TEST_CARDS * PIPOS_TEST_CARD_STRIDE)
+#define PIPOS_TEST_BOOT_MAGIC   0x544F4F42u     /* "BOOT" */
 
 static volatile int card_in;
 static uint32_t card_since;     /* timer_now_ms() when it went in */
@@ -100,6 +108,15 @@ static blk_dev_t ram_dev = {
 
 static int ram_init(void)
 {
+    const volatile uint32_t *rec = (const volatile uint32_t *)(uintptr_t)PIPOS_TEST_BOOT_ADDR;
+
+    if (rec[0] == PIPOS_TEST_BOOT_MAGIC && rec[1] < PIPOS_TEST_CARDS && rec[2] > 0 &&
+        rec[2] <= PIPOS_TEST_CARD_STRIDE / BLK_SECTOR_SIZE) {
+        card_no = rec[1];
+        card_blocks = rec[2];
+        card_since = timer_now_ms();
+        card_in = 1;
+    }
     return 0;
 }
 

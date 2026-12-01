@@ -266,6 +266,11 @@ int32_t pip_dir_list(const char *path, pip_dirent_t *out, uint32_t max, uint32_t
     return pip_syscall(PIP_SYS_DIR_LIST, P(path), P(out), U(max), U(start));
 }
 
+int32_t pip_file_seek(int32_t handle, uint32_t offset)
+{
+    return pip_syscall(PIP_SYS_FILE_SEEK, U(handle), U(offset), 0, 0);
+}
+
 int32_t pip_holo_enumerate(pip_holo_info_t *out, uint32_t max)
 {
     return pip_syscall(PIP_SYS_HOLO_ENUMERATE, P(out), U(max), 0, 0);
@@ -284,4 +289,9 @@ int32_t pip_holo_last_status(void)
 int32_t pip_holo_eject_event(void)
 {
     return pip_syscall(PIP_SYS_HOLO_EJECT_EVENT, 0, 0, 0, 0);
+}
+
+int32_t pip_holo_open(const char *name)
+{
+    return pip_syscall(PIP_SYS_HOLO_OPEN, P(name), 0, 0, 0);
 }

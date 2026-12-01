@@ -127,8 +127,10 @@ static const struct {
     { 0x47, "power" }, { 0x48, "log" }, { 0x49, "rand" }, { 0x4A, "set_time" },
     { 0x50, "read_save" }, { 0x51, "write_save" }, { 0x52, "save_info" },
     { 0x53, "save_delete" }, { 0x54, "file_open" }, { 0x55, "file_read" },
-    { 0x56, "file_close" }, { 0x57, "dir_list" }, { 0x60, "holo_enumerate" },
+    { 0x56, "file_close" }, { 0x57, "dir_list" }, { 0x58, "file_seek" },
+    { 0x60, "holo_enumerate" },
     { 0x61, "holo_launch" }, { 0x62, "holo_last_status" }, { 0x63, "holo_eject_event" },
+    { 0x64, "holo_open" },
 };
 
 #define ENTRY(NAME, name) { PIP_SYS_##NAME, #name },
@@ -202,7 +204,10 @@ TEST(abi_2_0)
     CHECK_EQ(PIPOS_ABI_TARGET, PIP_ABI_VERSION);
     CHECK_EQ(PIP_ECANCELED, 43);
     CHECK_EQ(PIP_SYS_READ_MODE, 0x14);
-    CHECK_EQ(PIP_SYSCALL_COUNT, 56);
+    CHECK_EQ(PIP_SYS_FILE_SEEK, 0x58);
+    CHECK_EQ(PIP_SYS_HOLO_OPEN, 0x64);
+    CHECK_EQ(PIP_SYSCALL_COUNT, 58);
+    CHECK_EQ(PIP_HOLO_EV_AT_BOOT, 0x8u);
     CHECK_EQ(PIP_BTN_PUSH, 0);
     CHECK_EQ(PIP_BTN_COUNT, 1);
     CHECK_EQ(PIP_DIAL_LIST, 0);
