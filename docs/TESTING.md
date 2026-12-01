@@ -357,7 +357,7 @@ For self-checks inside the ROM, include `<pipos/selftest.h>`. `pip_check(name, o
 |---|---|
 | `conformance/rom/` | `CONFORM.ROM`: the checks, the prompts and the result screens |
 | `conformance/tape/` | `CONFTAPE.HTP`: the companion holotape. Its argument picks a self-check, an exit status, a fault, a small job for a ROM check: `rate`, `kind` or `trim`, or `mode`, a wait for the mode selector to end it. |
-| `conformance/mkdata.py` | Writes `CONFDATA.HTP`, a copy of the tape with subtype 2. `holo_launch` must refuse it. |
+| `CONFDATA.HTP` | A data item of kind 2, built by `make conformance` with RobCo-Core's `tools/rimg.py data`. Its payload is `CONFTAPE.HTP`. `holo_enumerate` must list it and `holo_launch` must refuse it. |
 
 Both images build with `sdk/pipos-app.mk` and `libpip.a` only, like a third-party project.
 
