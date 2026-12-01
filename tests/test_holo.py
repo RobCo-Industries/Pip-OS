@@ -17,6 +17,7 @@ from harness.pigpio import PiGpio
 from pipos_helpers import (TIMEOUT, _mtools, assert_rom_checks, booted, config, corrupt,
                            make_card, make_rom, no_exception, one, pipos_markers, reseal,
                            rom_markers, rom_one, screenshot)
+import rimg  # RobCo-Core's tools are on sys.path through pipos_helpers
 from test_rom import ARM1176_BOARDS, first_privileged_pc
 
 ROM = "PIPBOY/ROM1.ROM"
@@ -267,6 +268,51 @@ def test_enumerate_work_file_names(board, kernel_image, test_rom, test_holo, tmp
     runs = sorted((m["file"], m["rc"]) for m in rom_markers(vm, "hlaunch"))
     assert runs == [("#GAME.HTP", "42"), ("~GAME.HTP", "42")], vm.serial
     assert [m["count"] for m in pipos_markers(vm, "holo")] == ["2"], vm.serial
+
+
+# ---- item kinds --------------------------------------------------------------
+
+
+def short_item(item, size):
+    """The first `size` bytes of a data item, sealed as a whole file of that size."""
+    return with_field(with_field(item[:size], 0x34, size), 0x38, size)
+
+
+def test_item_kinds(board, kernel_image, test_rom, test_holo, tmp_path, need_mtools):
+    """An item of every kind is listed with its kind. Only a program runs."""
+    data = rimg.data_item(b"\x5a" * 64, 2, "ASSETS", title="Level_data")
+    audio = rimg.data_item(b"\x80" * 8000, 3, "VOICE", title="Field_recording")
+    text = rimg.data_item(b"One line.\n", 4, "NOTE", title="A_note")
+    label = rimg.data_item(b"version = 1\n", 5, "TAPE", title="Field_journal")
+    sd = make_card(tmp_path / "sd.img", {
+        ROM: test_rom("holo_enum"),
+        HOLO + "#A_GAME.HTP": test_holo("tape"),
+        HOLO + "#B_DATA.HTP": data,
+        HOLO + "#C_AUDIO.HTP": audio,
+        HOLO + "#D_TEXT.HTP": text,
+        HOLO + "#E_LABEL.HTP": label,
+        HOLO + "#F_KIND9.HTP": with_subtype(data, 9),
+        HOLO + "#G_K255.HTP": with_subtype(data, 255),
+        HOLO + "#H_K256.HTP": with_subtype(data, 256),
+        HOLO + "#I_SHORT.HTP": short_item(audio, 0x130),
+    })
+    vm, n, tapes = run_enum(kernel_image, board, sd)
+    got = sorted((t[0], t[1], t[4], t[5]) for t in tapes)
+    assert got == [
+        ("#A_GAME.HTP", "0", "tape", "Holotape_tape"),
+        ("#B_DATA.HTP", "2", "ASSETS", "Level_data"),
+        ("#C_AUDIO.HTP", "3", "VOICE", "Field_recording"),
+        ("#D_TEXT.HTP", "4", "NOTE", "A_note"),
+        ("#E_LABEL.HTP", "5", "TAPE", "Field_journal"),
+        ("#F_KIND9.HTP", "9", "ASSETS", "Level_data"),
+        ("#G_K255.HTP", "255", "ASSETS", "Level_data"),
+    ], tapes
+    assert n == 7
+    runs = sorted((m["file"], m["rc"]) for m in rom_markers(vm, "hlaunch"))
+    assert runs == [("#A_GAME.HTP", "42")] + [(f, "-40") for f, *_ in got[1:]], vm.serial
+    assert [m["name"] for m in pipos_markers(vm, "holo_start")] == ["#A_GAME.HTP"], vm.serial
+    errors = pipos_markers(vm, "holo_error")
+    assert [e["code"] for e in errors] == ["bounds"] * 6, errors
 
 
 # ---- the state handover ----------------------------------------------------

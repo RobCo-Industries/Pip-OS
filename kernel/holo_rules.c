@@ -76,6 +76,11 @@ int pipos_holo_entry_match(const char *want, const char *name, const char *short
     return same_nocase(want, name) || (short_name[0] != '\0' && same_nocase(want, short_name));
 }
 
+/*
+ * The listing validates for the program slot. A data item and an unknown
+ * kind end at step 4 with RIMG_E_BOUNDS, which the listing accepts, and the
+ * check never reads past the 0x120 bytes of the head.
+ */
 static const rimg_expect_t holo_expect = {
     .magic = RIMG_MAGIC_ROBCO78,
     .slot_base = PIPOS_HOLO_BASE,
@@ -87,6 +92,7 @@ static const rimg_expect_t holo_expect = {
 int pipos_holo_listed(const void *head, size_t len, uint32_t fat_size)
 {
     rimg_expect_t e = holo_expect;
+    rimg_header_t h;
     int rc;
 
     if (len < PIPOS_HOLO_HEAD || fat_size < PIPOS_HOLO_HEAD) {
@@ -95,7 +101,12 @@ int pipos_holo_listed(const void *head, size_t len, uint32_t fat_size)
     e.file_size = fat_size;
     /* Steps 1 to 5 stop at the first failure: past step 3 means 1 to 3 passed. */
     rc = rimg_check_header(head, fat_size, &e);
-    return rc == RIMG_OK || rc == RIMG_E_BOUNDS || rc == RIMG_E_ABI;
+    if (rc != RIMG_OK && rc != RIMG_E_BOUNDS && rc != RIMG_E_ABI) {
+        return 0;
+    }
+    /* The entry holds the kind in one byte. A larger value is never valid. */
+    k_memcpy(&h, (const uint8_t *)head + RIMG_HDR_OFFSET, sizeof(h));
+    return h.subtype <= 0xFFu;
 }
 
 void pipos_holo_info_fill(pip_holo_info_t *out, const char *file, uint32_t fat_size,
@@ -113,6 +124,11 @@ void pipos_holo_info_fill(pip_holo_info_t *out, const char *file, uint32_t fat_s
     k_memcpy(out->name, h.name, sizeof(out->name));
     k_memcpy(out->title, b + RIMG_META_OFFSET, sizeof(out->title));
     k_memcpy(out->icon, b + RIMG_META_OFFSET + sizeof(out->title), sizeof(out->icon));
+}
+
+int pipos_holo_program(uint32_t subtype)
+{
+    return subtype == PIP_HOLO_GAME || subtype == PIP_HOLO_UTILITY;
 }
 
 void pipos_startup_holo(pipos_startup_t *s, const char *args)

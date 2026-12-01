@@ -51,13 +51,20 @@ int pipos_holo_entry_match(const char *want, const char *name, const char *short
 /*
  * 1 when the first `len` bytes of a file of `fat_size` bytes pass the
  * listing checks: magic ROBCO78, version and size (steps 1 to 3 of
- * IMAGE_FORMAT.md). The CRC is not checked.
+ * IMAGE_FORMAT.md). The CRC is not checked. A file of any kind passes,
+ * but a subtype above 255 does not: the entry holds the kind in one byte.
  */
 int pipos_holo_listed(const void *head, size_t len, uint32_t fat_size);
 
 /* Fills a holo_enumerate entry from a file that passed pipos_holo_listed(). */
 void pipos_holo_info_fill(pip_holo_info_t *out, const char *file, uint32_t fat_size,
                           const void *head);
+
+/*
+ * 1 for a kind Pip-OS runs: PIP_HOLO_GAME and PIP_HOLO_UTILITY. 0 for a
+ * data item and for a kind this version does not know.
+ */
+int pipos_holo_program(uint32_t subtype);
 
 /* The startup block of a holotape, with its argument string (at most PIP_ARGS_MAX bytes). */
 void pipos_startup_holo(pipos_startup_t *s, const char *args);
