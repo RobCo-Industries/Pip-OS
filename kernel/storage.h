@@ -80,6 +80,8 @@ int32_t pipos_handle_alloc(uint32_t *used);          /* handle, or -PIP_ENOMEM *
 int32_t pipos_handle_check(uint32_t used, int32_t h); /* 0 or -PIP_EBADF */
 void pipos_handle_free(uint32_t *used, int32_t h);
 unsigned pipos_handle_count(uint32_t used);
+/* file_seek: 0 for an offset of 0 to `size`, the size of the file, else -PIP_EINVAL. */
+int32_t pipos_seek_check(uint32_t offset, uint32_t size);
 
 /* sys_storage.c: open file handles of the running image, for "state". */
 unsigned pipos_storage_open_count(void);

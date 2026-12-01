@@ -43,7 +43,7 @@ enum {
      (nr) == PIP_SYS_GET_TIME || (nr) == PIP_SYS_GET_BATTERY ||                    \
      (nr) == PIP_SYS_POWER || (nr) == PIP_SYS_SET_TIME ? PIPOS_GROUP_TIME :        \
      (nr) >= PIP_SYS_TICKS_MS && (nr) <= PIP_SYS_RAND ? PIPOS_GROUP_SYSTEM :       \
-     (nr) >= PIP_SYS_READ_SAVE && (nr) <= PIP_SYS_DIR_LIST ? PIPOS_GROUP_STORAGE : \
+     (nr) >= PIP_SYS_READ_SAVE && (nr) <= PIP_SYS_FILE_SEEK ? PIPOS_GROUP_STORAGE : \
      (nr) >= PIP_SYS_HOLO_ENUMERATE && (nr) <= PIP_SYS_HOLO_EJECT_EVENT ? PIPOS_GROUP_HOLO : \
      -1)
 

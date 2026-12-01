@@ -396,6 +396,16 @@ TEST(handles)
     CHECK_EQ(pipos_handle_alloc(&used), 0);
 }
 
+TEST(seek_check)
+{
+    CHECK_EQ(pipos_seek_check(0, 0), 0);
+    CHECK_EQ(pipos_seek_check(1, 0), -PIP_EINVAL);
+    CHECK_EQ(pipos_seek_check(100, 100), 0);
+    CHECK_EQ(pipos_seek_check(101, 100), -PIP_EINVAL);
+    CHECK_EQ(pipos_seek_check(0xFFFFFFFFu, 0xFFFFFFFFu), 0);
+    CHECK_EQ(pipos_seek_check(0xFFFFFFFFu, 100), -PIP_EINVAL);
+}
+
 TEST(dir_entry_skipped)
 {
     /* macOS side files and folders, by their long names. */

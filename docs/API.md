@@ -4,7 +4,7 @@ A running image calls the kernel with `svc #0`. The call number goes in r7, the 
 
 [`sdk/include/pipos/abi.h`](../sdk/include/pipos/abi.h) holds the call numbers, the error codes, the structs and every limit. [`sdk/include/pipos/syscall.h`](../sdk/include/pipos/syscall.h) declares a `pip_<name>()` wrapper for every call, plus a raw `pip_syscall()`. They live in `libpip.a`. See [ROM_DEVELOPMENT.md](ROM_DEVELOPMENT.md).
 
-Pip-OS implements ABI 2.0, `PIP_ABI_VERSION` `0x00020000`. The SDK seals images with it. The loader checks only the major version, so an image sealed for 1.x is refused at load. A 1.x image meets the boot line `ROM(1) NOT LOADED: WRONG ABI VERSION`, or `-PIP_ENOEXEC` from `holo_launch` for a holotape, and never runs. It must be rebuilt for 2.0, see [Moving a ROM from ABI 1.x](ROM_DEVELOPMENT.md#moving-a-rom-from-abi-1x). The kernel serves all 56 calls of the spec's table. A number outside the table returns `-PIP_ENOSYS` (-38). The boot prints the served numbers in the `ev=syscalls` marker.
+Pip-OS implements ABI 2.0, `PIP_ABI_VERSION` `0x00020000`. The SDK seals images with it. The loader checks only the major version, so an image sealed for 1.x is refused at load. A 1.x image meets the boot line `ROM(1) NOT LOADED: WRONG ABI VERSION`, or `-PIP_ENOEXEC` from `holo_launch` for a holotape, and never runs. It must be rebuilt for 2.0, see [Moving a ROM from ABI 1.x](ROM_DEVELOPMENT.md#moving-a-rom-from-abi-1x). The kernel serves all 57 calls of the spec's table. A number outside the table returns `-PIP_ENOSYS` (-38). The boot prints the served numbers in the `ev=syscalls` marker.
 
 | Error | Value |
 |---|---|
@@ -307,12 +307,14 @@ The screen has one state: off, on or light, a white screen. It is on at boot. Th
 | `0x55` | `file_read` | `int32 handle, void *buf, uint32 size` | Bytes read, 0 at the end | `EBADF`, `EFAULT`, `EIO` |
 | `0x56` | `file_close` | `int32 handle` | 0 | `EBADF` |
 | `0x57` | `dir_list` | `const char *path, pip_dirent_t *out, uint32 max, uint32 start` | Entries written, 0 past the end | `EINVAL`, `EFAULT`, `EPERM`, `ENOENT`, `EIO` |
+| `0x58` | `file_seek` | `int32 handle, uint32 offset` | 0 | `EBADF`, `EINVAL`, `EIO` |
 
 The name and path rules, the 64 KiB save limit and the read-only card rules are in the spec's [Save files](https://github.com/RobCo-Industries/RobCo-Core/blob/cfe925ff13f79bfd5718be1d034ddaa72cc3ca3a/docs/spec/PIPOS_ABI.md#save-files) and [Files](https://github.com/RobCo-Industries/RobCo-Core/blob/cfe925ff13f79bfd5718be1d034ddaa72cc3ca3a/docs/spec/PIPOS_ABI.md#files) sections. The work-file recovery is in RobCo-Core's [storage guide](https://github.com/RobCo-Industries/RobCo-Core/blob/cfe925ff13f79bfd5718be1d034ddaa72cc3ca3a/docs/guide/api/storage.md#whole-files).
 
 - Saves live in `/PIPBOY/SAVE`. `write_save` copies the data in first, then creates the folder when it is missing.
 - `/PIPBOY/SAVE` and everything in it return `-PIP_EPERM` to the file calls. A PC tool can give `PIPBOY` or `SAVE` an 8.3 alias such as `SAVE~1`, so Pip-OS also looks the first two components up on the card by long and short name. That costs one scan of the root for a path with two or more components, and one more scan of `/PIPBOY` when the first component is that folder. A path with one component costs no scan.
 - `file_read` takes any `size` and reads through a 4 KiB kernel buffer. It runs the kernel's main-loop work between chunks, so script commands keep working during long reads.
+- `file_seek` sets the position of the next `file_read` on any open handle, from 0 to the size of the file. At the size the next `file_read` returns 0. A larger offset returns `-PIP_EINVAL`. A refused call does not move the position.
 - `dir_list` shows the save folder under the name that returns `-PIP_EPERM`.
 - A listing skips an entry whose long name starts with a dot, and an entry with the hidden, system or volume label attribute. A card written from a Mac holds `._<name>` side files and folders such as `.Spotlight-V100`, `.fseventsd` and `.Trashes`; FAT gives `._CULVERT.HTP` the 8.3 alias `_CULVE~1.HTP`, so the rule reads the long name. `dir_list` skips them too, and `start` counts only the entries it shows. `file_open` still opens such a file by its path.
 - Pip-OS keeps a 64 KiB static buffer for saves and file reads, 8 file handles of 640 bytes each, and a 1280-byte buffer for `dir_list`.

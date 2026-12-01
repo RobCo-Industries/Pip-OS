@@ -131,6 +131,7 @@ _Static_assert(0, PIP_ABI_STR(target ABI PIPOS_ABI_TARGET is above the ABI of th
 #define PIP_SYS_FILE_READ               0x55
 #define PIP_SYS_FILE_CLOSE              0x56
 #define PIP_SYS_DIR_LIST                0x57
+#define PIP_SYS_FILE_SEEK               0x58  /* ABI 2.0 */
 #define PIP_SYS_HOLO_ENUMERATE          0x60
 #define PIP_SYS_HOLO_LAUNCH             0x61
 #define PIP_SYS_HOLO_LAST_STATUS        0x62
@@ -189,13 +190,14 @@ _Static_assert(0, PIP_ABI_STR(target ABI PIPOS_ABI_TARGET is above the ABI of th
     X(FILE_READ, file_read) \
     X(FILE_CLOSE, file_close) \
     X(DIR_LIST, dir_list) \
+    X(FILE_SEEK, file_seek) \
     X(HOLO_ENUMERATE, holo_enumerate) \
     X(HOLO_LAUNCH, holo_launch) \
     X(HOLO_LAST_STATUS, holo_last_status) \
     X(HOLO_EJECT_EVENT, holo_eject_event)
 
 /* Number of calls in the table. */
-#define PIP_SYSCALL_COUNT           56
+#define PIP_SYSCALL_COUNT           57
 /* Every number is below this. */
 #define PIP_SYS_NR_LIMIT            0x80
 

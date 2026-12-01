@@ -186,6 +186,7 @@ Include `<pipos/pip.h>` for everything, or the single headers in `sdk/include/pi
 | `0x55` | `file_read` | `pip_file_read()` |
 | `0x56` | `file_close` | `pip_file_close()` |
 | `0x57` | `dir_list` | `pip_dir_list()` |
+| `0x58` | `file_seek` | `pip_file_seek()` |
 | `0x60` | `holo_enumerate` | `pip_holo_enumerate()` |
 | `0x61` | `holo_launch` | `pip_holo_launch()` |
 | `0x62` | `holo_last_status` | `pip_holo_last_status()` |

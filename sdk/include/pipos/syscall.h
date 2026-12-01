@@ -150,6 +150,8 @@ int32_t pip_file_read(int32_t handle, void *buf, uint32_t size);
 int32_t pip_file_close(int32_t handle);
 /* Entries written, max 1 to 64, from entry start. */
 int32_t pip_dir_list(const char *path, pip_dirent_t *out, uint32_t max, uint32_t start);
+/* 0. Sets the position of the next pip_file_read(): 0 to the size of the file. */
+int32_t pip_file_seek(int32_t handle, uint32_t offset);
 
 /* Holotapes. */
 /* Entries written, max 1 to 32. */

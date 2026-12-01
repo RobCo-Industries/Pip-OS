@@ -283,3 +283,8 @@ int pipos_dir_entry_skipped(const char *name, unsigned attr)
     return name[0] == '.' ||
            (attr & (FS_ATTR_HIDDEN | FS_ATTR_SYSTEM | PIPOS_FAT_ATTR_VOLUME)) != 0;
 }
+
+int32_t pipos_seek_check(uint32_t offset, uint32_t size)
+{
+    return offset > size ? -PIP_EINVAL : 0;
+}

@@ -110,6 +110,8 @@ CHECKS = [
     ("file_read", ["read_whole", "read_magic", "read_eof", "read_size0", "read_bad_buf", "read_closed"]),
     ("file_close", ["close_ok", "close_twice", "close_bad"]),
     ("dir_list", ["dir_tape", "dir_root", "dir_past_end", "dir_max0", "dir_file", "dir_bad_out"]),
+    ("file_seek", ["seek_start", "seek_reads_again", "seek_end", "seek_end_reads_0", "seek_past_end",
+                   "seek_refused_keeps", "seek_closed"]),
     ("holo_enumerate", ["enum_tape", "enum_data_tape", "enum_flags", "enum_max0", "enum_max33",
                         "enum_null"]),
     ("holo_launch", ["launch_tape", "launch_lower_case", "launch_fault", "launch_after_fault",

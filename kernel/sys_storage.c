@@ -1,5 +1,5 @@
 /*
- * The saves and files group: system calls 0x50-0x57. See
+ * The saves and files group: system calls 0x50-0x58. See
  * docs/API.md and storage.h for the rules.
  *
  * Saves go through RobCo-Core's atomic whole-file calls. The kernel copies
@@ -343,6 +343,32 @@ static int32_t sys_file_close(const pipos_sys_ctx_t *ctx, uint32_t handle, uint3
     return 0;
 }
 
+static int32_t sys_file_seek(const pipos_sys_ctx_t *ctx, uint32_t handle, uint32_t offset,
+                             uint32_t a2, uint32_t a3)
+{
+    unsigned lv = level(ctx->kind);
+    int32_t h = (int32_t)handle;
+    int32_t rc = pipos_handle_check(used[lv], h);
+    int64_t size;
+    int frc;
+
+    (void)a2, (void)a3;
+    if (rc != 0) {
+        return rc;
+    }
+    /* A read-only seek past the end stops at the end, so the offset is checked here. */
+    size = fs_size(&files[lv][h]);
+    if (size < 0) {
+        return pipos_storage_errno((int)size);
+    }
+    rc = pipos_seek_check(offset, (uint32_t)size);
+    if (rc != 0) {
+        return rc;
+    }
+    frc = fs_seek(&files[lv][h], (int64_t)offset, FS_SEEK_SET);
+    return frc == FS_OK ? 0 : pipos_storage_errno(frc);
+}
+
 /* The 8.3 name of an entry: the short name, or the name when it has none. */
 static void dirent_fill(pip_dirent_t *e, const fs_stat_t *st)
 {
@@ -410,6 +436,7 @@ static const pipos_sys_entry_t storage_calls[] = {
     PIPOS_SYS_ENTRY(STORAGE, FILE_READ, sys_file_read),
     PIPOS_SYS_ENTRY(STORAGE, FILE_CLOSE, sys_file_close),
     PIPOS_SYS_ENTRY(STORAGE, DIR_LIST, sys_dir_list),
+    PIPOS_SYS_ENTRY(STORAGE, FILE_SEEK, sys_file_seek),
 };
 
 const pipos_sys_table_t pipos_storage_table = PIPOS_SYS_TABLE(STORAGE, "storage", storage_calls);

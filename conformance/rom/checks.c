@@ -821,6 +821,30 @@ void check_dir_list(void)
     ck_eq("dir_bad_out", pip_dir_list("/PIPBOY", PTR(BAD_STRADDLE), 1, 0), -PIP_EFAULT);
 }
 
+void check_file_seek(void)
+{
+    static uint8_t a[8], b[8];
+    int32_t size = tape_size();
+    int32_t h = pip_file_open(TAPE_PATH);
+
+    if (h < 0) {
+        ck_res("seek_start", R_FAIL, 1, h, 0);
+        return;
+    }
+    pip_file_read(h, a, sizeof(a));
+    ck_eq("seek_start", pip_file_seek(h, 0), 0);
+    ck("seek_reads_again", pip_file_read(h, b, sizeof(b)) == 8 && memcmp(a, b, 8) == 0);
+    ck_eq("seek_end", pip_file_seek(h, (uint32_t)size), 0);
+    ck_eq("seek_end_reads_0", pip_file_read(h, b, sizeof(b)), 0);
+    ck_eq("seek_past_end", pip_file_seek(h, (uint32_t)size + 1u), -PIP_EINVAL);
+    /* A refused call does not move the position. */
+    pip_file_seek(h, 0x20);
+    pip_file_seek(h, (uint32_t)size + 1u);
+    ck("seek_refused_keeps", pip_file_read(h, b, sizeof(b)) == 8 && memcmp(b, "ROBCO78", 8) == 0);
+    pip_file_close(h);
+    ck_eq("seek_closed", pip_file_seek(h, 0), -PIP_EBADF);
+}
+
 /* ---- holotapes --------------------------------------------------------- */
 
 void check_holo_enumerate(void)
