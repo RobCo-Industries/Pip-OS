@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- RobCo-Core moves to `cfe925f`. Its specs now describe the items of a tape: data, audio, text and the label of a tape, beside programs. Its tool `tools/rimg.py data` builds a data item, and validation steps 3 and 4 have rows for a data item: at least `0x140` bytes, and `bounds` whenever the caller gives a slot. The pin also brings a keyboard driver with a keymap and an input backend, `5e7a229`, and console brightness with section links in the doc link check, `c8d94a0`. Pip-OS uses neither.
 - `docs/HARDWARE.md` and `docs/USER_MANUAL.md` name both expander parts: the driver is for the PCA9554, and the Pip-Boy board fits the TCA9554, its twin with the same registers. `docs/API.md` says that a holotape's volume is its own trim and ends with the tape, as the kernel does.
 - The runner ROM prints `result=mode rc=-43` for a tape that the mode selector ended. Before, it printed `result=error rc=-43`. `test_mode_selector_ends_the_tape` in `tests/test_runner.py` checks it with the new tape `run_spin`.
 - RobCo-Core moves to `2883d6c`. Its specs now say that Pip-OS implements ABI 2.0 and reads every Pip-Boy control in QEMU, that the Pip-Boy board fits a TCA9554, the twin of the PCA9554 with the same registers, and that the runner's result table gains `mode` for `-PIP_ECANCELED`, -43. No library code changes.
