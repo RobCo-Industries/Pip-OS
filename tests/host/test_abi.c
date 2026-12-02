@@ -196,8 +196,8 @@ TEST(constants)
     CHECK_EQ(PIP_LOG_MAX, 256);
 }
 
-/* ABI 1.0: the input of the control layout. */
-TEST(abi_1_0)
+/* The input of the control layout. */
+TEST(abi_controls)
 {
     CHECK_EQ(PIP_ABI_VERSION, 0x00010000);
     /* Not set by the build, the target is the headers' ABI. */
@@ -244,8 +244,8 @@ TEST(abi_1_0)
     CHECK_EQ(PIP_HW_CONTROLS, 0x20u);
 }
 
-/* ABI 1.6: sound kinds and levels. */
-TEST(abi_1_6)
+/* Sound kinds and levels. */
+TEST(abi_sound_levels)
 {
     CHECK_EQ(PIP_SYS_SOUND_KIND, 0x28);
     CHECK_EQ(PIP_SYS_SOUND_LEVEL, 0x29);
@@ -258,16 +258,16 @@ TEST(abi_1_6)
     CHECK_EQ(PIP_LEVEL_ASK, 0xFFFFFFFFu);
 }
 
-/* ABI 1.5: sample_rate. */
-TEST(abi_1_5)
+/* sample_rate. */
+TEST(abi_sample_rate)
 {
     CHECK_EQ(PIP_SYS_SAMPLE_RATE, 0x27);
     CHECK_EQ(PIP_SAMPLE_RATE, 8000);
     CHECK_EQ(PIP_SAMPLE_RATE_HI, 37500);
 }
 
-/* ABI 1.4: the holotape slot. */
-TEST(abi_1_4)
+/* The holotape slot. */
+TEST(abi_holo_slot)
 {
     CHECK_EQ(PIP_EV_TAPE, 3);
     CHECK_EQ(PIP_HW_TAPE, 0x8u);
@@ -278,8 +278,8 @@ TEST(abi_1_4)
     CHECK_EQ(sizeof(((pip_holo_info_t *)0)->flags), 2);
 }
 
-/* ABI 1.5: the rest level, row 4 of the hw_flags table. */
-TEST(abi_1_5_audio_mid)
+/* The rest level, row 4 of the hw_flags table. */
+TEST(abi_audio_mid)
 {
     CHECK_EQ(PIP_HW_AUDIO_MID, 0x10u);
     CHECK_EQ(PIP_HW_AUDIO_MID & (PIP_HW_RTC | PIP_HW_AUDIO | PIP_HW_TAPE), 0u);

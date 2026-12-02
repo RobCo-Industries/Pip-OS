@@ -1,4 +1,4 @@
-"""The item calls of ABI 2.0: holo_open (0x64) and file_seek (0x58).
+"""The item calls: holo_open (0x64) and file_seek (0x58).
 
 The boot card test runs tests/roms/item_calls.c, which checks itself, and
 the test holotape's mode "items". The slot tests run tests/roms/item_slot.c

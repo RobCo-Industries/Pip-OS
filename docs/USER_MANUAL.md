@@ -158,7 +158,7 @@ ROMs and holotapes are `rimg` images built with the SDK. [ROM_DEVELOPMENT.md](RO
 
 ## Make a tape card
 
-Since ABI 1.4 a Pip-Boy with a holotape slot can run tapes from a second card. The slot is off by default: add this to `PIPBOY/PIPOS.CFG` on the boot card.
+A Pip-Boy with a holotape slot can run tapes from a second card. The slot is off by default: add this to `PIPBOY/PIPOS.CFG` on the boot card.
 
 ```ini
 [holotape]

@@ -209,11 +209,11 @@ void pipos_gfx_show_console(void);
 void pipos_input_tape(uint32_t bits);
 
 /*
- * slot.c: the holotape slot of ABI 1.4. See slot.h and slot_backend.h.
+ * slot.c: the holotape slot. See slot.h and slot_backend.h.
  * The slot card mounts as the library volume PIPOS_TAPE_VOLUME, read-only.
  */
 #define PIPOS_TAPE_VOLUME "tape"
-/* Boot: on is [holotape] slot. Off touches no pin and keeps ABI 1.3 behaviour. */
+/* Boot: on is [holotape] slot. Off touches no pin and leaves the slot out. */
 void pipos_slot_start(int on);
 /* 1 when the setting is on and the backend started: PIP_HW_TAPE. */
 int pipos_slot_enabled(void);

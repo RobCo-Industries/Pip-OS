@@ -26,7 +26,7 @@ STACK_TOP = 0x01800000
 HEAP_BASE = 0x01000000
 HEAP_SIZE = 0x007F0000
 PIPOS_VERSION = (0 << 16) | (1 << 8) | 0
-HW_AUDIO = 1 << 2   # sys_info hw_flags bit, ABI 1.3
+HW_AUDIO = 1 << 2   # sys_info hw_flags bit
 
 
 def card(tmp_path, data):

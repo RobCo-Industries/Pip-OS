@@ -96,7 +96,7 @@ TEST(hw_flags)
 }
 
 /*
- * PIP_HW_AUDIO_MID, ABI 1.5. main.c passes 1 only when system_sound is on
+ * PIP_HW_AUDIO_MID. main.c passes 1 only when system_sound is on
  * and the rest ramp returned 0 and its wait ended. Sound off and a failed
  * ramp pass 0. Without PIP_HW_AUDIO the bit stays clear.
  */
@@ -108,7 +108,7 @@ TEST(hw_flags_audio_mid)
     CHECK_EQ(pipos_hw_flags(1, 0, 1, 1, 0), PIP_HW_RTC | PIP_HW_TAPE);
 }
 
-/* PIP_HW_CONTROLS, ABI 2.0: the control expander answered at boot. */
+/* PIP_HW_CONTROLS: the control expander answered at boot. */
 TEST(hw_flags_controls)
 {
     CHECK_EQ(pipos_hw_flags(0, 0, 0, 0, 1), PIP_HW_CONTROLS);

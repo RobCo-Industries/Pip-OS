@@ -390,7 +390,7 @@ static int32_t sys_volume(const pipos_sys_ctx_t *ctx, uint32_t new_level, uint32
 }
 
 /*
- * sample_rate, ABI 1.5. A question like volume: it cuts no click, starts
+ * sample_rate. A question like volume: it cuts no click, starts
  * and stops nothing, and drops no waiting buffer. The rate holds for the
  * next play that starts.
  */
@@ -403,7 +403,7 @@ static int32_t sys_sample_rate(const pipos_sys_ctx_t *ctx, uint32_t hz, uint32_t
 }
 
 /*
- * sound_kind, ABI 1.6. A question like sample_rate: the kind holds for the
+ * sound_kind. A question like sample_rate: the kind holds for the
  * next play that starts, and a play keeps its own, so no gain changes.
  */
 static int32_t sys_sound_kind(const pipos_sys_ctx_t *ctx, uint32_t kind, uint32_t a1,
@@ -415,7 +415,7 @@ static int32_t sys_sound_kind(const pipos_sys_ctx_t *ctx, uint32_t kind, uint32_
 }
 
 /*
- * sound_level, ABI 1.6. A question: a set changes one level of the device,
+ * sound_level. A question: a set changes one level of the device,
  * and the play that sounds gets its gain again, which moves only when the
  * level is the master or the level of its kind.
  */
@@ -433,7 +433,7 @@ static int32_t sys_sound_level(const pipos_sys_ctx_t *ctx, uint32_t which, uint3
 }
 
 /*
- * sound_store, ABI 1.6. ROM only. Writes the levels in force to the boot
+ * sound_store. ROM only. Writes the levels in force to the boot
  * card and changes none. The write goes through the card device of every
  * other card call, so the disk click counts it as card work.
  */

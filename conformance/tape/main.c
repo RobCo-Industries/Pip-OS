@@ -79,7 +79,7 @@ static const char *const level_names[5] = {
     "level_master_reads",
 };
 
-/* Kinds, levels and the trim of ABI 1.6, as a holotape sees them. */
+/* Kinds, levels and the trim, as a holotape sees them. */
 static void check_sound(void)
 {
     int32_t lv[5], master;

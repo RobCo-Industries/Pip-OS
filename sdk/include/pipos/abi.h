@@ -71,7 +71,7 @@ _Static_assert(0, PIP_ABI_STR(target ABI PIPOS_ABI_TARGET is above the ABI of th
 #define PIP_ENOEXEC     40  /* the item failed validation */
 #define PIP_ENODEV      41  /* hardware not present or removed */
 #define PIP_ETIMEDOUT   42  /* wait timed out */
-#define PIP_ECANCELED   43  /* the mode selector ended the holotape, since ABI 2.0 */
+#define PIP_ECANCELED   43  /* the mode selector ended the holotape */
 
 /*
  * Syscall numbers, in r7. The whole table of the spec.
@@ -98,18 +98,18 @@ _Static_assert(0, PIP_ABI_STR(target ABI PIPOS_ABI_TARGET is above the ABI of th
 #define PIP_SYS_READ_DIAL               0x11
 #define PIP_SYS_POLL_EVENT              0x12
 #define PIP_SYS_WAIT_EVENT              0x13
-#define PIP_SYS_READ_MODE               0x14  /* ABI 2.0 */
+#define PIP_SYS_READ_MODE               0x14  /* the mode selector */
 #define PIP_SYS_TONE                    0x20
 #define PIP_SYS_SAMPLE                  0x21
 #define PIP_SYS_AUDIO_STOP              0x22
 #define PIP_SYS_VOLUME                  0x23
 #define PIP_SYS_AUDIO_STATUS            0x24
 #define PIP_SYS_PLAY_SEQ                0x25
-#define PIP_SYS_SAMPLE_QUEUE            0x26  /* ABI 1.1 */
-#define PIP_SYS_SAMPLE_RATE             0x27  /* ABI 1.5 */
-#define PIP_SYS_SOUND_KIND              0x28  /* ABI 1.6 */
-#define PIP_SYS_SOUND_LEVEL             0x29  /* ABI 1.6 */
-#define PIP_SYS_SOUND_STORE             0x2A  /* ABI 1.6 */
+#define PIP_SYS_SAMPLE_QUEUE            0x26  /* samples */
+#define PIP_SYS_SAMPLE_RATE             0x27  /* samples */
+#define PIP_SYS_SOUND_KIND              0x28  /* sound kinds and levels */
+#define PIP_SYS_SOUND_LEVEL             0x29  /* sound kinds and levels */
+#define PIP_SYS_SOUND_STORE             0x2A  /* sound kinds and levels */
 #define PIP_SYS_READ_SENSOR             0x30
 #define PIP_SYS_SENSOR_AVAILABLE        0x31
 #define PIP_SYS_GET_TIME                0x40
@@ -131,12 +131,12 @@ _Static_assert(0, PIP_ABI_STR(target ABI PIPOS_ABI_TARGET is above the ABI of th
 #define PIP_SYS_FILE_READ               0x55
 #define PIP_SYS_FILE_CLOSE              0x56
 #define PIP_SYS_DIR_LIST                0x57
-#define PIP_SYS_FILE_SEEK               0x58  /* ABI 2.0 */
+#define PIP_SYS_FILE_SEEK               0x58  /* item data */
 #define PIP_SYS_HOLO_ENUMERATE          0x60
 #define PIP_SYS_HOLO_LAUNCH             0x61
 #define PIP_SYS_HOLO_LAST_STATUS        0x62
 #define PIP_SYS_HOLO_EJECT_EVENT        0x63
-#define PIP_SYS_HOLO_OPEN               0x64  /* ABI 2.0 */
+#define PIP_SYS_HOLO_OPEN               0x64  /* item data */
 
 #define PIP_SYSCALLS(X) \
     X(DRAW_LINE, draw_line) \
@@ -256,14 +256,14 @@ _Static_assert(0, PIP_ABI_STR(target ABI PIPOS_ABI_TARGET is above the ABI of th
 /* Event types */
 #define PIP_EV_BUTTON       1
 #define PIP_EV_DIAL         2
-#define PIP_EV_TAPE         3           /* holotape slot change, since ABI 1.4 */
-#define PIP_EV_MODE         4           /* new position of the mode selector, since ABI 2.0 */
-#define PIP_EV_SYSTEM       5           /* something Pip-OS did for a control, since ABI 2.0 */
+#define PIP_EV_TAPE         3           /* holotape slot change */
+#define PIP_EV_MODE         4           /* new position of the mode selector */
+#define PIP_EV_SYSTEM       5           /* something Pip-OS did for a control */
 /* Values of PIP_EV_BUTTON */
 #define PIP_EV_RELEASE      0
 #define PIP_EV_PRESS        1
-#define PIP_EV_LONG         2           /* since ABI 2.0. Up to 1.6 the value 2 was the repeat. */
-#define PIP_EV_CLICK        3           /* since ABI 2.0 */
+#define PIP_EV_LONG         2           /* a long push */
+#define PIP_EV_CLICK        3           /* a click of the push */
 /* Codes of PIP_EV_SYSTEM */
 #define PIP_SYSEV_SCREEN    0           /* value: the new screen state */
 #define PIP_SYSEV_MASTER    1           /* value: the new master level, 0 to 100 */
@@ -287,12 +287,12 @@ _Static_assert(0, PIP_ABI_STR(target ABI PIPOS_ABI_TARGET is above the ABI of th
 #define PIP_TONE_MS_MAX     60000
 #define PIP_NOTE_REST       0           /* pip_note_t.freq_hz */
 #define PIP_SAMPLE_RATE     8000        /* the default rate, at every image start */
-#define PIP_SAMPLE_RATE_HI  37500       /* the other rate of sample_rate, since ABI 1.5 */
+#define PIP_SAMPLE_RATE_HI  37500       /* the other rate of sample_rate */
 #define PIP_SAMPLE_MAX      65536
 #define PIP_SEQ_MIN         1           /* play_seq count */
 #define PIP_SEQ_MAX         256
 #define PIP_VOLUME_MAX      100
-/* Sound kinds and levels, since ABI 1.6. Visible at every target. */
+/* Sound kinds and levels. Visible at every target. */
 #define PIP_SND_RADIO       0
 #define PIP_SND_SFX         1
 #define PIP_SND_RECORDINGS  2
@@ -335,15 +335,15 @@ _Static_assert(0, PIP_ABI_STR(target ABI PIPOS_ABI_TARGET is above the ABI of th
 #define PIP_HOLO_GAME       0           /* pip_holo_info_t.subtype */
 #define PIP_HOLO_UTILITY    1
 #define PIP_HOLO_DATA       2           /* program data: a data item that a program opens */
-#define PIP_HOLO_AUDIO      3           /* an audio item, since ABI 2.0 */
-#define PIP_HOLO_TEXT       4           /* a text item, since ABI 2.0 */
-#define PIP_HOLO_LABEL      5           /* the label of a tape, since ABI 2.0 */
-#define PIP_HOLO_SLOT       (1u << 0)   /* pip_holo_info_t.flags: on the slot card, since ABI 1.4 */
-/* holo_eject_event bits, since ABI 1.4. Bit 3 since ABI 2.0. */
+#define PIP_HOLO_AUDIO      3           /* an audio item */
+#define PIP_HOLO_TEXT       4           /* a text item */
+#define PIP_HOLO_LABEL      5           /* the label of a tape */
+#define PIP_HOLO_SLOT       (1u << 0)   /* pip_holo_info_t.flags: on the slot card */
+/* holo_eject_event bits of the holotape slot. */
 #define PIP_HOLO_EV_INSERTED (1u << 0)  /* a card came in and its volume is mounted */
 #define PIP_HOLO_EV_REMOVED (1u << 1)   /* the card left */
 #define PIP_HOLO_EV_BAD     (1u << 2)   /* the card in the slot cannot be used */
-#define PIP_HOLO_EV_AT_BOOT (1u << 3)   /* beside INSERTED or BAD: the card was in at boot, since ABI 2.0 */
+#define PIP_HOLO_EV_AT_BOOT (1u << 3)   /* beside INSERTED or BAD: the card was in at boot */
 #define PIP_ARGS_MAX        99          /* holo_launch args: bytes before the NUL */
 #define PIP_ARGS_SIZE       100         /* pipos_startup_t.args */
 #define PIP_EXIT_STATUS_MAX 255
@@ -473,7 +473,7 @@ PIP_ABI_AT(pip_dirent_t, size, 0x10);
 typedef struct __attribute__((packed)) pip_holo_info {
     char     file[PIP_NAME83_SIZE]; /* 8.3 file name, for holo_launch */
     uint8_t  subtype;       /* the kind: a PIP_HOLO_* value, or a later kind */
-    uint16_t flags;         /* PIP_HOLO_*, since ABI 1.4. 0 before. */
+    uint16_t flags;         /* PIP_HOLO_* */
     uint32_t size;          /* file size in bytes */
     uint32_t image_version;
     char     name[16];      /* from the image header */
@@ -499,10 +499,7 @@ typedef struct __attribute__((packed)) pip_sys_info {
     uint32_t board_rev;      /* firmware board revision code */
     uint32_t soc;            /* 0x2835, 0x2836, 0x2837, or 0 if unknown */
     uint32_t mem_size;       /* RAM in bytes */
-    /*
-     * PIP_HW_* flags, since ABI 1.3. A Pip-OS before 1.3 writes 0 here, so
-     * a ROM checks abi_version >= 0x00010003 before it reads this field.
-     */
+    /* PIP_HW_* flags */
     uint32_t hw_flags;
     uint32_t reserved;       /* 0 */
 } pip_sys_info_t;
@@ -510,9 +507,9 @@ typedef struct __attribute__((packed)) pip_sys_info {
 /* sys_info hw_flags bits. Bit 1 and bits 6 to 31 are 0. */
 #define PIP_HW_RTC          (1u << 0)  /* a clock chip answered at boot */
 #define PIP_HW_AUDIO        (1u << 2)  /* the audio driver started at boot */
-#define PIP_HW_TAPE         (1u << 3)  /* a holotape slot exists, since ABI 1.4 */
-#define PIP_HW_AUDIO_MID    (1u << 4)  /* the audio output rests at its midpoint, since ABI 1.5 */
-#define PIP_HW_CONTROLS     (1u << 5)  /* the control expander answered at boot, since ABI 2.0 */
+#define PIP_HW_TAPE         (1u << 3)  /* a holotape slot exists */
+#define PIP_HW_AUDIO_MID    (1u << 4)  /* the audio output rests at its midpoint */
+#define PIP_HW_CONTROLS     (1u << 5)  /* the control expander answered at boot */
 
 PIP_ABI_SIZE(pip_sys_info_t, 32);
 PIP_ABI_AT(pip_sys_info_t, size, 0x00);

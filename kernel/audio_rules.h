@@ -37,7 +37,7 @@ int32_t pipos_audio_convert(const pip_note_t *in, uint32_t count, audio_note_t *
 int32_t pipos_audio_volume_swap(unsigned *level, uint32_t new_level);
 
 /*
- * sample_rate, ABI 1.5. The rate belongs to the image: `rate` is the one
+ * sample_rate. The rate belongs to the image: `rate` is the one
  * in force, `rom_rate` the ROM's while a holotape it launched runs.
  */
 typedef struct {

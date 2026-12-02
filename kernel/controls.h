@@ -1,5 +1,5 @@
 /*
- * The rules of the control layout of ABI 2.0 as pure functions: the list
+ * The rules of the control layout as pure functions: the list
  * push, the three screen states, the flashlight and power buttons, the
  * volume wheel, the mode selector and the development keys.
  * State lives in structs the caller owns. Times are on the tick_ms()

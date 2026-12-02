@@ -1,4 +1,4 @@
-"""The holotape slot of ABI 1.4 in QEMU, with the test backend.
+"""The holotape slot in QEMU, with the test backend.
 
 QEMU has no SD card on SPI0. The test build (-DPIPOS_HOLO_TEST) replaces
 the real slot backend with kernel/slot_test.c: tape card images go into
@@ -224,7 +224,7 @@ def test_shipped_slot_on_starts_real_driver(board, kernel_image, tmp_path, test_
 @pytest.mark.parametrize("cfg", ["off", None])
 def test_slot_off(board, kernel_image, holo_build, test_rom, test_holo, tmp_path, need_mtools,
                   cfg):
-    """With off, the default, no backend starts and every call is ABI 1.3."""
+    """With off, the default, no backend starts and every call acts as with no slot."""
     tape = test_holo("tape")
     sd = boot_card(tmp_path, test_rom, {"BOOT.HTP": tape},
                    cfg=slot_cfg(cfg) if cfg else config(beep="no"))

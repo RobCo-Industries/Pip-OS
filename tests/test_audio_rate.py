@@ -1,4 +1,4 @@
-"""The sample_rate call of ABI 1.5 on the target, through the trace backend.
+"""The sample_rate call on the target, through the trace backend.
 
 Each play prints "ev=audio op=pcm rate=" with the rate it started with.
 A queued buffer prints "op=pcm_next" and plays at the rate of its play.

@@ -202,7 +202,7 @@ Each event gets one stamp on the clock of `ticks_ms`, from `pipos_input_stamp()`
 | `PIP_SYSEV_MASTER` | The time of the look |
 | A development key | The time the kernel read it |
 
-`controls.c` holds the rules of the control layout of ABI 2.0 as pure functions: the list push with its click and long push, the three screen states, the flashlight and power buttons, the volume wheel, the mode selector with its holotape timer, and the development keys of the serial console and the script channel. `tests/host/test_controls.c` tests them. `sys_input.c` calls the rules of the push, the screen states, the flashlight and power buttons, the volume wheel, the mode, the holotape timer and the development keys.
+`controls.c` holds the rules of the control layout as pure functions: the list push with its click and long push, the three screen states, the flashlight and power buttons, the volume wheel, the mode selector with its holotape timer, and the development keys of the serial console and the script channel. `tests/host/test_controls.c` tests them. `sys_input.c` calls the rules of the push, the screen states, the flashlight and power buttons, the volume wheel, the mode, the holotape timer and the development keys.
 
 The holotape timer ends a tape after a new position of the mode selector. `take()` arms it with `pipos_ctl_mode_timer_changed()` for each position it takes while a holotape runs its code, with the position's stamp. Every source reaches `take()`: the expander, the script channel, a mode key of the console and `sync_switch()` for a lost switch event. The pass at an image start runs with `image_running` at 0, so a position taken there starts no time. `pipos_input_image_end()` resets the timer for a holotape before its pass, so the time ends with the tape and the next tape starts with none. `on_svc()` in `syscall.c` asks `pipos_input_mode_due()` at the start of each call of a holotape, after the eject check, so a pulled card wins when both are due. The check reads the time with `pipos_input_stamp_peek()` and moves no stamp. When it is due, `on_svc()` calls `umode_request_kill()` with `PIPOS_KILL_MODE` and skips the call, and `sys_holo.c` prints `ev=holo_kill reason=mode` and returns `-PIP_ECANCELED`.
 
@@ -230,7 +230,7 @@ RobCo-Core mounts up to `ROBCO_FS_VOLUMES` volumes at once, 2 by default, and Pi
 
 ### Holotape slot
 
-One module owns the slot of ABI 1.4: its state, the bits pending for the ROM, the mount and the eject.
+One module owns the holotape slot: its state, the bits pending for the ROM, the mount and the eject.
 
 | File | Role |
 |---|---|
@@ -252,7 +252,7 @@ flowchart TD
     slot --> fs["fs.h volume tape, read-only"]
 ```
 
-`[holotape] slot = off`, the default, leaves the backend pointer NULL. Then no slot pin is touched, `PIP_HW_TAPE` is clear and every call behaves as ABI 1.3.
+`[holotape] slot = off`, the default, leaves the backend pointer NULL. Then no slot pin is touched, `PIP_HW_TAPE` is clear and every call behaves as on a Pip-Boy with no slot.
 
 Slot work runs in `pipos_holo_poll()`, so in every pass of `pipos_poll()` and of the main loop. The calls the spec lists all do that work: `sleep_ms`, `poll_event`, `wait_event`, `read_buttons`, `read_dial`, `file_read`, `holo_enumerate` and `holo_eject_event`. `file_read` and `holo_eject_event` gained a `pipos_poll()` for it.
 
@@ -328,7 +328,7 @@ Each pair is read with IRQs masked, so the PCM interrupt cannot run between the 
 
 `pos1 - pos0` does not measure the sound's pace. It counts the samples the PCM interrupt output, one per interrupt QEMU delivered. A late interrupt skips to the sample its clock says is due, so the sound keeps its pace with fewer interrupts. How many interrupts arrive depends on the host. The test asserts only that it is above 0 and at most what 8 kHz makes due in `ms`.
 
-One limit is new. A card whose CSD or CID data token comes later than the library's step budget ends as a bad card. The budget is `SDSPI_STEP_TOKEN_BYTES` in `sdspi.h`: 29 bytes, token included, about 0.58 ms at 400 kHz, for each of `SDSPI_TOKEN_TRIES`, 4, sends of CMD9 or CMD10. Then the step returns `SD_ERR_SLOW`. The blocking attach of the first ABI 1.4 kernel waited up to 100 ms for that token. No real card has been tried, so nobody knows yet whether such cards exist. The cure belongs in RobCo-Core: a stepped wait for the token by time, up to 100 ms.
+One limit is new. A card whose CSD or CID data token comes later than the library's step budget ends as a bad card. The budget is `SDSPI_STEP_TOKEN_BYTES` in `sdspi.h`: 29 bytes, token included, about 0.58 ms at 400 kHz, for each of `SDSPI_TOKEN_TRIES`, 4, sends of CMD9 or CMD10. Then the step returns `SD_ERR_SLOW`. The blocking attach of the first kernel with the slot waited up to 100 ms for that token. No real card has been tried, so nobody knows yet whether such cards exist. The cure belongs in RobCo-Core: a stepped wait for the token by time, up to 100 ms.
 
 Before RobCo-Core `cab5f69`, `holo_attach()` blocked for the whole attach, up to about 1.2 s: no work pass ran, a stream ran dry and the display froze. That limit is gone.
 
@@ -389,7 +389,7 @@ To test a new call:
 
 ## Known limits
 
-- One board, a Pi Zero W 1.1, ran Pip-OS `2d10c2c` with serial keys as input. The controls of ABI 2.0, the screen, sound and the clock chip are not validated on a real board. See [Checks still open](HARDWARE_VALIDATION.md#checks-still-open).
+- One board, a Pi Zero W 1.1, ran Pip-OS `2d10c2c` with serial keys as input. The controls, the screen, sound and the clock chip are not validated on a real board. See [Checks still open](HARDWARE_VALIDATION.md#checks-still-open).
 - QEMU 10.1 does not check execute permission for user code on the ARM1176 boards. A ROM that jumps into kernel memory runs kernel code in USR mode until a privileged instruction faults as `undef`.
 - No CPU-time limit. A ROM that never makes a blocking call keeps the main loop from running, so no script command works, `kill` included. `test_scripts_stop_while_rom_spins` in `tests/test_rom.py` asserts this.
 - A ROM runs once per boot. After it ends, the kernel stays in its main loop.

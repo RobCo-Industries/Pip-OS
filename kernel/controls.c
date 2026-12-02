@@ -1,5 +1,5 @@
 /*
- * Pure rules of the control layout of ABI 2.0. See controls.h.
+ * Pure rules of the control layout. See controls.h.
  */
 #include "controls.h"
 

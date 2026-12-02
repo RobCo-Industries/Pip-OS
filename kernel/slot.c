@@ -27,7 +27,7 @@
 #include "slot_backend.h"
 #include "storage.h"
 
-static const pipos_slot_backend_t *be;  /* NULL: slot off, ABI 1.3 behaviour */
+static const pipos_slot_backend_t *be;  /* NULL: slot off, no slot tapes */
 static pipos_slot_t slot;
 static int tape_running;                /* a slot tape runs now */
 static int tape_ejected;                /* ... and its card left */

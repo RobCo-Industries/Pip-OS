@@ -69,7 +69,7 @@ A sound check answered "no" is a FAIL. The four tape checks of the mode selector
 
 ## Checks still open
 
-The controls of ABI 2.0 have run only in QEMU. A real board must still show each row below. This table records no result. Each row is one check: what to do and what must show. The serial log gives the markers.
+The controls have run only in QEMU. A real board must still show each row below. This table records no result. Each row is one check: what to do and what must show. The serial log gives the markers.
 
 | Check | What to do | What must show |
 |---|---|---|

@@ -1,5 +1,5 @@
 /*
- * The sample_rate call of ABI 1.5: the two rates, a bad value, the rate
+ * The sample_rate call: the two rates, a bad value, the rate
  * a play takes when it starts, and the rate per image. The card sets
  * volume = 70 and beep = no and holds the test holotape as TAPE.HTP. Every
  * sample is pattern(seed, i) = i * 7 + seed * 31 (mod 256), as in

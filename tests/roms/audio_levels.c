@@ -1,5 +1,5 @@
 /*
- * The sound calls of ABI 1.6 from a ROM: the kind of a play, the levels,
+ * The sound calls from a ROM: the kind of a play, the levels,
  * the master, a start over a sound of another gain and a holotape's view.
  * The card sets volume 80, radio 40, sfx 100, recordings 50, games 30 and
  * beep = no, and holds the test holotape as TAPE.HTP.

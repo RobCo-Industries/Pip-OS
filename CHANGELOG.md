@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- Comments and docs name each part and no longer say which ABI version added it. `tests/tools/test_one_abi_text.py` fails on such a line under `sdk/`, `kernel/` and `conformance/`. The part "Version Numbering" is gone, because the kernel version is a plain `MAJOR.MINOR.PATCH` in `kernel/robco_config.h`. `docs/ROM_DEVELOPMENT.md` no longer tells how to move a source from an earlier ABI. Host tests of `test_abi.c` take names of their parts, such as `abi_sound_levels`.
 - The boot head is documented as fixed text: it describes nothing real and is not the kernel version. `tests/tools/test_lore_text.py` keeps its six lines in `kernel/bootlines.c` alone and apart from the kernel version.
 - The kernel version is 0.1.0. It was 8.0.0. `sys_info` reports `0x00000100`, and the image header holds the same value. The first boot line keeps its fixed text.
 - Pip-OS implements ABI 1.0 and reports `0x00010000`. It reported 2.0. The calls, their numbers, the structs and the constants are the same: only the version changes. The kernel loads images of major 1 only, and the SDK takes `ABI := 1.0` alone. An image built with an earlier tree of this repository says major 2 and is refused: a ROM with `rc=abi`, a program with `-PIP_ENOEXEC`. Build it again with this SDK. Earlier entries of this section name the ABI as 1.1 to 2.0 and the kernel as 7.1.0 or 8.0.0. No release holds those numbers.
@@ -270,18 +271,6 @@ Note: this entry overstated the state of the code. Most listed items are stubs. 
 - Mailbox communication
 - Simple framebuffer support
 - Build system for multiple BCM variants
-
----
-
-## Version Numbering
-
-PIP-OS follows the canonical Fallout versioning:
-- Major: 7 (PIP-OS 7.x series)
-- Minor: 1 (Feature set)
-- Patch: 0 (Bug fixes)
-- Build: 8 (Build iteration)
-
-Current stable: **V7.1.0.8**
 
 ---
 

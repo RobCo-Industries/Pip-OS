@@ -162,7 +162,7 @@ int32_t pip_holo_launch(const char *name, const char *args);
 int32_t pip_holo_last_status(void);
 /*
  * PIP_HOLO_EV_* bits of the slot changes since the last call, which it
- * clears. 0 from a holotape, with PIP_HW_TAPE clear, and before ABI 1.4.
+ * clears. 0 from a holotape and with PIP_HW_TAPE clear.
  */
 int32_t pip_holo_eject_event(void);
 /*
