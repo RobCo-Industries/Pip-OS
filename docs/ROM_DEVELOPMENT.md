@@ -2,7 +2,7 @@
 
 A ROM is the program Pip-OS runs after boot. It is one file, `/PIPBOY/ROM1.ROM` on the SD card. Pip-OS loads it at `0x00400000`, checks it and runs it in user mode. The ROM talks to the kernel only through system calls.
 
-The file uses the `rimg` format with the `ROM1` magic and a META block for the title and icon. RobCo-Core specifies it in [IMAGE_FORMAT.md](https://github.com/RobCo-Industries/RobCo-Core/blob/5ea38909131b610b24413ec8c858d4dfedf11c05/docs/spec/IMAGE_FORMAT.md). The SDK in `sdk/` builds and seals it for you.
+The file uses the `rimg` format with the `ROM1` magic and a META block for the title and icon. RobCo-Core specifies it in [IMAGE_FORMAT.md](https://github.com/RobCo-Industries/RobCo-Core/blob/3f252f42d32765ad0489a6e8ffee6db62617a112/docs/spec/IMAGE_FORMAT.md). The SDK in `sdk/` builds and seals it for you.
 
 ## A first ROM
 
@@ -45,7 +45,7 @@ include $(PIPOS_SDK)/pipos-app.mk
 | `TITLE` | META title, ASCII, at most 64 bytes |
 | `ICON` | META icon: a 32x32 PBM, P1 or P4, or 128 raw bytes |
 | `VERSION` | Image version, such as `1.2.0` |
-| `SUBTYPE` | Holotape subtype: `game` or `0`, the default, or `utility` or `1`. A data tape, `2`, has no slot, so the build refuses it. A data item is no program: the library's `tools/rimg.py data` builds one, see [IMAGE_FORMAT.md](https://github.com/RobCo-Industries/RobCo-Core/blob/5ea38909131b610b24413ec8c858d4dfedf11c05/docs/spec/IMAGE_FORMAT.md#data). A ROM takes only `0`. A change reseals the image. |
+| `SUBTYPE` | Holotape subtype: `game` or `0`, the default, or `utility` or `1`. A data tape, `2`, has no slot, so the build refuses it. A data item is no program: the library's `tools/rimg.py data` builds one, see [IMAGE_FORMAT.md](https://github.com/RobCo-Industries/RobCo-Core/blob/3f252f42d32765ad0489a6e8ffee6db62617a112/docs/spec/IMAGE_FORMAT.md#data). A ROM takes only `0`. A change reseals the image. |
 | `ABI` | The lowest Pip-OS ABI the image needs, `MAJOR.MINOR`, such as `2.0`. See [The target ABI](#the-target-abi). Not set, the image targets the ABI of the headers, 2.0. |
 | `BUILD` | Output folder, `build` by default |
 | `CFLAGS_EXTRA` | More compiler flags |
@@ -100,14 +100,14 @@ What differs from a ROM:
 - A new position of the mode selector ends the tape. The tape gets `PIP_EV_MODE`, saves what it keeps and calls `exit` within 1000 ms. A tape that still runs then ends at its next system call, and the ROM gets `-PIP_ECANCELED`. A ROM takes that result as an ordinary end: it calls `read_mode` and shows the tab of the new position. See [API.md](API.md#the-mode-selector-and-holotapes).
 - A program may call `holo_open` and `file_seek` to read an item, such as its own data. It has its own 8 handles. It gets no `PIP_EV_TAPE`, so it learns of a pull from `-PIP_ENODEV` on a handle of the tape.
 
-To put a tape on the card, copy it to `/PIPBOY/HOLO/` under an 8.3 name ending in `.HTP`. `make sdimage` already puts the example there as `/PIPBOY/HOLO/BEACON.HTP`. The rules are in RobCo-Core's [PIPOS_ABI.md](https://github.com/RobCo-Industries/RobCo-Core/blob/5ea38909131b610b24413ec8c858d4dfedf11c05/docs/spec/PIPOS_ABI.md#holotapes).
+To put a tape on the card, copy it to `/PIPBOY/HOLO/` under an 8.3 name ending in `.HTP`. `make sdimage` already puts the example there as `/PIPBOY/HOLO/BEACON.HTP`. The rules are in RobCo-Core's [PIPOS_ABI.md](https://github.com/RobCo-Industries/RobCo-Core/blob/3f252f42d32765ad0489a6e8ffee6db62617a112/docs/spec/PIPOS_ABI.md#holotapes).
 
 ### The holotape slot
 
 Tapes can also sit in the root folder of a removable card in the holotape slot. A ROM that offers them runs this loop:
 
 1. At start, read `hw_flags` with `pip_sys_info()`. With `PIP_HW_TAPE` clear, the tape list changes only when the boot card does.
-2. Call `pip_holo_enumerate()` and show the list. `PIP_HOLO_SLOT` in `flags` marks the slot tapes. The list holds items of every kind, with the kind in `subtype`. Show kinds 0, 1, 3 and 4 and every kind you do not know, and hide kinds 2 and 5. Launch kinds 0 and 1 only. For a kind you do not know, say that it needs a newer system. The spec's [Item kinds](https://github.com/RobCo-Industries/RobCo-Core/blob/5ea38909131b610b24413ec8c858d4dfedf11c05/docs/spec/PIPOS_ABI.md#item-kinds) has the rules.
+2. Call `pip_holo_enumerate()` and show the list. `PIP_HOLO_SLOT` in `flags` marks the slot tapes. The list holds items of every kind, with the kind in `subtype`. Show kinds 0, 1, 3 and 4 and every kind you do not know, and hide kinds 2 and 5. Launch kinds 0 and 1 only. For a kind you do not know, say that it needs a newer system. The spec's [Item kinds](https://github.com/RobCo-Industries/RobCo-Core/blob/3f252f42d32765ad0489a6e8ffee6db62617a112/docs/spec/PIPOS_ABI.md#item-kinds) has the rules.
 3. On each `PIP_EV_TAPE` event, and after each `pip_holo_launch()` returns, call `pip_holo_eject_event()`. A mask with `PIP_HOLO_EV_AT_BOOT` is a tape that was in at power-on. Test each bit with `&`, never the whole mask with `==`, so the boot bit does not hide `INSERTED`.
 4. When it returns a non-zero mask, call `pip_holo_enumerate()` again. Show a message on `PIP_HOLO_EV_BAD` and drop it on `PIP_HOLO_EV_REMOVED`.
 
@@ -159,7 +159,7 @@ void play_item(const char *name)
 
 `crt0.S` puts the branch, the `rimg` header and an empty META block at the start of the image. On entry it saves r0 to r3, sp and lr in `pip_entry_regs`, clears BSS and calls `int pip_main(const pipos_startup_t *startup)`. The return value of `pip_main` goes to `exit`.
 
-The ROM starts in user mode with sp at `0x01800000` and r0 pointing at the startup block. The block names the heap: `0x007F0000` bytes from `0x01000000`. The details are in [PIPOS_ABI.md](https://github.com/RobCo-Industries/RobCo-Core/blob/5ea38909131b610b24413ec8c858d4dfedf11c05/docs/spec/PIPOS_ABI.md#entry-state).
+The ROM starts in user mode with sp at `0x01800000` and r0 pointing at the startup block. The block names the heap: `0x007F0000` bytes from `0x01000000`. The details are in [PIPOS_ABI.md](https://github.com/RobCo-Industries/RobCo-Core/blob/3f252f42d32765ad0489a6e8ffee6db62617a112/docs/spec/PIPOS_ABI.md#entry-state).
 
 ## System calls
 
