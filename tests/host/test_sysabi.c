@@ -32,7 +32,10 @@ TEST(abi_values)
 
 TEST(version_pack)
 {
-    CHECK_EQ(pipos_version_pack(7, 1, 0), 0x00070100u);
+    CHECK_EQ(pipos_version_pack(1, 2, 3), 0x00010203u);
+    /* This build is 0.1.0. */
+    CHECK_EQ(pipos_version_pack(PIPOS_VERSION_MAJOR, PIPOS_VERSION_MINOR, PIPOS_VERSION_PATCH),
+             0x00000100u);
     CHECK_EQ(pipos_version_pack(1, 2, 10), 0x0001020Au);
     CHECK_EQ(pipos_version_pack(0x1ffff, 0x1ff, 0x1ff), 0xFFFFFFFFu);
 }
@@ -68,10 +71,10 @@ TEST(info_structs)
     CHECK_EQ(m.stack_size, 0x00010000u);
 
     memset(&s, 0xaa, sizeof(s));
-    pipos_sys_info_fill(&s, 0x00070100u, 0x9000c1u, 0x2835u, 0x1c000000u, PIP_HW_AUDIO);
+    pipos_sys_info_fill(&s, 0x00010203u, 0x9000c1u, 0x2835u, 0x1c000000u, PIP_HW_AUDIO);
     CHECK_EQ(s.size, 32u);
     CHECK_EQ(s.abi_version, 0x00010000u);
-    CHECK_EQ(s.pipos_version, 0x00070100u);
+    CHECK_EQ(s.pipos_version, 0x00010203u);
     CHECK_EQ(s.board_rev, 0x9000c1u);
     CHECK_EQ(s.soc, 0x2835u);
     CHECK_EQ(s.mem_size, 0x1c000000u);

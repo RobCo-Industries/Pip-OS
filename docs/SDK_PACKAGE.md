@@ -1,6 +1,6 @@
 # The SDK package
 
-`make sdk-package` writes `build/pipos-<version>.zip`, the `pipos` package that RobCo Studio installs. RobCo-Core's `docs/spec/SDK_PACKAGE.md` fixes its layout and its manifest, `sdk.json`. The version is the ABI of `sdk/include/pipos/abi.h` and `PACKAGE_BUILD`, so `2.0.0` today: `build/pipos-2.0.0.zip`, the package of ABI 2.0. It holds the headers of 2.0 and seals images with major 2. The kernel inside is Pip-OS 8.0.0.
+`make sdk-package` writes `build/pipos-<version>.zip`, the `pipos` package that RobCo Studio installs. RobCo-Core's `docs/spec/SDK_PACKAGE.md` fixes its layout and its manifest, `sdk.json`. The version is the ABI of `sdk/include/pipos/abi.h` and `PACKAGE_BUILD`, so `1.0.0` today: `build/pipos-1.0.0.zip`, the package of ABI 1.0. It holds the headers of 1.0 and seals images with major 1. The kernel inside is Pip-OS 0.1.0.
 
 No package is published yet.
 

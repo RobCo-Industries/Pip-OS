@@ -25,7 +25,7 @@ STUB = 0x017F0080
 STACK_TOP = 0x01800000
 HEAP_BASE = 0x01000000
 HEAP_SIZE = 0x007F0000
-PIPOS_VERSION = (8 << 16) | (0 << 8) | 0
+PIPOS_VERSION = (0 << 16) | (1 << 8) | 0
 HW_AUDIO = 1 << 2   # sys_info hw_flags bit, ABI 1.3
 
 
