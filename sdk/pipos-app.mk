@@ -11,7 +11,7 @@
 #
 # Optional: TITLE (META title), ICON (32x32 PBM or 128 raw bytes),
 # VERSION (such as 1.2.3), SUBTYPE (holotape: game or 0, the default,
-# utility or 1), ABI (the target ABI, MAJOR.MINOR such as 2.0), BUILD (output folder, default build), CFLAGS_EXTRA, ROBCO_CORE (default $(PIPOS_SDK)/../external/robco-core),
+# utility or 1), ABI (the target ABI, MAJOR.MINOR such as 1.0), BUILD (output folder, default build), CFLAGS_EXTRA, ROBCO_CORE (default $(PIPOS_SDK)/../external/robco-core),
 # LIBPIP_DIR (where libpip.a is built, default $(BUILD)/libpip), CROSS,
 # PYTHON, CI=1 (warnings are errors), PATH_MAPS (-ffile-prefix-map flags
 # for every compile, the library's included: they change debug info only).
@@ -100,13 +100,13 @@ pip_nodigits = $(subst 0,,$(subst 1,,$(subst 2,,$(subst 3,,$(subst 4,,$(subst 5,
 PIP_ABI_PARTS := $(subst ., ,$(PIP_ABI_IN))
 PIP_ABI_MAJOR := $(word 1,$(PIP_ABI_PARTS))
 PIP_ABI_MINOR := $(word 2,$(PIP_ABI_PARTS))
-# MAJOR.MINOR, decimal digits only, one dot, MAJOR 2, MINOR with no
+# MAJOR.MINOR, decimal digits only, one dot, MAJOR 1, MINOR with no
 # leading zero and at most 5 digits, then MINOR <= 65535.
-ifeq ($(PIP_ABI_IN)|$(PIP_ABI_MAJOR)|$(call pip_nodigits,$(PIP_ABI_MINOR))|$(if $(PIP_ABI_MINOR),set)|$(filter-out 0,$(filter 0%,$(PIP_ABI_MINOR)))|$(word 6,$(subst 0,0 ,$(subst 1,1 ,$(subst 2,2 ,$(subst 3,3 ,$(subst 4,4 ,$(subst 5,5 ,$(subst 6,6 ,$(subst 7,7 ,$(subst 8,8 ,$(subst 9,9 ,$(PIP_ABI_MINOR)))))))))))),2.$(PIP_ABI_MINOR)|2||set||)
-PIP_ABI_HEX := $(shell test '$(PIP_ABI_MINOR)' -le 65535 && printf '0x%04x%04x' 2 '$(PIP_ABI_MINOR)')
+ifeq ($(PIP_ABI_IN)|$(PIP_ABI_MAJOR)|$(call pip_nodigits,$(PIP_ABI_MINOR))|$(if $(PIP_ABI_MINOR),set)|$(filter-out 0,$(filter 0%,$(PIP_ABI_MINOR)))|$(word 6,$(subst 0,0 ,$(subst 1,1 ,$(subst 2,2 ,$(subst 3,3 ,$(subst 4,4 ,$(subst 5,5 ,$(subst 6,6 ,$(subst 7,7 ,$(subst 8,8 ,$(subst 9,9 ,$(PIP_ABI_MINOR)))))))))))),1.$(PIP_ABI_MINOR)|1||set||)
+PIP_ABI_HEX := $(shell test '$(PIP_ABI_MINOR)' -le 65535 && printf '0x%04x%04x' 1 '$(PIP_ABI_MINOR)')
 endif
 ifeq ($(PIP_ABI_HEX),)
-$(error ABI=$(PIP_ABI_IN) is not valid: use MAJOR.MINOR in decimal with no leading zero, MAJOR 2, MINOR 0 to 65535, such as 2.0)
+$(error ABI=$(PIP_ABI_IN) is not valid: use MAJOR.MINOR in decimal with no leading zero, MAJOR 1, MINOR 0 to 65535, such as 1.0)
 endif
 PIP_ABI_DEF := -D$(PIP_ABI_MACRO)=$(PIP_ABI_HEX)
 endif

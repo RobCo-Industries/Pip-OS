@@ -315,6 +315,24 @@ def test_item_kinds(board, kernel_image, test_rom, test_holo, tmp_path, need_mto
     assert [e["code"] for e in errors] == ["bounds"] * 6, errors
 
 
+def test_a_tape_of_major_2_is_refused(board, kernel_image, test_rom, test_holo, tmp_path,
+                                      need_mtools):
+    """A program built by an earlier tree says major 2: it is listed, and
+    holo_launch returns -PIP_ENOEXEC without starting it."""
+    tape = test_holo("tape")
+    sd = make_card(tmp_path / "sd.img", {
+        ROM: test_rom("holo_enum"),
+        HOLO + "#A_GAME.HTP": tape,
+        HOLO + "#B_OLD.HTP": with_field(tape, 0x40, 0x00020000),
+    })
+    vm, n, tapes = run_enum(kernel_image, board, sd)
+    assert sorted(t[0] for t in tapes) == ["#A_GAME.HTP", "#B_OLD.HTP"], tapes
+    assert n == 2
+    runs = sorted((m["file"], m["rc"]) for m in rom_markers(vm, "hlaunch"))
+    assert runs == [("#A_GAME.HTP", "42"), ("#B_OLD.HTP", "-40")], vm.serial
+    assert [m["name"] for m in pipos_markers(vm, "holo_start")] == ["#A_GAME.HTP"], vm.serial
+
+
 # ---- the state handover ----------------------------------------------------
 
 STATE_CHECKS = ["open", "read_before", "tone", "busy", "keys", "launch_killed", "last_killed",

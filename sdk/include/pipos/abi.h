@@ -1,5 +1,5 @@
 /*
- * Pip-OS ABI 2.0: syscall numbers, error codes, the startup block and
+ * Pip-OS ABI 1.0: syscall numbers, error codes, the startup block and
  * the structs system calls fill. Shared by the kernel and by ROM and
  * holotape code. The contract is RobCo-Core's docs/spec/PIPOS_ABI.md.
  *
@@ -9,16 +9,16 @@
 #ifndef PIPOS_ABI_H
 #define PIPOS_ABI_H
 
-#define PIP_ABI_VERSION     0x00020000  /* (major << 16) | minor */
+#define PIP_ABI_VERSION     0x00010000  /* (major << 16) | minor */
 
 /*
  * PIPOS_ABI_TARGET: the lowest ABI the project needs, in the same form,
- * such as 0x00020000 for 2.0. The build passes it with -D. The target has
+ * such as 0x00010000 for 1.0. The build passes it with -D. The target has
  * the major of these headers. The headers hide the wrapper and the number
  * of every call added after the target, so a use fails to compile.
  * Structs, error codes and constants stay visible. crt0.S writes it into
  * the header's abi_version. Not defined, it is the ABI of these headers.
- * Nothing is newer than 2.0, so nothing is hidden.
+ * Nothing is newer than 1.0, so nothing is hidden.
  */
 #ifndef PIPOS_ABI_TARGET
 #define PIPOS_ABI_TARGET    PIP_ABI_VERSION

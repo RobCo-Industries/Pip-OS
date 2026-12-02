@@ -123,6 +123,15 @@ def test_other_abi_major_is_refused(board, kernel_image, test_rom, tmp_path, nee
         assert not pipos_markers(vm, "jump"), vm.serial
 
 
+def test_an_image_of_major_2_is_refused(board, kernel_image, test_rom, tmp_path, need_mtools):
+    """An image built by an earlier tree says major 2 and is not run."""
+    rom = entry_patched(test_rom, 0x00020000)
+    with booted(kernel_image, board, sd=card(tmp_path, rom)) as vm:
+        assert one(vm, "rom")["rc"] == "abi", vm.serial
+        assert one(vm, "ready")["rom"] == "0", vm.serial
+        assert not pipos_markers(vm, "jump"), vm.serial
+
+
 @pytest.fixture
 def calls(board, kernel_image, test_rom, tmp_path, need_mtools):
     """The boot of the calls ROM, after it ended."""

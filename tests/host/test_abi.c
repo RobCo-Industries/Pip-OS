@@ -196,10 +196,10 @@ TEST(constants)
     CHECK_EQ(PIP_LOG_MAX, 256);
 }
 
-/* ABI 2.0: the input of the control layout. */
-TEST(abi_2_0)
+/* ABI 1.0: the input of the control layout. */
+TEST(abi_1_0)
 {
-    CHECK_EQ(PIP_ABI_VERSION, 0x00020000);
+    CHECK_EQ(PIP_ABI_VERSION, 0x00010000);
     /* Not set by the build, the target is the headers' ABI. */
     CHECK_EQ(PIPOS_ABI_TARGET, PIP_ABI_VERSION);
     CHECK_EQ(PIP_ECANCELED, 43);
