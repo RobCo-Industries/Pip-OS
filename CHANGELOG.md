@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- The boot head is documented as fixed text: it describes nothing real and is not the kernel version. `tests/tools/test_lore_text.py` keeps its six lines in `kernel/bootlines.c` alone and apart from the kernel version.
 - The kernel version is 0.1.0. It was 8.0.0. `sys_info` reports `0x00000100`, and the image header holds the same value. The first boot line keeps its fixed text.
 - Pip-OS implements ABI 1.0 and reports `0x00010000`. It reported 2.0. The calls, their numbers, the structs and the constants are the same: only the version changes. The kernel loads images of major 1 only, and the SDK takes `ABI := 1.0` alone. An image built with an earlier tree of this repository says major 2 and is refused: a ROM with `rc=abi`, a program with `-PIP_ENOEXEC`. Build it again with this SDK. Earlier entries of this section name the ABI as 1.1 to 2.0 and the kernel as 7.1.0 or 8.0.0. No release holds those numbers.
 - RobCo-Core moves to `4f07ee6`. Its image code and `tools/rimg.py` take ABI major 1 for `ROM1` and `ROBCO78`, and its `PIPOS_ABI.md` describes one ABI, 1.0. The boot info block is version 1, and the kernel's own `BOOT` image carries major 1.

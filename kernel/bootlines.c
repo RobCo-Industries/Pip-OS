@@ -3,6 +3,12 @@
 #include <robco/klibc.h>
 #include <robco/rimg.h>
 
+/*
+ * Fixed screen text that recreates the look of a boot screen. It describes
+ * nothing real, and no code reads a number out of it. The kernel version
+ * is PIPOS_VERSION_* in robco_config.h. tests/tools/test_lore_text.py
+ * keeps these lines here and apart from that version.
+ */
 const char *const pipos_boot_head[] = {
     "*************** PIP-OS(R) V7.1.0.8 ***************",
     "COPYRIGHT 2075 ROBCO IND.",

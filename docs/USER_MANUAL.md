@@ -51,7 +51,7 @@ make run BOARD=raspi2b
 
 ## What you see at boot
 
-The screen shows these lines, in green unless the configuration picks another colour:
+The screen shows these lines, in green unless the configuration picks another colour. The first line is fixed text, not the version of Pip-OS. A ROM reads the version with `sys_info`, and `rimg.py info` on the kernel image prints it.
 
 ```
 *************** PIP-OS(R) V7.1.0.8 ***************

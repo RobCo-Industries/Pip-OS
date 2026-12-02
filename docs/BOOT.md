@@ -271,6 +271,8 @@ A boot with no ROM never scrolls. Its gate opens again after the last line, so c
 
 The kernel keeps the boot lines. When the ROM ends, whether it calls `exit`, returns, faults or is ended by the `kill` command, the kernel writes them again on the console and the panel, at once, with no typing delay, no sound and no marker. It writes them before the ROM's end redraws the console, so that redraw is the one frame the SPI panel gets, and it holds the boot text. No blank frame comes first. A fault's line comes after them. If the ROM left the screen blanked with `power`, the redraw waits: the blank ends, the SPI panel gets one wake and then one whole frame with the boot text. A holotape's end never writes the boot text back. With typing off nothing scrolls and nothing is written back. A screen the ROM left blanked still wakes when the ROM ends. It shows the console with the boot text, then a fault's line.
 
+The first line is fixed text, not the version of Pip-OS. `sys_info` reports the version, and `rimg.py info` on the kernel image prints it as `image_version`.
+
 ```
 *************** PIP-OS(R) V7.1.0.8 ***************
 COPYRIGHT 2075 ROBCO IND.
