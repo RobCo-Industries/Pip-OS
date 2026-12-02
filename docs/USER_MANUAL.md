@@ -51,7 +51,7 @@ make run BOARD=raspi2b
 
 ## What you see at boot
 
-The screen shows these lines, in green unless the configuration picks another colour:
+The screen shows these lines, in green unless the configuration picks another colour. The first line is fixed text, not the version of Pip-OS. A ROM reads the version with `sys_info`, and `rimg.py info` on the kernel image prints it.
 
 ```
 *************** PIP-OS(R) V7.1.0.8 ***************
@@ -63,7 +63,7 @@ EXEC VERSION 41.10
 64K RAM SYSTEM
 38911 BYTES FREE
 1 HOLOTAPE FOUND
-LOAD ROM(1): HELLO 1.0.0
+LOAD ROM(1): HELLO 0.1.0
 
 **************************************************
 PIP-OS KERNEL INITIALIZED
@@ -158,7 +158,7 @@ ROMs and holotapes are `rimg` images built with the SDK. [ROM_DEVELOPMENT.md](RO
 
 ## Make a tape card
 
-Since ABI 1.4 a Pip-Boy with a holotape slot can run tapes from a second card. The slot is off by default: add this to `PIPBOY/PIPOS.CFG` on the boot card.
+A Pip-Boy with a holotape slot can run tapes from a second card. The slot is off by default: add this to `PIPBOY/PIPOS.CFG` on the boot card.
 
 ```ini
 [holotape]

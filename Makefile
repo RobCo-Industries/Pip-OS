@@ -28,7 +28,7 @@
 #   make boot-sound           boot a card with the sound on in QEMU and write
 #                             build/boot_sound.wav, what the pin would play
 #   make sdk-package          build/pipos-<version>.zip, the SDK package of
-#                             ABI 2.0, pipos-2.0.0.zip today, then its check:
+#                             ABI 1.0, pipos-<ABI>.<build>.zip, then its check:
 #                             see docs/SDK_PACKAGE.md
 #
 # Another repository calls these as make -C <pip-os> <target> with an
@@ -542,7 +542,7 @@ sdk-package:
 	    --forbid "$$HOME" --user "$(PKG_USER)" --forbid "$(PKG_HOST)" --skip-short
 
 # Boots the kernel a package ships, with only what is in it, on BOARD:
-# make sdk-boot-test SDK_ZIP=build/pipos-2.0.0.zip [BOARD=raspi0]
+# make sdk-boot-test SDK_ZIP=build/pipos-<ABI>.<build>.zip [BOARD=raspi0]
 # tests/test_sdk_boot.py builds the simulator card with the run_exit0 tape.
 .PHONY: sdk-boot-test
 sdk-boot-test: holo-run_exit0 venv

@@ -5,8 +5,8 @@ IMAGE     := BEACON.HTP
 KIND      := holotape
 NAME      := BEACON
 TITLE     := Beacon sample tape
-VERSION   := 1.0.0
+VERSION   := 0.1.0
 ICON      := icon.pbm
 SRCS      := main.c
-ABI       := 2.0
+ABI       := 1.0
 include $(PIPOS_SDK)/pipos-app.mk

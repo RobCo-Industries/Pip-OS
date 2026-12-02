@@ -2,7 +2,7 @@
 
 A ROM is the program Pip-OS runs after boot. It is one file, `/PIPBOY/ROM1.ROM` on the SD card. Pip-OS loads it at `0x00400000`, checks it and runs it in user mode. The ROM talks to the kernel only through system calls.
 
-The file uses the `rimg` format with the `ROM1` magic and a META block for the title and icon. RobCo-Core specifies it in [IMAGE_FORMAT.md](https://github.com/RobCo-Industries/RobCo-Core/blob/cfe925ff13f79bfd5718be1d034ddaa72cc3ca3a/docs/spec/IMAGE_FORMAT.md). The SDK in `sdk/` builds and seals it for you.
+The file uses the `rimg` format with the `ROM1` magic and a META block for the title and icon. RobCo-Core specifies it in [IMAGE_FORMAT.md](https://github.com/RobCo-Industries/RobCo-Core/blob/5ea38909131b610b24413ec8c858d4dfedf11c05/docs/spec/IMAGE_FORMAT.md). The SDK in `sdk/` builds and seals it for you.
 
 ## A first ROM
 
@@ -45,7 +45,7 @@ include $(PIPOS_SDK)/pipos-app.mk
 | `TITLE` | META title, ASCII, at most 64 bytes |
 | `ICON` | META icon: a 32x32 PBM, P1 or P4, or 128 raw bytes |
 | `VERSION` | Image version, such as `1.2.0` |
-| `SUBTYPE` | Holotape subtype: `game` or `0`, the default, or `utility` or `1`. A data tape, `2`, has no slot, so the build refuses it. A data item is no program: the library's `tools/rimg.py data` builds one, see [IMAGE_FORMAT.md](https://github.com/RobCo-Industries/RobCo-Core/blob/cfe925ff13f79bfd5718be1d034ddaa72cc3ca3a/docs/spec/IMAGE_FORMAT.md#data). A ROM takes only `0`. A change reseals the image. |
+| `SUBTYPE` | Holotape subtype: `game` or `0`, the default, or `utility` or `1`. A data tape, `2`, has no slot, so the build refuses it. A data item is no program: the library's `tools/rimg.py data` builds one, see [IMAGE_FORMAT.md](https://github.com/RobCo-Industries/RobCo-Core/blob/5ea38909131b610b24413ec8c858d4dfedf11c05/docs/spec/IMAGE_FORMAT.md#data). A ROM takes only `0`. A change reseals the image. |
 | `ABI` | The lowest Pip-OS ABI the image needs, `MAJOR.MINOR`, such as `2.0`. See [The target ABI](#the-target-abi). Not set, the image targets the ABI of the headers, 2.0. |
 | `BUILD` | Output folder, `build` by default |
 | `CFLAGS_EXTRA` | More compiler flags |
@@ -63,14 +63,14 @@ A holotape builds the same way with `KIND=holotape`. It links at `0x00800000`.
 
 ### The target ABI
 
-`ABI := 2.0` states the lowest ABI the image needs. `pipos-app.mk` passes `-DPIPOS_ABI_TARGET=0x00020000` to `crt0.S` and to every source of `SRCS`, never to `libpip.a`.
+`ABI := 1.0` states the lowest ABI the image needs. `pipos-app.mk` passes `-DPIPOS_ABI_TARGET=0x00010000` to `crt0.S` and to every source of `SRCS`, never to `libpip.a`.
 
-- `crt0.S` writes the value into the header's `abi_version`. The loader checks only the major, so the image loads on every 2.x Pip-OS and on no 1.x one.
-- The one major is 2. A target above the headers' ABI fails to compile, with both versions in the error. So does a target of major 1, such as `-DPIPOS_ABI_TARGET=0x00010006`.
-- Make refuses a value that is not `MAJOR.MINOR` in decimal, a leading zero, a major other than 2 or a minor above 65535, before it compiles anything.
+- `crt0.S` writes the value into the header's `abi_version`. The loader checks only the major, so the image loads on every Pip-OS of major 1 and on no other.
+- The one major is 1. A target above the headers' ABI fails to compile, with both versions in the error. So does a target of another major, such as `-DPIPOS_ABI_TARGET=0x00020000`.
+- Make refuses a value that is not `MAJOR.MINOR` in decimal, a leading zero, a major other than 1 or a minor above 65535, before it compiles anything.
 - Without `ABI`, no define is passed and the image has the same bytes as before the variable existed.
 
-Up to 1.6 the headers hid each call newer than the target, and the sections below still name the ABI that added each call. With one major and nothing newer than 2.0, the headers now hide no call. The headers of 2.0 define none of the button names of 1.x and no `PIP_EV_REPEAT`, and `pip_read_dial()` takes the dial, so a source written for 1.x fails to compile until it moves to 2.0. A change of `ABI` rebuilds the startup code and every source.
+Nothing is newer than 1.0, so the headers hide no call. A change of `ABI` rebuilds the startup code and every source.
 
 ### flags.json
 
@@ -100,14 +100,14 @@ What differs from a ROM:
 - A new position of the mode selector ends the tape. The tape gets `PIP_EV_MODE`, saves what it keeps and calls `exit` within 1000 ms. A tape that still runs then ends at its next system call, and the ROM gets `-PIP_ECANCELED`. A ROM takes that result as an ordinary end: it calls `read_mode` and shows the tab of the new position. See [API.md](API.md#the-mode-selector-and-holotapes).
 - A program may call `holo_open` and `file_seek` to read an item, such as its own data. It has its own 8 handles. It gets no `PIP_EV_TAPE`, so it learns of a pull from `-PIP_ENODEV` on a handle of the tape.
 
-To put a tape on the card, copy it to `/PIPBOY/HOLO/` under an 8.3 name ending in `.HTP`. `make sdimage` already puts the example there as `/PIPBOY/HOLO/BEACON.HTP`. The rules are in RobCo-Core's [PIPOS_ABI.md](https://github.com/RobCo-Industries/RobCo-Core/blob/cfe925ff13f79bfd5718be1d034ddaa72cc3ca3a/docs/spec/PIPOS_ABI.md#holotapes).
+To put a tape on the card, copy it to `/PIPBOY/HOLO/` under an 8.3 name ending in `.HTP`. `make sdimage` already puts the example there as `/PIPBOY/HOLO/BEACON.HTP`. The rules are in RobCo-Core's [PIPOS_ABI.md](https://github.com/RobCo-Industries/RobCo-Core/blob/5ea38909131b610b24413ec8c858d4dfedf11c05/docs/spec/PIPOS_ABI.md#holotapes).
 
 ### The holotape slot
 
-Since ABI 1.4, tapes can also sit in the root folder of a removable card in the holotape slot. A ROM that offers them runs this loop:
+Tapes can also sit in the root folder of a removable card in the holotape slot. A ROM that offers them runs this loop:
 
 1. At start, read `hw_flags` with `pip_sys_info()`. With `PIP_HW_TAPE` clear, the tape list changes only when the boot card does.
-2. Call `pip_holo_enumerate()` and show the list. `PIP_HOLO_SLOT` in `flags` marks the slot tapes. The list holds items of every kind, with the kind in `subtype`. Show kinds 0, 1, 3 and 4 and every kind you do not know, and hide kinds 2 and 5. Launch kinds 0 and 1 only. For a kind you do not know, say that it needs a newer system. The spec's [Item kinds](https://github.com/RobCo-Industries/RobCo-Core/blob/cfe925ff13f79bfd5718be1d034ddaa72cc3ca3a/docs/spec/PIPOS_ABI.md#item-kinds) has the rules.
+2. Call `pip_holo_enumerate()` and show the list. `PIP_HOLO_SLOT` in `flags` marks the slot tapes. The list holds items of every kind, with the kind in `subtype`. Show kinds 0, 1, 3 and 4 and every kind you do not know, and hide kinds 2 and 5. Launch kinds 0 and 1 only. For a kind you do not know, say that it needs a newer system. The spec's [Item kinds](https://github.com/RobCo-Industries/RobCo-Core/blob/5ea38909131b610b24413ec8c858d4dfedf11c05/docs/spec/PIPOS_ABI.md#item-kinds) has the rules.
 3. On each `PIP_EV_TAPE` event, and after each `pip_holo_launch()` returns, call `pip_holo_eject_event()`. A mask with `PIP_HOLO_EV_AT_BOOT` is a tape that was in at power-on. Test each bit with `&`, never the whole mask with `==`, so the boot bit does not hide `INSERTED`.
 4. When it returns a non-zero mask, call `pip_holo_enumerate()` again. Show a message on `PIP_HOLO_EV_BAD` and drop it on `PIP_HOLO_EV_REMOVED`.
 
@@ -159,7 +159,7 @@ void play_item(const char *name)
 
 `crt0.S` puts the branch, the `rimg` header and an empty META block at the start of the image. On entry it saves r0 to r3, sp and lr in `pip_entry_regs`, clears BSS and calls `int pip_main(const pipos_startup_t *startup)`. The return value of `pip_main` goes to `exit`.
 
-The ROM starts in user mode with sp at `0x01800000` and r0 pointing at the startup block. The block names the heap: `0x007F0000` bytes from `0x01000000`. The details are in [PIPOS_ABI.md](https://github.com/RobCo-Industries/RobCo-Core/blob/cfe925ff13f79bfd5718be1d034ddaa72cc3ca3a/docs/spec/PIPOS_ABI.md#entry-state).
+The ROM starts in user mode with sp at `0x01800000` and r0 pointing at the startup block. The block names the heap: `0x007F0000` bytes from `0x01000000`. The details are in [PIPOS_ABI.md](https://github.com/RobCo-Industries/RobCo-Core/blob/5ea38909131b610b24413ec8c858d4dfedf11c05/docs/spec/PIPOS_ABI.md#entry-state).
 
 ## System calls
 
@@ -260,7 +260,7 @@ A 4096-byte chunk lasts 512 ms, so a 20 ms sleep leaves plenty of margin. If the
 
 `pip_sample_rate(37500)` makes the plays that start after it run at 37500 Hz, so a sound can reach above 4 kHz. The call returns the rate before. A play keeps the rate it started with, so the ROM can set the old rate back right after `pip_sample()`. A chunk queued behind a play takes that play's rate. Every image starts at 8000 Hz. At 37500 Hz the 65536-byte limit lasts about 1.748 s, and a 4096-byte chunk about 109 ms. A streaming ROM keeps the rate set until the stream ends.
 
-`sample_rate` came in ABI 1.5. Every Pip-OS of major 2 has it, so an image built for 2.0 calls it with no version check:
+Every Pip-OS has `sample_rate`, so an image calls it with no version check:
 
 ```c
 void play_fast(const uint8_t *data, uint32_t length)   /* data made for 37500 Hz */
@@ -298,7 +298,7 @@ The volume wheel moves the master without your ROM. Each turn sends `PIP_EV_SYST
 2. On `PIP_SYSEV_MASTER` it shows the new level if it wants. It calls `pip_sound_store()` once the events have stopped for a moment, so that a long turn makes one write and not one for each detent.
 3. After each `pip_holo_launch()` returns, it reads the master again, and stores it if it changed. The events of that time went to the holotape.
 
-The three calls came in ABI 1.6, and every Pip-OS of major 2 has them. A holotape may set only `PIP_SND_GAMES` and `PIP_SND_RECORDINGS`, may only read levels, and its `pip_volume()` sets a trim of its own that ends with it.
+Every Pip-OS has the three calls. A holotape may set only `PIP_SND_GAMES` and `PIP_SND_RECORDINGS`, may only read levels, and its `pip_volume()` sets a trim of its own that ends with it.
 
 The flashlight button and the power button change the screen state without your ROM. Each press of the flashlight and each power click sends `PIP_EV_SYSTEM` with `PIP_SYSEV_SCREEN` and the new state as `value`: `PIP_SCREEN_OFF`, `PIP_SCREEN_ON` or `PIP_SCREEN_LIGHT`. Off is not a lock: every control still works, events still come and sound still plays. A ROM that wants a standby makes it itself when it gets `PIP_SCREEN_OFF`: it can stop its sound, store its state and drop the other events until `PIP_SCREEN_ON` comes. It takes the screen as on at its start, and does not learn a change made while a holotape ran. A power button held for `[input] power_hold_ms` halts with no event, so store what must last when it changes. In tests, `light(vm)` and `power(vm)` of the SDK's test package press the two buttons through the script channel. See [API.md](API.md#system-controls).
 
@@ -306,11 +306,11 @@ Play short sample effects only when `PIP_HW_AUDIO_MID` is set in `sys_info`'s `h
 
 With the system sound on, the kernel may click between your sounds while the ROM reads files. Your sound always wins and the queue behaves as if the click were silence. See [API.md](API.md#audio).
 
-## A ROM for ABI 2.0
+## A ROM for the controls
 
-This ROM shows every part of the input of ABI 2.0, from start to end. It has a list of five rows, a tab per mode, a master level on screen, and it runs a holotape on a click.
+This ROM shows every part of the input, from start to end. It has a list of five rows, a tab per mode, a master level on screen, and it runs a holotape on a click.
 
-`ABI := 2.0` in the Makefile, or no `ABI` at all, which is the same.
+`ABI := 1.0` in the Makefile, or no `ABI` at all, which is the same.
 
 ```c
 #include <pipos/pip.h>
@@ -389,7 +389,7 @@ int pip_main(const pipos_startup_t *startup)
 }
 ```
 
-- The target: `ABI := 2.0`. The image loads on every Pip-OS of major 2 and on no other.
+- The target: `ABI := 1.0`. The image loads on every Pip-OS of major 1 and on no other.
 - The event loop selects on `PIP_EV_CLICK` and goes back on `PIP_EV_LONG`. It keeps no state from one event to the next, so a lost event cannot turn a back into a select. `PIP_EV_PRESS` and `PIP_EV_RELEASE` are for a ROM that shows or times the push itself.
 - The mode at start comes from `pip_read_mode()`. With `-PIP_ENODEV` the device has no position yet: the ROM picks one, such as the last it saved. `PIP_HW_CONTROLS` in `sys_info`'s `hw_flags` tells whether a selector exists at all.
 - After each `pip_holo_launch()` returns, whatever it returned, the ROM reads the mode and the master again. The events of that time went to the tape.
@@ -397,22 +397,6 @@ int pip_main(const pipos_startup_t *startup)
 - The screen: the ROM takes it as on at start, and learns a change from `PIP_SYSEV_SCREEN`. It need not draw while the screen is off.
 - `-PIP_ECANCELED` from `pip_holo_launch()` means the mode selector ended the tape. The ROM shows the tab of the new position, as after any other end.
 - An event with an unknown `type`, or a `PIP_EV_SYSTEM` with an unknown `code`, is ignored.
-
-### Moving a ROM from ABI 1.x
-
-An image built for 1.x does not load on this Pip-OS. Rebuild it with the SDK of 2.0. The compiler names each part that left.
-
-| Name of 1.x | In 2.0 |
-|---|---|
-| `PIP_BTN_UP`, `PIP_BTN_DOWN` and their `_BIT` forms | `PIP_EV_DIAL` with `PIP_DIAL_LIST`, the list knob |
-| `PIP_BTN_LEFT`, `PIP_BTN_RIGHT` and their `_BIT` forms | `PIP_EV_DIAL` with `PIP_DIAL_SUB`, the submenu wheel, or the mode selector for a tab |
-| `PIP_BTN_SELECT`, `PIP_BTN_DIAL` and their `_BIT` forms | `PIP_BTN_PUSH`, with `PIP_EV_CLICK` |
-| `PIP_BTN_BACK` and its `_BIT` form | `PIP_BTN_PUSH`, with `PIP_EV_LONG` |
-| `PIP_EV_REPEAT` | None. No button repeats. The value 2 is now `PIP_EV_LONG`. |
-| `pip_read_dial()` with no argument | `pip_read_dial(dial)`, with `PIP_DIAL_LIST`, `PIP_DIAL_SUB` or `PIP_DIAL_TUNE` |
-| A ROM's own tab keys | `pip_read_mode()` and `PIP_EV_MODE` |
-| A ROM's own volume keys | None. The volume wheel moves the master, and the ROM gets `PIP_SYSEV_MASTER`. |
-| A check such as `abi_version >= 0x00010006` | None. Every call of 1.1 to 1.6 exists on every Pip-OS of major 2, so the check is always true. |
 
 ## Library functions
 

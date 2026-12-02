@@ -62,26 +62,26 @@ build() {
     shift 4
     cp -R "$root/sdk/examples/$ex" "$tmp/make-$ex"
     rm -rf "$tmp/make-$ex/build"
-    make -s -C "$tmp/make-$ex" PIPOS_SDK="$root/sdk" ABI=2.0 >/dev/null
+    make -s -C "$tmp/make-$ex" PIPOS_SDK="$root/sdk" ABI=1.0 >/dev/null
     cp "$tmp/make-$ex/build/libpip/libpip.a" "$pkg/lib/libpip.a"
     cp -R "$root/sdk/examples/$ex" "$tmp/tool-$ex"
     rm -rf "$tmp/tool-$ex/build"
     python3 "$root/tests/host/flags_json_build.py" --pkg "$pkg" --project "$tmp/tool-$ex" \
-        --toolchain "$toolchain" --rimg "$rimg" --kind "$kind" --abi 2.0 --name "$name" \
+        --toolchain "$toolchain" --rimg "$rimg" --kind "$kind" --abi 1.0 --name "$name" \
         --out "build/$image" "$@" main.c >/dev/null || fail "$ex: the script's build failed"
     a=$(sum "$tmp/make-$ex/build/$image")
     b=$(sum "$tmp/tool-$ex/build/$image")
     [ "$a" = "$b" ] || fail "$ex: make gives $a, flags.json gives $b"
-    python3 "$rimg" info "$tmp/tool-$ex/build/$image" | grep -qx 'abi_version=0x20000' ||
-        fail "$ex: abi_version is not 0x20000"
+    python3 "$rimg" info "$tmp/tool-$ex/build/$image" | grep -qx 'abi_version=0x10000' ||
+        fail "$ex: abi_version is not 0x10000"
 }
 
 build tape BEACON.HTP BEACON holotape \
-    --seal-arg=--image-version --seal-arg=1.0.0 \
+    --seal-arg=--image-version --seal-arg=0.1.0 \
     --seal-arg=--title --seal-arg="Beacon sample tape" \
     --seal-arg=--icon --seal-arg=icon.pbm
 build hello ROM1.ROM HELLO rom \
-    --seal-arg=--image-version --seal-arg=1.0.0 \
+    --seal-arg=--image-version --seal-arg=0.1.0 \
     --seal-arg=--title --seal-arg="Hello from the SDK"
 
 echo "flags_json_test: ok"

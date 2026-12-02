@@ -24,7 +24,7 @@ expect() {
     python3 "$rimg" verify "$1" --magic "$2" >/dev/null || fail "$1 does not verify as $2"
     info=$(python3 "$rimg" info "$1")
     for want in "magic=$2" "load_addr=$3" "subtype=0x0" "name=HELLO" \
-                "image_version=0x10000" "title=Hello from the SDK" "crc_ok=1"; do
+                "image_version=0x100" "title=Hello from the SDK" "crc_ok=1"; do
         printf '%s\n' "$info" | grep -qx "$want" || fail "$1: no $want in: $info"
     done
 }
@@ -62,7 +62,7 @@ tape() {
     python3 "$rimg" verify "$1" --magic ROBCO78 >/dev/null || fail "$1 does not verify as ROBCO78"
     info=$(python3 "$rimg" info "$1")
     for want in magic=ROBCO78 load_addr=0x800000 subtype=${2:-0x0} name=BEACON \
-                image_version=0x10000 "title=Beacon sample tape" icon=set crc_ok=1; do
+                image_version=0x100 "title=Beacon sample tape" icon=set crc_ok=1; do
         printf '%s\n' "$info" | grep -qx "$want" || fail "$1: no $want in: $info"
     done
 }

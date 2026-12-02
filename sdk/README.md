@@ -9,7 +9,7 @@ This folder builds ROMs and holotapes for Pip-OS.
 - `examples/hello/`: a first ROM to copy.
 - `examples/tape/`: a first holotape to copy.
 - `examples/runner/`: the runner ROM that `robco run` and `robco test` boot. It launches the tape named in `/PIPBOY/RUNNER.CFG` and prints how it ended.
-- `make sdk-package` in the Pip-OS folder packs this SDK for ABI 2.0 as `build/pipos-2.0.0.zip`. See [docs/SDK_PACKAGE.md](../docs/SDK_PACKAGE.md).
+- `make sdk-package` in the Pip-OS folder packs this SDK as `build/pipos-<ABI>.<build>.zip`. See [docs/SDK_PACKAGE.md](../docs/SDK_PACKAGE.md).
 - `testing/pipos_testing/`: the Python test helpers and pytest plugin for a ROM project's QEMU tests.
 
 Read the guide: [docs/ROM_DEVELOPMENT.md](../docs/ROM_DEVELOPMENT.md).

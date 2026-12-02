@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- The sample images are version 0.1.0: `VERSION := 0.1.0` in the examples hello, runner and tape and in the conformance ROM and tape. They were 1.0.0. The boot screen shows `LOAD ROM(1): HELLO 0.1.0` for the example ROM.
+- Comments and docs name each part and no longer say which ABI version added it. `tests/tools/test_one_abi_text.py` fails on such a line under `sdk/`, `kernel/` and `conformance/`. The part "Version Numbering" is gone, because the kernel version is a plain `MAJOR.MINOR.PATCH` in `kernel/robco_config.h`. `docs/ROM_DEVELOPMENT.md` no longer tells how to move a source from an earlier ABI. Host tests of `test_abi.c` take names of their parts, such as `abi_sound_levels`.
+- The boot head is documented as fixed text: it describes nothing real and is not the kernel version. `tests/tools/test_lore_text.py` keeps its six lines in `kernel/bootlines.c` alone and apart from the kernel version.
+- The kernel version is 0.1.0. It was 8.0.0. `sys_info` reports `0x00000100`, and the image header holds the same value. The first boot line keeps its fixed text.
+- Pip-OS implements ABI 1.0 and reports `0x00010000`. It reported 2.0. The calls, their numbers, the structs and the constants are the same: only the version changes. The kernel loads images of major 1 only, and the SDK takes `ABI := 1.0` alone. An image built with an earlier tree of this repository says major 2 and is refused: a ROM with `rc=abi`, a program with `-PIP_ENOEXEC`. Build it again with this SDK. Earlier entries of this section name the ABI as 1.1 to 2.0 and the kernel as 7.1.0 or 8.0.0. No release holds those numbers.
+- RobCo-Core moves to `5ea3890`. Its image code and `tools/rimg.py` take ABI major 1 for `ROM1` and `ROBCO78`, and its `PIPOS_ABI.md` describes one ABI, 1.0. The boot info block is version 1, and the kernel's own `BOOT` image carries major 1.
 - New call `holo_open`, number `0x64`, in the ABI 2.0 draft: it opens an item by name for reading and returns a file handle. It looks where `holo_launch` looks, on the tape first and then on the boot card, and checks what the listing checks, with no CRC and no look at the kind. A ROM and a program may call it. `libpip.a` has `pip_holo_open()`. The kernel serves 58 calls.
 - A handle that `holo_open` opened on the tape goes dead when the tape leaves. `file_read` and `file_seek` then return `-PIP_ENODEV`, and `file_close` frees it. A handle of a boot card file never goes dead. A read error with the tape still in returns `-PIP_EIO` and makes the tape bad. `tests/test_item_calls.py` checks both calls on the boot card and on the RAM tape, with the new ROMs `item_calls` and `item_slot`. The conformance ROM checks `holo_open` with eight checks, and its tape with two.
 - New call `file_seek`, number `0x58`, in the ABI 2.0 draft: it sets the position of the next `file_read` on any open file, from 0 to the size of the file. A larger offset returns `-PIP_EINVAL` and does not move the position. `libpip.a` has `pip_file_seek()`. The kernel serves 57 calls. The conformance ROM checks it with seven checks, from `seek_start` to `seek_closed`.
@@ -266,18 +272,6 @@ Note: this entry overstated the state of the code. Most listed items are stubs. 
 - Mailbox communication
 - Simple framebuffer support
 - Build system for multiple BCM variants
-
----
-
-## Version Numbering
-
-PIP-OS follows the canonical Fallout versioning:
-- Major: 7 (PIP-OS 7.x series)
-- Minor: 1 (Feature set)
-- Patch: 0 (Bug fixes)
-- Build: 8 (Build iteration)
-
-Current stable: **V7.1.0.8**
 
 ---
 

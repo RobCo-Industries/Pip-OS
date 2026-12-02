@@ -30,20 +30,20 @@ hello() {
     make -s -C "$tmp/proj" PIPOS_SDK="$root/sdk" "$@" >/dev/null
 }
 
-# 1. No ABI: the headers' ABI. ABI=2.0 gives the same bytes, for a ROM
+# 1. No ABI: the headers' ABI. ABI=1.0 gives the same bytes, for a ROM
 #    and a holotape.
 hello BUILD=none
-abi "$tmp/proj/none/ROM1.ROM" 0x20000
-hello BUILD=same ABI=2.0
-abi "$tmp/proj/same/ROM1.ROM" 0x20000
+abi "$tmp/proj/none/ROM1.ROM" 0x10000
+hello BUILD=same ABI=1.0
+abi "$tmp/proj/same/ROM1.ROM" 0x10000
 [ "$(sum "$tmp/proj/none/ROM1.ROM")" = "$(sum "$tmp/proj/same/ROM1.ROM")" ] ||
-    fail "ABI=2.0 and no ABI give different images"
+    fail "ABI=1.0 and no ABI give different images"
 hello BUILD=nonetape KIND=holotape IMAGE=HELLO.HTP
-abi "$tmp/proj/nonetape/HELLO.HTP" 0x20000
-hello BUILD=sametape ABI=2.0 KIND=holotape IMAGE=HELLO.HTP
-abi "$tmp/proj/sametape/HELLO.HTP" 0x20000
+abi "$tmp/proj/nonetape/HELLO.HTP" 0x10000
+hello BUILD=sametape ABI=1.0 KIND=holotape IMAGE=HELLO.HTP
+abi "$tmp/proj/sametape/HELLO.HTP" 0x10000
 [ "$(sum "$tmp/proj/nonetape/HELLO.HTP")" = "$(sum "$tmp/proj/sametape/HELLO.HTP")" ] ||
-    fail "ABI=2.0 and no ABI give different holotapes"
+    fail "ABI=1.0 and no ABI give different holotapes"
 
 mkdir "$tmp/new"
 cat > "$tmp/new/Makefile" <<EOF
@@ -71,9 +71,9 @@ refused() {
 }
 
 # 2. Bad values stop make before it compiles anything. A major other than
-#    2 is one.
+#    1 is one.
 use '(void)0'
-for v in 1.6 1.0 3.0 2 2. 2.x .3 0.9 02.0 2.03 2.0.3 2.65536 x2.0 2.0x "2.0 1"; do
+for v in 2.0 3.0 0.9 1 1. 1.x .3 01.0 1.03 1.0.3 1.65536 x1.0 1.0x "1.0 2"; do
     if out=$(make -s -C "$tmp/new" ABI="$v" BUILD=bad 2>&1); then
         fail "ABI=$v did not fail"
     fi
@@ -82,38 +82,31 @@ for v in 1.6 1.0 3.0 2 2. 2.x .3 0.9 02.0 2.03 2.0.3 2.65536 x2.0 2.0x "2.0 1"; 
 done
 
 # 3. A target above the headers' ABI names both versions.
-refused "target ABI 0x00020001" "is above the ABI of these headers, 0x00020000" ABI=2.1
+refused "target ABI 0x00010001" "is above the ABI of these headers, 0x00010000" ABI=1.1
 
 # 4. A target of another major names both versions.
-refused "target ABI 0x00010006" "has another major than the ABI of these headers, 0x00020000" \
-    CFLAGS_EXTRA=-DPIPOS_ABI_TARGET=0x00010006
+refused "target ABI 0x00020000" "has another major than the ABI of these headers, 0x00010000" \
+    CFLAGS_EXTRA=-DPIPOS_ABI_TARGET=0x00020000
 
-# 5. Nothing is newer than 2.0: the calls of 1.1 to 1.6 build at ABI=2.0.
+# 5. Nothing is newer than 1.0: the sample and sound calls build at ABI=1.0.
 for call in 'pip_sample_queue(0, 0)' 'pip_sample_rate(8000)' 'pip_sound_kind(PIP_SND_RADIO)' \
             'pip_sound_level(PIP_LEVEL_MASTER, PIP_LEVEL_ASK)' 'pip_sound_store()'; do
     use "$call"
-    rm -rf "$tmp/new/b20"
-    make -s -C "$tmp/new" ABI=2.0 BUILD=b20 >/dev/null || fail "$call does not build at ABI 2.0"
+    rm -rf "$tmp/new/b10"
+    make -s -C "$tmp/new" ABI=1.0 BUILD=b10 >/dev/null || fail "$call does not build at ABI 1.0"
 done
 
-# 6. A source written for 1.x does not compile: a button of 1.x, or
-#    pip_read_dial() with no argument.
-use 'pip_log(PIP_BTN_SELECT ? "x" : "y")'
-refused "PIP_BTN_SELECT" "error" ABI=2.0
-use 'pip_read_dial()'
-refused "pip_read_dial" "error" ABI=2.0
-
-# 7. A change of ABI rebuilds the startup code and the sources. 2.0 has
-#    no second valid value, so a build with no ABI, then ABI=2.1 in the
+# 6. A change of ABI rebuilds the startup code and the sources. 1.0 has
+#    no second valid value, so a build with no ABI, then ABI=1.1 in the
 #    same folder, must fail at compile time.
 hello BUILD=re
-if out=$(make -s -C "$tmp/proj" PIPOS_SDK="$root/sdk" BUILD=re ABI=2.1 2>&1); then
-    fail "ABI=2.1 after a build with no ABI did not fail"
+if out=$(make -s -C "$tmp/proj" PIPOS_SDK="$root/sdk" BUILD=re ABI=1.1 2>&1); then
+    fail "ABI=1.1 after a build with no ABI did not fail"
 fi
 printf '%s\n' "$out" | grep -q "is above the ABI of these headers" ||
-    fail "ABI=2.1 after a build with no ABI: no message in: $out"
+    fail "ABI=1.1 after a build with no ABI: no message in: $out"
 
-# 8. libpip.a is the same on two builds, with other file dates.
+# 7. libpip.a is the same on two builds, with other file dates.
 hello BUILD=liba
 hello BUILD=libb
 touch -t 200001020304 "$tmp/proj/libb/libpip/"*.o

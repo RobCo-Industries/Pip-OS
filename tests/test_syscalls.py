@@ -17,9 +17,9 @@ def test_served_numbers_are_in_the_abi(board, kernel_image):
         no_exception(vm)
     table = abi_syscalls()
     assert served <= set(table), served - set(table)
-    # The system group, served since 0.7.1.
+    # The system group.
     assert {0x42, 0x43, 0x44, 0x45, 0x46, 0x48, 0x49} <= served, served
-    # The audio group, with sample_queue since ABI 1.1 and the sound calls since 1.6.
+    # The audio group, with sample_queue and the sound calls.
     assert set(range(0x20, 0x2B)) <= served, served
 
 

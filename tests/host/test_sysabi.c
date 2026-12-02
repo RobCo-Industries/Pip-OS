@@ -14,7 +14,7 @@
 
 TEST(abi_values)
 {
-    CHECK_EQ(PIP_ABI_VERSION, 0x00020000);
+    CHECK_EQ(PIP_ABI_VERSION, 0x00010000);
     CHECK_EQ(PIP_HW_RTC, 0x1u);
     CHECK_EQ(PIP_HW_AUDIO, 0x4u);
     CHECK_EQ(PIP_SYS_SAMPLE_QUEUE, 0x26);
@@ -32,7 +32,10 @@ TEST(abi_values)
 
 TEST(version_pack)
 {
-    CHECK_EQ(pipos_version_pack(7, 1, 0), 0x00070100u);
+    CHECK_EQ(pipos_version_pack(1, 2, 3), 0x00010203u);
+    /* This build is 0.1.0. */
+    CHECK_EQ(pipos_version_pack(PIPOS_VERSION_MAJOR, PIPOS_VERSION_MINOR, PIPOS_VERSION_PATCH),
+             0x00000100u);
     CHECK_EQ(pipos_version_pack(1, 2, 10), 0x0001020Au);
     CHECK_EQ(pipos_version_pack(0x1ffff, 0x1ff, 0x1ff), 0xFFFFFFFFu);
 }
@@ -44,7 +47,7 @@ TEST(startup_block)
 
     memset(&s, 0xaa, sizeof(s));
     pipos_startup_rom(&s);
-    CHECK_EQ(s.abi_version, 0x00020000u);
+    CHECK_EQ(s.abi_version, 0x00010000u);
     CHECK_EQ(s.size, 128u);
     CHECK_EQ(s.heap_base, 0x01000000u);
     CHECK_EQ(s.heap_size, 0x007F0000u);
@@ -68,10 +71,10 @@ TEST(info_structs)
     CHECK_EQ(m.stack_size, 0x00010000u);
 
     memset(&s, 0xaa, sizeof(s));
-    pipos_sys_info_fill(&s, 0x00070100u, 0x9000c1u, 0x2835u, 0x1c000000u, PIP_HW_AUDIO);
+    pipos_sys_info_fill(&s, 0x00010203u, 0x9000c1u, 0x2835u, 0x1c000000u, PIP_HW_AUDIO);
     CHECK_EQ(s.size, 32u);
-    CHECK_EQ(s.abi_version, 0x00020000u);
-    CHECK_EQ(s.pipos_version, 0x00070100u);
+    CHECK_EQ(s.abi_version, 0x00010000u);
+    CHECK_EQ(s.pipos_version, 0x00010203u);
     CHECK_EQ(s.board_rev, 0x9000c1u);
     CHECK_EQ(s.soc, 0x2835u);
     CHECK_EQ(s.mem_size, 0x1c000000u);
@@ -93,7 +96,7 @@ TEST(hw_flags)
 }
 
 /*
- * PIP_HW_AUDIO_MID, ABI 1.5. main.c passes 1 only when system_sound is on
+ * PIP_HW_AUDIO_MID. main.c passes 1 only when system_sound is on
  * and the rest ramp returned 0 and its wait ended. Sound off and a failed
  * ramp pass 0. Without PIP_HW_AUDIO the bit stays clear.
  */
@@ -105,7 +108,7 @@ TEST(hw_flags_audio_mid)
     CHECK_EQ(pipos_hw_flags(1, 0, 1, 1, 0), PIP_HW_RTC | PIP_HW_TAPE);
 }
 
-/* PIP_HW_CONTROLS, ABI 2.0: the control expander answered at boot. */
+/* PIP_HW_CONTROLS: the control expander answered at boot. */
 TEST(hw_flags_controls)
 {
     CHECK_EQ(pipos_hw_flags(0, 0, 0, 0, 1), PIP_HW_CONTROLS);

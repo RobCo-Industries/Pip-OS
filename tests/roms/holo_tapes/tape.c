@@ -20,7 +20,7 @@
  *   eject       returns holo_eject_event()
  *   rate        sets the rate to 37500, plays 375 bytes at it, waits for
  *               the end and returns the rate it started with / 100: 80
- *   levels      the sound calls of ABI 1.6 from a holotape: the kind, the
+ *   levels      the sound calls from a holotape: the kind, the
  *               trim through volume, the refused calls and the five reads,
  *               on the card of tests/test_audio_levels.py. Returns the
  *               failures.
@@ -52,7 +52,7 @@
  *               event and checks that it is PIP_SYSEV_SCREEN with the
  *               state S, and that power with op 2 returns -PIP_EPERM.
  *               Returns 0.
- *   items       the item calls of ABI 2.0 from a program: the ROM's handles
+ *   items       the item calls from a program: the ROM's handles
  *               do not work for it, it opens ITEM.HTP on its own handle 0,
  *               seeks to 0x140 and reads one byte. Returns the failures and
  *               leaves its handle open.

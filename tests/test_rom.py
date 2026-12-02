@@ -25,8 +25,8 @@ STUB = 0x017F0080
 STACK_TOP = 0x01800000
 HEAP_BASE = 0x01000000
 HEAP_SIZE = 0x007F0000
-PIPOS_VERSION = (8 << 16) | (0 << 8) | 0
-HW_AUDIO = 1 << 2   # sys_info hw_flags bit, ABI 1.3
+PIPOS_VERSION = (0 << 16) | (1 << 8) | 0
+HW_AUDIO = 1 << 2   # sys_info hw_flags bit
 
 
 def card(tmp_path, data):
@@ -117,6 +117,15 @@ def test_other_abi_major_is_refused(board, kernel_image, test_rom, tmp_path, nee
     """An image of another major is not run."""
     major, minor = abi_version() >> 16, abi_version() & 0xFFFF
     rom = entry_patched(test_rom, (major + step) << 16 | minor)
+    with booted(kernel_image, board, sd=card(tmp_path, rom)) as vm:
+        assert one(vm, "rom")["rc"] == "abi", vm.serial
+        assert one(vm, "ready")["rom"] == "0", vm.serial
+        assert not pipos_markers(vm, "jump"), vm.serial
+
+
+def test_an_image_of_major_2_is_refused(board, kernel_image, test_rom, tmp_path, need_mtools):
+    """An image built by an earlier tree says major 2 and is not run."""
+    rom = entry_patched(test_rom, 0x00020000)
     with booted(kernel_image, board, sd=card(tmp_path, rom)) as vm:
         assert one(vm, "rom")["rc"] == "abi", vm.serial
         assert one(vm, "ready")["rom"] == "0", vm.serial

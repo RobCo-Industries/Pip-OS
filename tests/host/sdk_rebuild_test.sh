@@ -144,7 +144,7 @@ mv "$p/moved1" "$p/moved2"
 sleep 1
 touch "$tmp/mark3"
 sleep 1
-sed 's/^#define PIP_ABI_VERSION .*/#define PIP_ABI_VERSION 0x00020001/' \
+sed 's/^#define PIP_ABI_VERSION .*/#define PIP_ABI_VERSION 0x00010001/' \
     "$root/sdk/include/pipos/abi.h" >"$tmp/sdk/include/pipos/abi.h"
 mbuild moved2
 [ "$p/moved2/crt0_rom.o" -nt "$tmp/mark3" ] || fail "a moved BUILD did not rebuild crt0_rom.o after an ABI header edit"

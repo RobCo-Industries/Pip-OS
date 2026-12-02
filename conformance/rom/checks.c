@@ -324,7 +324,7 @@ void check_sample_queue(void)
 }
 
 /*
- * sample_rate, ABI 1.5. Runs before any other call sets the rate, so the
+ * sample_rate. Runs before any other call sets the rate, so the
  * first answer is the 8000 Hz of the image start. A holotape starts at
  * 8000 Hz too, and the ROM has its own rate back after it.
  */
@@ -345,7 +345,7 @@ void check_sample_rate(void)
     ck_eq("rate_back_after_tape", pip_sample_rate(PIP_SAMPLE_RATE), PIP_SAMPLE_RATE_HI);
 }
 
-/* ---- sound kinds and levels, ABI 1.6 ------------------------------------ */
+/* ---- sound kinds and levels ------------------------------------------- */
 
 /*
  * sound_kind. The first check runs before any call sets a kind, so it sees
@@ -552,7 +552,7 @@ void check_exit(void)
 }
 
 /*
- * hw_flags, ABI 1.3. hw_flags.h states each rule. PIP_HW_RTC: get_time in
+ * hw_flags. hw_flags.h states each rule. PIP_HW_RTC: get_time in
  * check_get_time returned 0 or -PIP_ENODEV, whatever the bit. PIP_HW_AUDIO:
  * with the bit a tone starts and audio_status reads 1; without it the tone
  * either does that or returns -PIP_EIO with audio_status 0.
@@ -576,7 +576,7 @@ static void check_hw_flags(const pip_sys_info_t *si)
            (int32_t)(f & (PIP_HW_RTC | PIP_HW_AUDIO | PIP_HW_TAPE | PIP_HW_AUDIO_MID)));
 }
 
-/* hw_flags for the ABI 1.4 holotape checks. */
+/* hw_flags for the holotape slot checks. */
 static uint32_t hw_now(void)
 {
     pip_sys_info_t si;
@@ -915,7 +915,7 @@ void check_holo_last_status(void)
     ck_eq("last_error", pip_holo_last_status(), -PIP_ENOENT);
 }
 
-/* ABI 1.4: 0 without a slot, else only PIP_HOLO_EV_* bits; a second call reads what came since. */
+/* 0 without a slot, else only PIP_HOLO_EV_* bits; a second call reads what came since. */
 void check_holo_eject_event(void)
 {
     uint32_t hw = hw_now();

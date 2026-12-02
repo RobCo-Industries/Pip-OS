@@ -20,9 +20,9 @@ from pipos_helpers import (TIMEOUT, _mtools, abi_syscalls, booted, no_exception,
 from test_card import check_golden
 from test_time import RTC_DEVICE
 
-HW_RTC = 1 << 0     # sys_info hw_flags bits, ABI 1.3
+HW_RTC = 1 << 0     # sys_info hw_flags bits
 HW_AUDIO = 1 << 2
-HW_AUDIO_MID = 1 << 4  # ABI 1.5
+HW_AUDIO_MID = 1 << 4  # the rest level
 
 PART_OFFSET = 2048 * 512
 

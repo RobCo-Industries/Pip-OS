@@ -5,6 +5,6 @@ IMAGE     := CONFORM.ROM
 KIND      := rom
 NAME      := CONFORM
 TITLE     := Pip-OS conformance
-VERSION   := 1.0.0
+VERSION   := 0.1.0
 SRCS      := main.c checks.c interact.c
 include $(PIPOS_SDK)/pipos-app.mk

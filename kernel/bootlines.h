@@ -11,7 +11,11 @@
 #define PIPOS_LINE_MAX      80u
 #define PIPOS_ROM_NAME_MAX  16u
 
-/* The banner and the fixed lines before the holotape line, NULL-terminated. */
+/*
+ * The banner and the fixed lines before the holotape line, NULL-terminated.
+ * Lore text for the look of the screen: no code reads a number out of it,
+ * and it is not the kernel version, PIPOS_VERSION_* in robco_config.h.
+ */
 extern const char *const pipos_boot_head[];
 /* The lines after the ROM line, NULL-terminated. */
 extern const char *const pipos_boot_tail[];

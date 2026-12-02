@@ -1,5 +1,5 @@
 /*
- * The holotape slot of ABI 1.4: the pure state machine and the listing
+ * The holotape slot: the pure state machine and the listing
  * rule. slot_rules.c has no register access and builds on the host.
  * slot.c runs the machine on a backend, see slot_backend.h.
  *

@@ -1,4 +1,4 @@
-"""The sound calls of ABI 1.6 on the target, through the trace backend.
+"""The sound calls on the target, through the trace backend.
 
 sound_kind sets the kind of the plays an image starts, sound_level reads
 and sets the master and the four levels, and sound_store writes them to

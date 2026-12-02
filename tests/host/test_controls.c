@@ -1,5 +1,5 @@
 /*
- * kernel/controls.c: the rules of the control layout of ABI 2.0 in
+ * kernel/controls.c: the rules of the control layout in
  * PIPOS_ABI.md, with a clock the tests control.
  */
 #include <stdint.h>

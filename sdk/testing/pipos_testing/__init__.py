@@ -302,7 +302,7 @@ def script(vm, command):
 def press(vm, key):
     """Presses and releases a key through the script channel.
 
-    Only some names still reach an image under ABI 2.0. "dial_push" is the
+    Only some names still reach an image. "dial_push" is the
     list push itself, as sent. "up" and "down" press once: one detent of the
     list knob, -1 and +1. "left" and "right": one detent of the submenu
     wheel. "select": a click of the push. "back": a long push, ended after
