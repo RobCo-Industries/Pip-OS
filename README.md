@@ -83,9 +83,9 @@ Copy the files in `DIR` to the FAT32 boot partition of the card. They include th
 
 RobCo-Core documents the library and the shared specifications:
 
-- [Getting started](https://github.com/RobCo-Industries/RobCo-Core/blob/5ea38909131b610b24413ec8c858d4dfedf11c05/docs/guide/GETTING_STARTED.md) and the [API reference](https://github.com/RobCo-Industries/RobCo-Core/blob/5ea38909131b610b24413ec8c858d4dfedf11c05/docs/guide/API.md)
-- [Boot protocol](https://github.com/RobCo-Industries/RobCo-Core/blob/5ea38909131b610b24413ec8c858d4dfedf11c05/docs/spec/BOOT_PROTOCOL.md), [image format](https://github.com/RobCo-Industries/RobCo-Core/blob/5ea38909131b610b24413ec8c858d4dfedf11c05/docs/spec/IMAGE_FORMAT.md) and [memory map](https://github.com/RobCo-Industries/RobCo-Core/blob/5ea38909131b610b24413ec8c858d4dfedf11c05/docs/spec/MEMORY_MAP.md)
-- [Pip-OS ABI](https://github.com/RobCo-Industries/RobCo-Core/blob/5ea38909131b610b24413ec8c858d4dfedf11c05/docs/spec/PIPOS_ABI.md)
+- [Getting started](https://github.com/RobCo-Industries/RobCo-Core/blob/8cb002c99194a8bfae24e361c67db55dbc80842d/docs/guide/GETTING_STARTED.md) and the [API reference](https://github.com/RobCo-Industries/RobCo-Core/blob/8cb002c99194a8bfae24e361c67db55dbc80842d/docs/guide/API.md)
+- [Boot protocol](https://github.com/RobCo-Industries/RobCo-Core/blob/8cb002c99194a8bfae24e361c67db55dbc80842d/docs/spec/BOOT_PROTOCOL.md), [image format](https://github.com/RobCo-Industries/RobCo-Core/blob/8cb002c99194a8bfae24e361c67db55dbc80842d/docs/spec/IMAGE_FORMAT.md) and [memory map](https://github.com/RobCo-Industries/RobCo-Core/blob/8cb002c99194a8bfae24e361c67db55dbc80842d/docs/spec/MEMORY_MAP.md)
+- [Pip-OS ABI](https://github.com/RobCo-Industries/RobCo-Core/blob/8cb002c99194a8bfae24e361c67db55dbc80842d/docs/spec/PIPOS_ABI.md)
 
 ## Related projects
 

@@ -484,7 +484,9 @@ endif
 # untracked file there stops the build: built_from would not hold it.
 PKG_INPUTS       := Makefile LICENSE boot docs/API.md kernel sdk tools
 PKG_CORE_INPUTS  := Makefile ld mk include src third_party tests/fwstub tests/harness tools
-PKG_FILES         = LICENSES/MIT.txt=LICENSE \
+PKG_FILES         = LICENSES/LicenseRef-FatFs.txt=$(ROBCO_CORE)/third_party/fatfs/LICENSE.txt \
+                    LICENSES/LicenseRef-Fixedsys-Excelsior.txt=$(ROBCO_CORE)/third_party/fixedsys-excelsior/PROVENANCE \
+                    LICENSES/MIT.txt=LICENSE \
                     boot.json=$(PKG_BUILD)/boot.json \
                     boot/PIPOS.CFG=boot/PIPOS.CFG \
                     boot/PIPOS.IMG=$(PKG_BUILD)/kernel/$(IMAGE).img \
@@ -554,7 +556,7 @@ sdk-boot-test: holo-run_exit0 venv
 sdk-package-inputs-test:
 	tests/host/sdk_package_inputs_test.sh
 
-# The checker's own tests. They need no build.
+# The tests of the tool: build, plant, and check through RobCo-Core's
+# sdk_check.py. The rules have their tests in RobCo-Core. They need no build.
 sdk-package-test: venv
-	$(VENV)/bin/pytest -q -p no:cacheprovider tests/tools/test_sdk_package.py \
-	    tests/tools/test_sdk_package_templates.py
+	$(VENV)/bin/pytest -q -p no:cacheprovider tests/tools/test_sdk_package.py
