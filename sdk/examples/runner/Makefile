@@ -5,7 +5,7 @@ IMAGE     := RUNNER.ROM
 KIND      := rom
 NAME      := RUNNER
 TITLE     := Pip-OS runner
-VERSION   := 1.0.0
+VERSION   := 0.1.0
 SRCS      := main.c
 include $(PIPOS_SDK)/pipos-app.mk
 

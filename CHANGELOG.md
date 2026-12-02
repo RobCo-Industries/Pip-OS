@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- The sample images are version 0.1.0: `VERSION := 0.1.0` in the examples hello, runner and tape and in the conformance ROM and tape. They were 1.0.0. The boot screen shows `LOAD ROM(1): HELLO 0.1.0` for the example ROM.
 - Comments and docs name each part and no longer say which ABI version added it. `tests/tools/test_one_abi_text.py` fails on such a line under `sdk/`, `kernel/` and `conformance/`. The part "Version Numbering" is gone, because the kernel version is a plain `MAJOR.MINOR.PATCH` in `kernel/robco_config.h`. `docs/ROM_DEVELOPMENT.md` no longer tells how to move a source from an earlier ABI. Host tests of `test_abi.c` take names of their parts, such as `abi_sound_levels`.
 - The boot head is documented as fixed text: it describes nothing real and is not the kernel version. `tests/tools/test_lore_text.py` keeps its six lines in `kernel/bootlines.c` alone and apart from the kernel version.
 - The kernel version is 0.1.0. It was 8.0.0. `sys_info` reports `0x00000100`, and the image header holds the same value. The first boot line keeps its fixed text.

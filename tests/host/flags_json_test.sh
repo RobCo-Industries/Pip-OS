@@ -77,11 +77,11 @@ build() {
 }
 
 build tape BEACON.HTP BEACON holotape \
-    --seal-arg=--image-version --seal-arg=1.0.0 \
+    --seal-arg=--image-version --seal-arg=0.1.0 \
     --seal-arg=--title --seal-arg="Beacon sample tape" \
     --seal-arg=--icon --seal-arg=icon.pbm
 build hello ROM1.ROM HELLO rom \
-    --seal-arg=--image-version --seal-arg=1.0.0 \
+    --seal-arg=--image-version --seal-arg=0.1.0 \
     --seal-arg=--title --seal-arg="Hello from the SDK"
 
 echo "flags_json_test: ok"
