@@ -570,7 +570,7 @@ void robco_main(void)
     pipos_slot_start(settings.holo_slot);
     pipos_sys_init();
     pipos_input_settings(&settings);
-    pipos_hang_start(settings.hang_ms);
+    pipos_hang_start(settings.hang_ms, settings.hw_watchdog);
 
     rom = boot_screen(card, &res);
     pipos_screen_end(rom);

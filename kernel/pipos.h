@@ -264,17 +264,19 @@ int pipos_holo_running(void);
 /*
  * hang_watch.c: the kernel's one state of the hang rule of hang.h.
  * pipos_hang_start() makes it with the hang_ms of the settings and asks
- * the rule on every tick; 0 registers nothing. pipos_hang_mark() moves
- * the stamp. pipos_hang_watch() says what runs, a PIPOS_HANG_RUN_*, and
- * arms the rule on its first call.
+ * the rule on every tick; with hang_ms 0 and hw_watchdog 0 it registers
+ * nothing. pipos_hang_mark() moves the stamp. pipos_hang_watch() says
+ * what runs, a PIPOS_HANG_RUN_*, and on its first call arms the rule and
+ * starts the chip's watchdog when hw_watchdog is 1.
  */
-void pipos_hang_start(uint32_t hang_ms);
+void pipos_hang_start(uint32_t hang_ms, int hw_watchdog);
 void pipos_hang_mark(void);
 void pipos_hang_watch(unsigned run);
 
 /*
- * Disarms the rule for good: a halt is no hang. Nothing arms it again,
- * since after a halt no image runs and the main loop does not start.
+ * Disarms the rule for good and stops the chip's watchdog: a halt is no
+ * hang. Nothing arms it again, since after a halt no image runs and the
+ * main loop does not start.
  */
 void pipos_hang_stop(void);
 

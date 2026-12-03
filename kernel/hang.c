@@ -11,6 +11,46 @@ void pipos_hang_init(pipos_hang_t *h, uint32_t hang_ms)
     h->armed = 0;
     h->run = PIPOS_HANG_RUN_KERNEL;
     h->tape_ending = 0;
+    h->hw = PIPOS_HANG_HW_OFF;
+}
+
+void pipos_hang_hw(pipos_hang_t *h, int on)
+{
+    h->hw = on ? PIPOS_HANG_HW_WAIT : PIPOS_HANG_HW_OFF;
+}
+
+int pipos_hang_ticks(const pipos_hang_t *h)
+{
+    return h->hang_ms != 0 || h->hw != PIPOS_HANG_HW_OFF;
+}
+
+int pipos_hang_hw_arm(pipos_hang_t *h)
+{
+    if (h->hw != PIPOS_HANG_HW_WAIT) {
+        return 0;
+    }
+    h->hw = PIPOS_HANG_HW_RUN;
+    return 1;
+}
+
+void pipos_hang_hw_failed(pipos_hang_t *h)
+{
+    h->hw = PIPOS_HANG_HW_OFF;
+}
+
+int pipos_hang_hw_kick(const pipos_hang_t *h)
+{
+    return h->hw == PIPOS_HANG_HW_RUN;
+}
+
+int pipos_hang_hw_stop(pipos_hang_t *h)
+{
+    int was = h->hw == PIPOS_HANG_HW_RUN;
+
+    if (h->hw != PIPOS_HANG_HW_OFF) {
+        h->hw = PIPOS_HANG_HW_DONE;
+    }
+    return was;
 }
 
 void pipos_hang_arm(pipos_hang_t *h, uint32_t t_ms)

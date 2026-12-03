@@ -287,3 +287,89 @@ TEST(send_zero_tries_sends_nothing)
     CHECK_EQ(pipos_hang_send("abc", port_put, &p, &tries), 0);
     CHECK_EQ(p.calls, 0);
 }
+
+/* The hardware watchdog: when to start it, kick it and stop it. */
+
+TEST(hw_off_by_default_never_starts_nor_kicks)
+{
+    pipos_hang_t h;
+
+    pipos_hang_init(&h, HANG);
+    CHECK_EQ(pipos_hang_hw_arm(&h), 0);
+    CHECK_EQ(pipos_hang_hw_kick(&h), 0);
+    CHECK_EQ(pipos_hang_hw_stop(&h), 0);
+}
+
+TEST(tick_needed_when_rule_or_watchdog_is_on)
+{
+    pipos_hang_t h;
+
+    pipos_hang_init(&h, 0);
+    CHECK_EQ(pipos_hang_ticks(&h), 0);
+    pipos_hang_hw(&h, 1);
+    CHECK_EQ(pipos_hang_ticks(&h), 1);
+    pipos_hang_init(&h, HANG);
+    CHECK_EQ(pipos_hang_ticks(&h), 1);
+}
+
+TEST(hw_starts_once_at_the_end_of_the_boot)
+{
+    pipos_hang_t h;
+
+    pipos_hang_init(&h, 0);
+    pipos_hang_hw(&h, 1);
+    CHECK_EQ(pipos_hang_hw_kick(&h), 0);
+    CHECK_EQ(pipos_hang_hw_arm(&h), 1);
+    CHECK_EQ(pipos_hang_hw_kick(&h), 1);
+    CHECK_EQ(pipos_hang_hw_arm(&h), 0);
+}
+
+TEST(hw_kicks_with_hang_ms_zero)
+{
+    pipos_hang_t h;
+    unsigned what;
+    uint32_t ms;
+
+    pipos_hang_init(&h, 0);
+    pipos_hang_hw(&h, 1);
+    pipos_hang_arm(&h, 0);
+    (void)pipos_hang_hw_arm(&h);
+    CHECK_EQ(tick(&h, 100000, &what, &ms), PIPOS_HANG_NONE);
+    CHECK_EQ(pipos_hang_hw_kick(&h), 1);
+}
+
+TEST(hw_stop_at_a_halt_is_for_good)
+{
+    pipos_hang_t h;
+
+    pipos_hang_init(&h, HANG);
+    pipos_hang_hw(&h, 1);
+    (void)pipos_hang_hw_arm(&h);
+    CHECK_EQ(pipos_hang_hw_stop(&h), 1);
+    CHECK_EQ(pipos_hang_hw_kick(&h), 0);
+    CHECK_EQ(pipos_hang_hw_arm(&h), 0);
+    CHECK_EQ(pipos_hang_hw_stop(&h), 0);
+}
+
+TEST(hw_halt_before_the_end_of_the_boot_never_starts_it)
+{
+    pipos_hang_t h;
+
+    pipos_hang_init(&h, HANG);
+    pipos_hang_hw(&h, 1);
+    CHECK_EQ(pipos_hang_hw_stop(&h), 0);
+    CHECK_EQ(pipos_hang_hw_arm(&h), 0);
+}
+
+TEST(hw_failed_start_goes_on_with_none)
+{
+    pipos_hang_t h;
+
+    pipos_hang_init(&h, HANG);
+    pipos_hang_hw(&h, 1);
+    CHECK_EQ(pipos_hang_hw_arm(&h), 1);
+    pipos_hang_hw_failed(&h);
+    CHECK_EQ(pipos_hang_hw_kick(&h), 0);
+    CHECK_EQ(pipos_hang_hw_arm(&h), 0);
+    CHECK_EQ(pipos_hang_hw_stop(&h), 0);
+}

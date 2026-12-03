@@ -3,7 +3,8 @@
  * time the main context made progress, and the tick asks the rule what
  * to do. State lives in a struct the caller owns. Times are on the
  * tick_ms() clock, wrap at 2^32 and compare by their difference.
- * Nothing in the kernel calls this yet. The host tests drive it.
+ * The same state says when the chip's watchdog starts, gets kicked and
+ * stops. hang_watch.c drives it; the host tests drive it too.
  */
 #ifndef PIPOS_HANG_H
 #define PIPOS_HANG_H
@@ -27,10 +28,35 @@ typedef struct pipos_hang {
     uint8_t armed;          /* 1: the rule watches */
     uint8_t run;            /* a PIPOS_HANG_RUN_* */
     uint8_t tape_ending;    /* a tape was told to end, with no progress since */
+    uint8_t hw;             /* a PIPOS_HANG_HW_* */
 } pipos_hang_t;
+
+/* The chip's watchdog, [watchdog] hardware. */
+#define PIPOS_HANG_HW_OFF       0u      /* off, or its start failed */
+#define PIPOS_HANG_HW_WAIT      1u      /* on, waits for the end of the boot */
+#define PIPOS_HANG_HW_RUN       2u      /* started: the tick kicks it */
+#define PIPOS_HANG_HW_DONE      3u      /* stopped by a halt, for good */
 
 /* Disarmed, the kernel runs, hang_ms is the limit. */
 void pipos_hang_init(pipos_hang_t *h, uint32_t hang_ms);
+
+/* [watchdog] hardware: 1 on, 0 off. Call after pipos_hang_init(). */
+void pipos_hang_hw(pipos_hang_t *h, int on);
+
+/* 1 when the tick has work: the rule or the watchdog is on. */
+int pipos_hang_ticks(const pipos_hang_t *h);
+
+/* 1 once, at the end of the boot, when the watchdog must start now. */
+int pipos_hang_hw_arm(pipos_hang_t *h);
+
+/* The start failed: no watchdog from now on. */
+void pipos_hang_hw_failed(pipos_hang_t *h);
+
+/* 1 when the tick must kick the watchdog. */
+int pipos_hang_hw_kick(const pipos_hang_t *h);
+
+/* A halt: 1 when the watchdog runs and must stop. It never starts again. */
+int pipos_hang_hw_stop(pipos_hang_t *h);
 
 /* Starts the watch: the count starts at t_ms. */
 void pipos_hang_arm(pipos_hang_t *h, uint32_t t_ms);

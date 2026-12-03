@@ -140,3 +140,72 @@ def test_largest_tape_loads(board, kernel_image, test_rom, test_holo, tmp_path, 
         vm.wait_for("ev=hang_tape", timeout=TIMEOUT)
         assert boots(vm) == 1, vm.serial
         assert not pipos_markers(vm, "hang"), vm.serial
+
+
+# [watchdog] hardware. QEMU's bcm2835_powermgt restarts the machine at the
+# moment the watchdog is started and never counts down. So with
+# hardware = on QEMU shows a restart at the arming, then the same again,
+# for ever. The tests below stop at the second boot. That restart is the
+# QEMU gap, not the wanted behaviour on a board: a board counts 16 s and
+# only a stopped tick lets it expire. See docs/HARDWARE_VALIDATION.md.
+SECOND_BOOT = re.compile(r"ev=boot (?:.*\n)+?\n?@RC stage=pipos ev=boot ")
+# Every line the kernel prints from boot up to the ROM's start, in order.
+BOOT_TO_JUMP = ["boot", "reset", "mmu", "heap", "tick", "input", "card", "mount", "config",
+                "syscalls", "load", "rom", "rng", "jump"]
+
+
+def hw_cfg(hardware):
+    return config(beep="no", extra=f"[watchdog]\nhardware = {hardware}\n")
+
+
+def test_hardware_watchdog_off_by_default(board, kernel_image, test_rom, tmp_path, need_mtools):
+    sd = make_card(tmp_path / "sd.img", {ROM: test_rom("sleep"), CFG: config(beep="no")})
+    with booted(kernel_image, board, sd=sd, wait="jump") as vm:
+        vm.wait_for("ev=sleeping", timeout=TIMEOUT, line=True)
+        time.sleep(20)
+        assert vm.script("state", timeout=TIMEOUT).status == "ok"
+        assert boots(vm) == 1, vm.serial
+    assert one(vm, "config")["hardware"] == "off"
+
+
+def test_qemu_gap_hardware_on_restarts_at_the_rom_start(board, kernel_image, test_rom, tmp_path,
+                                                         need_mtools):
+    """QEMU gap: the arming itself restarts QEMU. A board would run on."""
+    sd = make_card(tmp_path / "sd.img", {ROM: test_rom("sleep"), CFG: hw_cfg("on")})
+    with booted(kernel_image, board, sd=sd, wait="jump") as vm:
+        vm.wait_for(SECOND_BOOT, timeout=TIMEOUT)
+        serial = vm.serial
+    first = serial.index("ev=boot ")
+    jump = serial.index("ev=jump", first)
+    second = serial.index("ev=boot ", first + 1)
+    assert first < jump < second, serial
+    assert "ev=ready" not in serial[first:second], serial
+
+
+def test_qemu_gap_hardware_on_restarts_at_the_idle_loop(board, kernel_image, tmp_path,
+                                                         need_mtools):
+    """QEMU gap: with no ROM the arming is at the idle loop, and restarts QEMU."""
+    sd = make_card(tmp_path / "sd.img", {CFG: hw_cfg("on")})
+    with booted(kernel_image, board, sd=sd) as vm:
+        vm.wait_for(SECOND_BOOT, timeout=TIMEOUT)
+        serial = vm.serial
+    first = serial.index("ev=boot ")
+    ready = serial.index("ev=ready rom=0", first)
+    second = serial.index("ev=boot ", first + 1)
+    assert first < ready < second, serial
+
+
+def test_hardware_on_does_not_reset_the_boot(board, kernel_image, test_rom, tmp_path, need_mtools):
+    """Every boot line up to the arming comes before the restart QEMU makes."""
+    sd = make_card(tmp_path / "sd.img", {ROM: test_rom("sleep"), CFG: hw_cfg("on")})
+    with booted(kernel_image, board, sd=sd, wait="jump") as vm:
+        vm.wait_for(SECOND_BOOT, timeout=TIMEOUT)
+        serial = vm.serial
+    first = serial.index("ev=boot ")
+    second = serial.index("ev=boot ", first + 1)
+    events = re.findall(r"@RC stage=pipos ev=(\w+)", serial[max(0, first - 20):second])
+    at = 0
+    for name in BOOT_TO_JUMP:
+        assert name in events[at:], (name, events)
+        at = events.index(name, at) + 1
+    assert "hardware=on" in serial[first:second], serial
