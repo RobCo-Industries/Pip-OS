@@ -38,7 +38,7 @@ beep = yes
 | `input` | `long_push_ms` | 300 to 2000 | `600` | The hold time of a long push, in milliseconds. See [Control settings](https://github.com/RobCo-Industries/RobCo-Core/blob/86b1ec35d62729a42d3b0797223030a8cd97fc1b/docs/spec/PIPOS_ABI.md#control-settings). The kernel times the long push of the list push with it. |
 | `input` | `power_hold_ms` | 0, or 1000 to 10000 | `3000` | The time the power button stays down before Pip-OS halts, in milliseconds. 0 means the button never halts. Pip-OS uses it for the power button on the control expander, the script channel and the serial console: a press held this long halts, and a shorter one is a click at its release. With 0 every press is a click at its release, however long it lasted, and the key `P` is a click at once. See [API.md](API.md#system-controls). |
 | `input` | `volume_step` | 1 to 25 | `5` | The change of the master for one detent of the volume wheel. See [API.md](API.md#the-volume-wheel). |
-| `input` | `power_restart_ms` | 0, or above `power_hold_ms` up to 30000 | `10000` | Read and checked only: nothing uses it yet. It is checked against the `power_hold_ms` in use, in either order of the two lines. A value at or below it is a `badvalue` and `10000` comes back. When `10000` is not above `power_hold_ms` either, the value is 0. |
+| `input` | `power_restart_ms` | 0, or above `power_hold_ms` up to 30000 | `10000` | The time from the first press of the power button to a restart after its halt. A button released before it leaves the device halted. It is checked against the `power_hold_ms` in use, in either order of the two lines. A value at or below it is a `badvalue` and `10000` comes back. When `10000` is not above `power_hold_ms` either, the value is 0. |
 | `watchdog` | `hang_ms` | 0, or 5000 to 60000 | `10000` | The time with no progress before the kernel ends a tape or restarts the board. 0 turns it off. See [The hang rule](#the-hang-rule). |
 | `watchdog` | `hardware` | `on`, `off`, any case | `off` | Read and checked only: nothing uses it yet. |
 
@@ -57,7 +57,7 @@ With `hang_ms` above 0, a ROM or the kernel that makes no progress for that long
 hang_ms = 0
 ```
 
-`[input] power_restart_ms` and `[watchdog] hardware` are still read and checked only.
+`[watchdog] hardware` is still read and checked only.
 
 ## Sound levels
 

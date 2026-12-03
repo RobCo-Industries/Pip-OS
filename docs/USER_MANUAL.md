@@ -111,7 +111,7 @@ The device has seven controls. A ROM or a holotape handles three of them: the li
 | Radio tuner | An endless knob | The image gets each turn | Nothing. The image reads the position later. |
 | Volume wheel | An endless wheel | Each detent moves the master volume by 5, or by `[input] volume_step`, and the image gets the new level | The same, with no event. The new level is not saved to the card. |
 | Flashlight button | A button | Each press turns the screen white, or back on from white. The image gets the new state. | The same, with no event |
-| Power button | A button | A short press turns the screen off, or back on. A press held 3 s, or `[input] power_hold_ms`, halts Pip-OS. | The same |
+| Power button | A button | A short press turns the screen off, or back on. A press held 3 s, or `[input] power_hold_ms`, halts Pip-OS. Still held at 10 s, or `[input] power_restart_ms`, it restarts the device. | The same |
 
 The four encoders and the push sit on GPIO. The mode selector and the two buttons are read through the control expander. Each knob reports 15 degrees per detent. A ROM reads the controls only while it runs. Each control also has a key in the serial console:
 
@@ -130,7 +130,7 @@ The four encoders and the push sit on GPIO. The mode selector and the two button
 
 A console key sets a mode that stays until the selector moves. Turning the mode selector also leaves a running holotape. The tape gets a second to save, then Pip-OS ends it and the ROM shows the new position.
 
-A button held at power-on does nothing until it is released. If the expander stops answering, a held button counts as let go, with no effect. After a halt by the power button, Pip-OS shows `PIP-OS HALTED. SAFE TO POWER OFF.` and does nothing more. Turn the power off and on to start again.
+A button held at power-on does nothing until it is released. If the expander stops answering, a held button counts as let go, with no effect. After a halt by the power button, Pip-OS shows `PIP-OS HALTED. SAFE TO POWER OFF.` Keep the button down until 10 s from the press, or `[input] power_restart_ms`, and the device restarts. Let go before that, and it does nothing more: turn the power off and on to start again.
 
 The example ROM ends on a long push.
 
@@ -234,7 +234,7 @@ Each sound also has a kind with its own level: radio tunes 30, effects 100, reco
 
 ## Turning it off
 
-Hold the power button for 3 s, or `[input] power_hold_ms`, and Pip-OS halts. A ROM can halt the system too. The screen then turns on and shows `PIP-OS HALTED. SAFE TO POWER OFF.` Avoid pulling the power while a ROM writes a save.
+Hold the power button for 3 s, or `[input] power_hold_ms`, and Pip-OS halts. Keep holding it until 10 s, or `[input] power_restart_ms`, and the device restarts instead. A ROM can halt the system too. The screen then turns on and shows `PIP-OS HALTED. SAFE TO POWER OFF.` Avoid pulling the power while a ROM writes a save.
 
 ## Troubleshooting
 
