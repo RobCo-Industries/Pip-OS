@@ -720,7 +720,9 @@ void robco_main(void)
     pipos_hang_start(settings.hang_ms, settings.hw_watchdog);
 
     if (rescue_check()) {
+        /* One read: boot_screen() reports this result, good or bad. */
         rom_rc = pipos_rom_check(card, &res);
+        preloaded = &rom_rc;
         /* A ROM that fails opens the screen below, with why=rom, after its lines. */
         if (rom_rc == RIMG_OK) {
             k_printf("@RC stage=" PIPOS_STAGE " ev=rescue why=control\n");
@@ -741,7 +743,6 @@ void robco_main(void)
             console_clear();
             pipos_display_text(NULL, 0);
             pipos_screen_typing(settings.char_delay_ms);
-            preloaded = &rom_rc;
         }
     }
 

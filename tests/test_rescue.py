@@ -294,6 +294,9 @@ def test_held_push_and_bad_rom_open_with_rom(board, kernel_image, tmp_path, need
     with held(kernel_image, board, sd) as vm:
         vm.wait_for("ev=ready", timeout=TIMEOUT, line=True)
         assert one(vm, "rescue")["why"] == "rom", vm.serial
+        # The lines of one ROM check, then the screen. No marker counts reads.
+        order = [ev for ev in evs(vm) if ev in ("load", "error", "rom", "rescue", "ready")]
+        assert order == ["error", "rom", "rescue", "ready"], vm.serial
         wait_rows(vm, [(True, "RESTART")])
         # The push from power-on chooses nothing until it was released once.
         script(vm, "key dial_push 1")
