@@ -14,9 +14,9 @@ void pipos_rescue_hold_start(pipos_rescue_hold_t *h, int down)
     h->released = 0;
 }
 
-void pipos_rescue_hold_key(pipos_rescue_hold_t *h, int32_t value)
+void pipos_rescue_hold_key(pipos_rescue_hold_t *h, int native, int32_t value)
 {
-    if (value == 0) {
+    if (native && value == 0) {
         h->released = 1;
     }
 }

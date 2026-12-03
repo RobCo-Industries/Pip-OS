@@ -40,8 +40,12 @@ typedef struct pipos_rescue_hold {
 } pipos_rescue_hold_t;
 
 void pipos_rescue_hold_start(pipos_rescue_hold_t *h, int down);
-/* One key value of the push: 0 is a release, anything else a press. */
-void pipos_rescue_hold_key(pipos_rescue_hold_t *h, int32_t value);
+/*
+ * One key value of the push: 0 is a release, anything else a press.
+ * native: the event came from the pin. Only the pin decides, so a key of
+ * another source, the script channel for one, changes nothing.
+ */
+void pipos_rescue_hold_key(pipos_rescue_hold_t *h, int native, int32_t value);
 /* 1 when the push was held from power-on until now. gpio_on: the guard ended with the backend on. */
 int pipos_rescue_held(const pipos_rescue_hold_t *h, int gpio_on, int down_now);
 

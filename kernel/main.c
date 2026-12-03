@@ -443,7 +443,7 @@ static void report_event(const input_event_t *ev)
 
     if (ev->type == INPUT_EV_KEY && ev->code == INPUT_KEY_DIAL_PUSH &&
         (ev->value == INPUT_PRESS || ev->value == INPUT_RELEASE)) {
-        pipos_rescue_hold_key(&push_hold, ev->value);
+        pipos_rescue_hold_key(&push_hold, ev->source == INPUT_SRC_GPIO, ev->value);
     }
     if (rescue_cur != NULL && rescue_act == PIPOS_RESCUE_ACT_NONE) {
         rescue_event(ev);

@@ -141,6 +141,20 @@ def test_screen_off_hides_a_redraw(board, kernel_image, test_rom, tmp_path, need
         no_exception(vm)
 
 
+def test_script_key_before_the_check_is_not_a_release(board, kernel_image, test_rom, tmp_path,
+                                                      need_mtools):
+    """Only the pin decides: a script click of the push before the check counts for nothing."""
+    sd = card(tmp_path, test_rom("start_flags"))
+    with held(kernel_image, board, sd) as vm:
+        vm.wait_for("ev=input", timeout=TIMEOUT, line=True)
+        script(vm, "key dial_push")
+        wait_rescue(vm)
+        assert one(vm, "rescue")["why"] == "control", vm.serial
+        seen = evs(vm)
+        assert "key" in seen and seen.index("key") < seen.index("rescue"), vm.serial
+        no_exception(vm)
+
+
 def test_push_released_early_boots_as_usual(board, kernel_image, test_rom, tmp_path,
                                             need_mtools):
     sd = card(tmp_path, test_rom("start_flags"))

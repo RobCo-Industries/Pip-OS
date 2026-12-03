@@ -16,8 +16,8 @@ static int held(int down_at_start, int released, int gpio_on, int down_now)
 
     pipos_rescue_hold_start(&h, down_at_start);
     if (released) {
-        pipos_rescue_hold_key(&h, 0);
-        pipos_rescue_hold_key(&h, 1);
+        pipos_rescue_hold_key(&h, 1, 0);
+        pipos_rescue_hold_key(&h, 1, 1);
     }
     return pipos_rescue_held(&h, gpio_on, down_now);
 }
@@ -41,6 +41,21 @@ TEST(released_before_the_check_does_not_open)
     CHECK_EQ(held(1, 0, 1, 0), 0);
     /* Released, then pressed again before the check. */
     CHECK_EQ(held(1, 1, 1, 1), 0);
+}
+
+TEST(a_script_release_does_not_count)
+{
+    pipos_rescue_hold_t h;
+
+    /* Only the pin decides: a release from the script channel is not one. */
+    pipos_rescue_hold_start(&h, 1);
+    pipos_rescue_hold_key(&h, 0, 1);
+    pipos_rescue_hold_key(&h, 0, 0);
+    CHECK_EQ(pipos_rescue_held(&h, 1, 1), 1);
+    /* Nor does a script press open the screen with the pin up. */
+    pipos_rescue_hold_start(&h, 0);
+    pipos_rescue_hold_key(&h, 0, 1);
+    CHECK_EQ(pipos_rescue_held(&h, 1, 0), 0);
 }
 
 TEST(pressed_after_power_on_does_not_open)
