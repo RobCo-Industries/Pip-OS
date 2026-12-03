@@ -401,5 +401,6 @@ To test a new call:
 - At `tft_rotation` 0 or 180 the start does not paint the strip of the panel below the picture.
 - A development key that RobCo-Core's queue drops is lost: the library keeps no state for it.
 - When two sources hold the power button and the queue drops a release, the first press stays and keeps its hold time. A board has one power button, so this takes a development key.
+- From `ev=halt` of a long hold of the power button to the stop or the restart, every project script command answers `err halted`: `dump`, `state`, `screen` and `panic` cannot inspect or change the device then. Only `key power` lines act. See [BOOT.md](BOOT.md#a-long-hold-of-the-power-button).
 - HDMI can show hidden kernel text for the few milliseconds of its write.
 - Pi 4 is not supported.

@@ -371,6 +371,18 @@ The rule sleeps during the boot. It wakes at `ev=jump`, or at the main loop when
 `hang_ms = 0` turns the rule off. A ROM or a tape can then run with no call for ever.
 - On the ARM1176 boards in QEMU, `raspi0` and `raspi1ap`, a jump into kernel memory does not fault. The ROM runs the kernel code in USR mode until its first privileged instruction, which faults as `undef`. Data accesses to kernel memory do fault. QEMU 10.1 does not check execute permission on ARMv6 CPUs. Real hardware is not verified yet. The `jmpkern` test asserts this `undef` outcome on these boards.
 
+
+### A long hold of the power button
+
+The power button can restart a device that nothing else reaches. The kernel does it in two parts:
+
+1. At `[input] power_hold_ms` it prints `ev=control what=halt` and `ev=halt`, stops the sound and draws the halt screen. The processor does not stop yet.
+2. A loop of the main context then reads the controls and nothing else. No ROM, tape or sound runs, and no other control acts. Each pass first takes what waits in the input sources, then reads the button, then decides. So a release that came while the halt screen was drawn, or right before the restart time, counts. The script channel's `key`, `dial`, `switch`, `char` and `text` lines still queue events, and the loop drops them, so only a `key power` line changes anything. Every project command, such as `screen`, `panic`, `kill` or `state`, answers `err halted` and does nothing. A serial development key only queues an event the loop drops.
+3. Released before `[input] power_restart_ms`, counted from the first press, the processor stops for good. Only a power cycle wakes it.
+4. Still down at `power_restart_ms`, the kernel prints `ev=reboot source=hold` as its last line and restarts the board as `power(0)` does.
+
+With `power_restart_ms = 0`, or not above `power_hold_ms`, the processor stops at once at the halt. A lost expander also stops it at once: the button cannot be read, so it never restarts. A development key `P` holds the button for good, so it always restarts. A halt by `power(1)` never waits. The hang rule is off from the halt on: a halt is no hang. The decision is `pipos_ctl_power_wait()` in `kernel/controls.c`, and one pass of the wait is `pipos_ctl_power_wait_pass()`, see `tests/test_power_hold.py` and `tests/host/test_controls.c`.
+
 ## Main loop
 
 The main loop waits for input events with `wfi` between ticks. It prints one `ev=key` marker per event and prints queued audio trace records. Each pass first takes the events that wait, at most one full queue of 32, then runs the group polls. So a poll that acts on time does not run while an older event still waits, and a steady stream of input cannot stop the polls. The same work runs inside the blocking calls listed in [Running the ROM](#running-the-rom). Every byte on the serial console is input, control characters included.
@@ -444,16 +456,16 @@ Every marker is one line on the PL011 that starts with `@RC stage=pipos`. The fo
 | `holo_slot_error` | `rc` | A slot card read failed in `holo_enumerate`. `rc` is an `fs_strerror()` name. |
 | `holo_attach_start` | `t_ms` | Test builds only: a stepped attach began, at `tick_ms()`. |
 | `holo_attach` | `rc ms polls steps t0_ms t1_ms pcm0 pos0 pcm1 pos1` | Test builds only, one per attach, at its result. `polls` counts the work passes after the start's pass and `steps` the step calls. `t0_ms` and `t1_ms` are `tick_ms()` at its start and end, within one tick of the audio trace's `t_ms`. `pcm0` and `pcm1` are `audio_busy()` at its start and end. `pos0` and `pos1` are the samples the current PCM play has output then. See [TESTING.md](TESTING.md#holotape-slot). |
-| `reboot` | none | `power(0)`, right before the watchdog reset |
+| `reboot` | `source` | `power(0)`, right before the watchdog reset, with no `source`. `source=hold` when the power button is still down at `[input] power_restart_ms`: it follows `halt` and is the last line. |
 | `hang` | `what ms` | The hang rule restarts the board. `what` is `rom`, `kernel` or `tape`, `ms` the time since the last progress. The last line before the reset. See [The hang rule](#the-hang-rule). |
-| `halt` | none | `power(1)`, right before the halt |
+| `halt` | none | `power(1)`, right before the halt. After a power hold, at the halt screen. See [A long hold of the power button](#a-long-hold-of-the-power-button). |
 | `error` | `code=umode rc` | `umode_run()` refused the ROM or holotape task |
 | `ready` | `rom` | The kernel is in its main loop. `rom=1` when the ROM passed the check. |
 | `key` | `type src code value` | One input event, also while an image runs. `type` is `key`, `dial`, `switch` or `char`. A `switch` event has the switch index as `code` and its position as `value`. An image never gets it as it is: switch 0 sets the kept mode, and a new mode reaches the image as `PIP_EV_MODE`. `src` is `gpio`, `gpiox`, `serial` or `script`. |
 | `control` | `what=mode value` | The kept mode changed. `value` is the new position, 0 to 4. |
 | `control` | `what=master value` | The volume wheel moved the master, with or without an image. `value` is the master after it, 0 to 100, also at a limit. |
 | `control` | `what=screen value` | A flashlight press or a power click changed the screen state, with or without an image. `value` is the new state: `off`, `on` or `light`. |
-| `control` | `what=halt` | The power button was down for `[input] power_hold_ms`. `ev=halt` follows. |
+| `control` | `what=halt` | The power button was down for `[input] power_hold_ms`. `ev=halt` follows, and `reboot source=hold` may follow it. |
 | `screen`, `screen_end` | `cols rows cx cy scheme` | Screen dump |
 | `panic` | `msg` | Fatal kernel error |
 | `exception` | `type pc lr spsr ...` | A CPU exception in the kernel. Printed by RobCo-Core. |

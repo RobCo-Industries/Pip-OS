@@ -46,6 +46,16 @@ void pipos_rom_run(const loader_result_t *res);
  */
 void pipos_halt(void) __attribute__((noreturn));
 
+/*
+ * sys_time.c: the two parts of pipos_halt(). pipos_halt_show() does all a
+ * halt does before the processor stops: it turns the hang rule off, prints
+ * ev=halt, stops the sound and draws the halt screen. pipos_halt_stop()
+ * then stops the processor for good. The power button's long hold waits
+ * between the two, see sys_input.c.
+ */
+void pipos_halt_show(void);
+void pipos_halt_stop(void) __attribute__((noreturn));
+
 /* main.c: one pass of the main loop's work: audio, input, script commands, group polls. */
 void pipos_poll(void);
 /* main.c: the pipos_poll() passes since boot. The test slot backend reports it. */
@@ -90,6 +100,11 @@ void pipos_input_settings(const pipos_settings_t *s);
 int pipos_input_mode(void);
 /* At each system call: 1 while a holotape runs and the mode selector's time has passed. */
 int pipos_input_mode_due(void);
+/*
+ * 1 from the halt of a long hold of the power button on: only the button
+ * acts then, so the script handler runs no project command.
+ */
+int pipos_input_halt_wait(void);
 /* The control expander answered at boot. Nothing clears it: PIP_HW_CONTROLS reads it. */
 void pipos_input_controls_found(void);
 int pipos_input_controls(void);
@@ -256,5 +271,11 @@ int pipos_holo_running(void);
 void pipos_hang_start(uint32_t hang_ms);
 void pipos_hang_mark(void);
 void pipos_hang_watch(unsigned run);
+
+/*
+ * Disarms the rule for good: a halt is no hang. Nothing arms it again,
+ * since after a halt no image runs and the main loop does not start.
+ */
+void pipos_hang_stop(void);
 
 #endif

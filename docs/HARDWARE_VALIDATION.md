@@ -89,7 +89,8 @@ The controls have run only in QEMU. A real board must still show each row below.
 | The clock chip on the same bus | Read the time while the selector turns | The time reads right |
 | The flashlight | Press its button | White on the whole panel, the border included. Note the brightness. |
 | The power button | Press it briefly, twice | The picture goes black, then comes back. With `tft_backlight` set to a wired line, the backlight goes off and comes back too. |
-| The power hold | Hold it for the hold time | The halt line on the panel. Letting go does nothing. Only a power cycle wakes it. |
+| The power hold | Hold it for the hold time, then let go | The halt line on the panel. Letting go does nothing more. Only a power cycle wakes it. |
+| The power restart | Hold it past `[input] power_restart_ms` | The halt line on the panel, then the device restarts. |
 | A button held at power-on | Hold the power button, power on, wait 5 s | No halt. The button works after one release. |
 | The volume wheel | Turn it while a tone plays | The level follows with no click. One `ev=control what=master` per look. |
 | A press during a long call | Press the flashlight button briefly while a ROM writes a large save | Note whether the press is missed. The spec allows it. |

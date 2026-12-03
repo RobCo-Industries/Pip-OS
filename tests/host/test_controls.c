@@ -748,6 +748,158 @@ TEST(power_hold_is_argument)
     check_halt(10000);
 }
 
+/* The wait after a halt by the button: press at 1000, hold 3000, restart 10000. */
+#define W_PRESS     1000u
+#define W_HOLD      3000u
+#define W_RESTART   10000u
+
+static unsigned wait_at(uint32_t now, int readable, int down)
+{
+    return pipos_ctl_power_wait(W_PRESS, now, W_HOLD, W_RESTART, readable, down);
+}
+
+TEST(power_wait_released_before_restart)
+{
+    CHECK_EQ(wait_at(W_PRESS + W_RESTART - 1, 1, 0), PIPOS_CTL_WAIT_STOP);
+    CHECK_EQ(wait_at(W_PRESS + W_HOLD, 1, 0), PIPOS_CTL_WAIT_STOP);
+}
+
+TEST(power_wait_down_at_restart)
+{
+    CHECK_EQ(wait_at(W_PRESS + W_HOLD, 1, 1), PIPOS_CTL_WAIT_KEEP);
+    CHECK_EQ(wait_at(W_PRESS + W_RESTART - 1, 1, 1), PIPOS_CTL_WAIT_KEEP);
+    CHECK_EQ(wait_at(W_PRESS + W_RESTART, 1, 1), PIPOS_CTL_WAIT_RESTART);
+    CHECK_EQ(wait_at(W_PRESS + W_RESTART + 5000, 1, 1), PIPOS_CTL_WAIT_RESTART);
+}
+
+TEST(power_wait_counts_from_the_press)
+{
+    /* The halt came at W_PRESS + W_HOLD; counted from there it would keep waiting. */
+    CHECK_EQ(wait_at(W_RESTART + W_PRESS, 1, 1), PIPOS_CTL_WAIT_RESTART);
+    CHECK_EQ(wait_at(W_RESTART + W_HOLD - 1, 1, 1), PIPOS_CTL_WAIT_RESTART);
+}
+
+TEST(power_wait_restart_off)
+{
+    CHECK_EQ(pipos_ctl_power_wait(0, W_HOLD, W_HOLD, 0, 1, 1), PIPOS_CTL_WAIT_STOP);
+    CHECK_EQ(pipos_ctl_power_wait(0, 60000, W_HOLD, 0, 1, 1), PIPOS_CTL_WAIT_STOP);
+}
+
+TEST(power_wait_restart_not_above_hold)
+{
+    CHECK_EQ(pipos_ctl_power_wait(0, W_HOLD, W_HOLD, W_HOLD, 1, 1), PIPOS_CTL_WAIT_STOP);
+    CHECK_EQ(pipos_ctl_power_wait(0, W_HOLD, W_HOLD, W_HOLD - 1, 1, 1), PIPOS_CTL_WAIT_STOP);
+    CHECK_EQ(pipos_ctl_power_wait(0, W_HOLD, W_HOLD, W_HOLD + 1, 1, 1), PIPOS_CTL_WAIT_KEEP);
+}
+
+TEST(power_wait_expander_lost)
+{
+    CHECK_EQ(wait_at(W_PRESS + W_HOLD, 0, 1), PIPOS_CTL_WAIT_STOP);
+    CHECK_EQ(wait_at(W_PRESS + W_RESTART - 1, 0, 1), PIPOS_CTL_WAIT_STOP);
+    CHECK_EQ(wait_at(W_PRESS + W_RESTART, 0, 1), PIPOS_CTL_WAIT_STOP);
+    CHECK_EQ(wait_at(W_PRESS + W_RESTART + 1, 0, 0), PIPOS_CTL_WAIT_STOP);
+}
+
+TEST(power_wait_time_wraps)
+{
+    uint32_t press = 0xFFFFFFFFu - 2000u;
+
+    CHECK_EQ(pipos_ctl_power_wait(press, press + W_HOLD, W_HOLD, W_RESTART, 1, 1),
+             PIPOS_CTL_WAIT_KEEP);
+    CHECK_EQ(pipos_ctl_power_wait(press, press + W_RESTART - 1, W_HOLD, W_RESTART, 1, 1),
+             PIPOS_CTL_WAIT_KEEP);
+    CHECK_EQ(pipos_ctl_power_wait(press, press + W_RESTART, W_HOLD, W_RESTART, 1, 1),
+             PIPOS_CTL_WAIT_RESTART);
+}
+
+/*
+ * A fake input source for pipos_ctl_power_wait_pass(). A release that
+ * waits in the sources lands in the library's state only at the poll.
+ */
+typedef struct {
+    int down;
+    int release_waits;
+    uint32_t now;
+    char log[8];
+    unsigned n;
+} fake_src_t;
+
+static void fake_poll(void *ctx)
+{
+    fake_src_t *f = ctx;
+
+    f->log[f->n++] = 'p';
+    if (f->release_waits) {
+        f->release_waits = 0;
+        f->down = 0;
+    }
+}
+
+static int fake_down(void *ctx)
+{
+    fake_src_t *f = ctx;
+
+    f->log[f->n++] = 'd';
+    return f->down;
+}
+
+static int fake_readable(void *ctx)
+{
+    (void)ctx;
+    return 1;
+}
+
+static uint32_t fake_now(void *ctx)
+{
+    return ((fake_src_t *)ctx)->now;
+}
+
+static unsigned pass_at(fake_src_t *f, int key_hold)
+{
+    pipos_ctl_wait_src_t src = { fake_poll, fake_down, fake_readable, fake_now, f };
+
+    f->n = 0;
+    return pipos_ctl_power_wait_pass(&src, W_PRESS, W_HOLD, W_RESTART, key_hold);
+}
+
+TEST(power_wait_pass_polls_before_it_decides)
+{
+    fake_src_t f = { 1, 1, W_PRESS + W_RESTART, { 0 }, 0 };
+
+    /* Released while the halt screen was drawn: the release still waits. */
+    CHECK_EQ(pass_at(&f, 0), PIPOS_CTL_WAIT_STOP);
+    CHECK_EQ(f.log[0], 'p');
+    CHECK_EQ(f.log[1], 'd');
+}
+
+TEST(power_wait_pass_still_down)
+{
+    fake_src_t f = { 1, 0, W_PRESS + W_RESTART - 1, { 0 }, 0 };
+
+    CHECK_EQ(pass_at(&f, 0), PIPOS_CTL_WAIT_KEEP);
+    f.now = W_PRESS + W_RESTART;
+    CHECK_EQ(pass_at(&f, 0), PIPOS_CTL_WAIT_RESTART);
+}
+
+TEST(power_wait_pass_key_hold)
+{
+    fake_src_t f = { 0, 0, W_PRESS + W_RESTART, { 0 }, 0 };
+
+    /* A development key's hold never ends: the library's state does not count. */
+    CHECK_EQ(pass_at(&f, 1), PIPOS_CTL_WAIT_RESTART);
+    CHECK_EQ(f.log[0], 'p');
+}
+
+TEST(power_wait_hold_zero)
+{
+    pipos_ctl_power_t p = power();
+
+    /* A hold time of 0 never halts, with a restart time or not, so no wait starts. */
+    pipos_ctl_power_key(&p, INPUT_SRC_GPIOX, INPUT_PRESS, 0, 0);
+    CHECK_EQ(pipos_ctl_power_tick(&p, 1, 60000, 0), PIPOS_CTL_POWER_NONE);
+    CHECK_EQ(pipos_ctl_power_wait(0, 60000, 0, W_RESTART, 1, 1), PIPOS_CTL_WAIT_STOP);
+}
+
 /*
  * The power button as one table, in the style of push_table. The press of
  * a state is at T0, an input comes at T0 + 100, and the hold time is 1000.

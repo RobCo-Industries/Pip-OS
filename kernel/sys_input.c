@@ -11,8 +11,10 @@
  */
 #include <robco/input.h>
 #include <robco/klibc.h>
+#include <robco/power.h>
 #include <robco/tick.h>
 #include <robco/timer.h>
+#include <robco/uart.h>
 
 #include "controls.h"
 #include "input_events.h"
@@ -36,6 +38,7 @@ static struct {
     int32_t key_total[INPUT_DIAL_COUNT]; /* detents the development keys made */
     uint32_t long_push_ms;
     uint32_t power_hold_ms;
+    uint32_t power_restart_ms;          /* 0 until the settings: a hold then halts at once */
     unsigned volume_step;
     int32_t wheel_seen;                 /* the wheel's total at the last look */
     pipos_ctl_mode_timer_t mode_timer;  /* a new position ends a running holotape */
@@ -51,6 +54,7 @@ void pipos_input_settings(const pipos_settings_t *s)
 {
     ctl.long_push_ms = s->long_push_ms;
     ctl.power_hold_ms = s->power_hold_ms;
+    ctl.power_restart_ms = s->power_restart_ms;
     ctl.volume_step = s->volume_step;
 }
 
@@ -462,6 +466,80 @@ int pipos_input_mode_due(void)
 }
 
 /*
+ * The halt of a long hold of the power button, pressed at press_ms. The
+ * halt screen and ev=halt come first. Then, while pipos_ctl_power_wait()
+ * says to keep waiting, this loop of the main context reads the library's
+ * input and nothing else: no image, no sound, no other control acts, and
+ * the events it takes go nowhere. The hang rule is off from the halt on.
+ * A press of a development key never ends, so it always restarts.
+ */
+static void wait_poll(void *ctx)
+{
+    input_event_t ev;
+    unsigned n;
+
+    (void)ctx;
+    for (n = 0; n < INPUT_QUEUE_LEN && input_poll(&ev); n++) {
+    }
+}
+
+static int wait_down(void *ctx)
+{
+    (void)ctx;
+    return power_lib_down();
+}
+
+static int wait_readable(void *ctx)
+{
+    (void)ctx;
+    return input_gpiox_status() != INPUT_GPIOX_LOST;
+}
+
+static uint32_t wait_now(void *ctx)
+{
+    (void)ctx;
+    return pipos_input_stamp_peek(&state, tick_ms());
+}
+
+static int halt_waiting;
+
+int pipos_input_halt_wait(void)
+{
+    return halt_waiting;
+}
+
+/*
+ * Each pass polls the sources first, then reads the button, then decides:
+ * a release that waited while the halt screen was drawn counts. The poll
+ * still runs the script channel: its key, dial, switch and text lines only
+ * queue events, which go nowhere here, but a key line changes the
+ * library's state of the power button. Project commands are refused, see
+ * pipos_input_halt_wait(). Serial development keys reach only the
+ * library's queue, which this loop drops.
+ */
+static void power_hold_wait(uint32_t press_ms, int key_hold) __attribute__((noreturn));
+static void power_hold_wait(uint32_t press_ms, int key_hold)
+{
+    static const pipos_ctl_wait_src_t src = { wait_poll, wait_down, wait_readable, wait_now, 0 };
+
+    halt_waiting = 1;
+    pipos_halt_show();
+    for (;;) {
+        unsigned r = pipos_ctl_power_wait_pass(&src, press_ms, ctl.power_hold_ms,
+                                               ctl.power_restart_ms, key_hold);
+
+        if (r == PIPOS_CTL_WAIT_RESTART) {
+            k_printf("@RC stage=" PIPOS_STAGE " ev=reboot source=hold\n");
+            uart_flush();
+            power_reboot();
+        }
+        if (r != PIPOS_CTL_WAIT_KEEP) {
+            pipos_halt_stop();
+        }
+    }
+}
+
+/*
  * After the waiting events: what the library's queue dropped, then a long
  * push found by time. A push that is up in the library gets no long push
  * by time: its release waits in the queue, with its own stamp, or was
@@ -476,6 +554,8 @@ void pipos_input_poll(void)
     unsigned n;
     unsigned i;
     int xs = input_gpiox_status();
+    uint32_t press_ms;
+    int key_hold;
 
     /* The expander went lost or came back: the library does the rest. */
     if (xs != xpad_status &&
@@ -503,10 +583,12 @@ void pipos_input_poll(void)
         queue_event(PIP_EV_BUTTON, PIP_BTN_PUSH, out[i].value, out[i].time_ms);
     }
     wheel_look();
+    press_ms = ctl.power.press_ms;
+    key_hold = ctl.power.key_hold;
     if (pipos_ctl_power_tick(&ctl.power, power_lib_down(),
                              pipos_input_stamp_peek(&state, tick_ms()),
                              ctl.power_hold_ms) == PIPOS_CTL_POWER_HALT) {
         k_printf("@RC stage=" PIPOS_STAGE " ev=control what=halt\n");
-        pipos_halt();
+        power_hold_wait(press_ms, key_hold);
     }
 }

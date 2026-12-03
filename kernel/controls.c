@@ -319,6 +319,30 @@ unsigned pipos_ctl_power_tick(pipos_ctl_power_t *p, int lib_down, uint32_t now_m
     return pipos_ctl_power_poll(p, now_ms, power_hold_ms);
 }
 
+unsigned pipos_ctl_power_wait(uint32_t press_ms, uint32_t now_ms, uint32_t power_hold_ms,
+                              uint32_t power_restart_ms, int readable, int down)
+{
+    if (power_hold_ms == 0 || power_restart_ms <= power_hold_ms || !readable || !down) {
+        return PIPOS_CTL_WAIT_STOP; /* a restart of 0 is not above the hold either */
+    }
+    if (held_ms(press_ms, now_ms) >= power_restart_ms) {
+        return PIPOS_CTL_WAIT_RESTART;
+    }
+    return PIPOS_CTL_WAIT_KEEP;
+}
+
+unsigned pipos_ctl_power_wait_pass(const pipos_ctl_wait_src_t *src, uint32_t press_ms,
+                                   uint32_t power_hold_ms, uint32_t power_restart_ms,
+                                   int key_hold)
+{
+    int down;
+
+    src->poll(src->ctx);
+    down = key_hold || src->down(src->ctx);
+    return pipos_ctl_power_wait(press_ms, src->now(src->ctx), power_hold_ms, power_restart_ms,
+                                src->readable(src->ctx), down);
+}
+
 int32_t pipos_ctl_wheel_net(int32_t *seen, int32_t total)
 {
     uint32_t d = (uint32_t)total - (uint32_t)*seen;
