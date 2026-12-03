@@ -55,6 +55,7 @@ PURE_SRCS  := \
               kernel/input_events.c \
               kernel/keyclick.c \
               kernel/levels.c \
+              kernel/rescue.c \
               kernel/settings.c \
               kernel/slot_rules.c \
               kernel/sound_table.c \

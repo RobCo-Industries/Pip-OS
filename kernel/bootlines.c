@@ -76,26 +76,27 @@ int pipos_rom_line(const char *name, uint32_t version, char *buf, size_t size)
     return k_snprintf(buf, size, "LOAD ROM(1): %s %s", name, v);
 }
 
+const char *pipos_rom_error_why(int card, int rc)
+{
+    if (!card) {
+        return "NO SD CARD";
+    }
+    switch (rc) {
+    case RIMG_E_NOFILE:  return "NO FILE /PIPBOY/ROM1.ROM";
+    case RIMG_E_IO:      return "READ ERROR";
+    case RIMG_E_MAGIC:   return "NOT A ROM IMAGE";
+    case RIMG_E_VERSION: return "UNKNOWN HEADER VERSION";
+    case RIMG_E_SIZE:    return "FILE SIZE MISMATCH";
+    case RIMG_E_BOUNDS:  return "DOES NOT FIT THE ROM SLOT";
+    case RIMG_E_ABI:     return "WRONG ABI VERSION";
+    case RIMG_E_CRC:     return "CHECKSUM MISMATCH";
+    default:             return "UNKNOWN ERROR";
+    }
+}
+
 int pipos_rom_error_line(int card, int rc, char *buf, size_t size)
 {
-    const char *why;
-
-    if (!card) {
-        why = "NO SD CARD";
-    } else {
-        switch (rc) {
-        case RIMG_E_NOFILE:  why = "NO FILE /PIPBOY/ROM1.ROM"; break;
-        case RIMG_E_IO:      why = "READ ERROR"; break;
-        case RIMG_E_MAGIC:   why = "NOT A ROM IMAGE"; break;
-        case RIMG_E_VERSION: why = "UNKNOWN HEADER VERSION"; break;
-        case RIMG_E_SIZE:    why = "FILE SIZE MISMATCH"; break;
-        case RIMG_E_BOUNDS:  why = "DOES NOT FIT THE ROM SLOT"; break;
-        case RIMG_E_ABI:     why = "WRONG ABI VERSION"; break;
-        case RIMG_E_CRC:     why = "CHECKSUM MISMATCH"; break;
-        default:             why = "UNKNOWN ERROR"; break;
-        }
-    }
-    return k_snprintf(buf, size, "ROM(1) NOT LOADED: %s", why);
+    return k_snprintf(buf, size, "ROM(1) NOT LOADED: %s", pipos_rom_error_why(card, rc));
 }
 
 int pipos_is_holotape_name(const char *name)
