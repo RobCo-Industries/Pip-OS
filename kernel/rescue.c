@@ -166,8 +166,9 @@ unsigned pipos_rescue_lines(const pipos_rescue_t *r, const pipos_rescue_info_t *
         k_snprintf(out[n++], w, "ROM(1): NO SD CARD");
     } else if (info->rom_rc == RIMG_OK) {
         pipos_fmt_version(info->rom_version, v, sizeof(v));
-        k_snprintf(out[n++], w, "ROM(1): %s %s, VALID",
-                   info->rom_name != NULL ? info->rom_name : "-", v);
+        /* The status first, on its own line: a long name and version cannot cut it. */
+        k_snprintf(out[n++], w, "ROM(1): VALID");
+        k_snprintf(out[n++], w, "  %s %s", info->rom_name != NULL ? info->rom_name : "-", v);
     } else if (info->rom_rc == RIMG_E_NOFILE) {
         k_snprintf(out[n++], w, "ROM(1): MISSING");
     } else if (info->rom_rc == RIMG_E_IO) {

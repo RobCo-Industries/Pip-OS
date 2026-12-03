@@ -344,7 +344,8 @@ A held push with a good ROM gives three rows, Start first and marked. `RELEASE T
 ```
 PIP-OS RESCUE START
 OPENED BY: PUSH HELD AT POWER-ON
-ROM(1): HELLO 0.1.0, VALID
+ROM(1): VALID
+  HELLO 0.1.0
 PIPOS.CFG: READ
 STORED LEVELS: READ
 

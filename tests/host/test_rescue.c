@@ -215,13 +215,33 @@ TEST(screen_text_for_a_held_push)
     }
     CHECK(has_line(out, n, "PIP-OS RESCUE START"));
     CHECK(has_line(out, n, "OPENED BY: PUSH HELD AT POWER-ON"));
-    CHECK(has_line(out, n, "ROM(1): DEITRIX 3.0.3, VALID"));
+    CHECK(has_line(out, n, "ROM(1): VALID"));
+    CHECK(has_line(out, n, "  DEITRIX 3.0.3"));
     CHECK(has_line(out, n, "PIPOS.CFG: READ"));
     CHECK(has_line(out, n, "STORED LEVELS: READ"));
     CHECK(has_line(out, n, "  START"));
     CHECK(has_line(out, n, "> START WITH DEFAULTS"));
     CHECK(has_line(out, n, "  RESTART"));
     CHECK(has_line(out, n, "RELEASE THE PUSH, THEN CHOOSE"));
+}
+
+TEST(screen_text_keeps_valid_for_the_longest_name)
+{
+    char out[PIPOS_RESCUE_LINES][PIPOS_RESCUE_COLS + 1];
+    pipos_rescue_info_t info = { 1, RIMG_OK, "ABCDEFGHIJKLMNOP", 0xFFFFFFFFu, "ok",
+                                 PIPOS_RESCUE_LEVELS_NONE, NULL };
+    pipos_rescue_t r;
+    unsigned n;
+    unsigned i;
+
+    pipos_rescue_open(&r, PIPOS_RESCUE_WHY_CONTROL, 1, 1);
+    n = pipos_rescue_lines(&r, &info, out);
+    CHECK(n <= PIPOS_RESCUE_LINES);
+    for (i = 0; i < n; i++) {
+        CHECK(strlen(out[i]) <= PIPOS_RESCUE_COLS);
+    }
+    CHECK(has_line(out, n, "ROM(1): VALID"));
+    CHECK(has_line(out, n, "  ABCDEFGHIJKLMNOP 65535.255.255"));
 }
 
 TEST(screen_text_for_a_missing_rom)

@@ -98,8 +98,8 @@ def test_push_held_opens_the_screen(board, kernel_image, test_rom, tmp_path, nee
         assert "PIPOS.CFG: READ" in screen, screen
         assert "STORED LEVELS: NONE" in screen, screen
         assert "RELEASE THE PUSH, THEN CHOOSE" in screen, screen
-        rom = [line for line in screen if line.startswith("ROM(1): ")]
-        assert len(rom) == 1 and rom[0].endswith(", VALID"), screen
+        at = screen.index("ROM(1): VALID")
+        assert screen[at + 1] == "  START_FLAGS 1.0.0", screen
         # The card was mounted and PIPOS.CFG read; the ROM is not loaded yet.
         seen = evs(vm)
         assert "config" in seen and "card" in seen, vm.serial
