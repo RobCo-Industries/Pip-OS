@@ -809,3 +809,143 @@ TEST(input_and_other_sections)
     CHECK_EQ(s.power_hold_ms, 0);
     CHECK_EQ(s.volume_step, 10);
 }
+
+TEST(watchdog_defaults)
+{
+    pipos_settings_t s;
+
+    pipos_settings_default(&s);
+    CHECK_EQ(s.hang_ms, 10000);
+    CHECK_EQ(s.hw_watchdog, 0);
+    CHECK_EQ(s.power_restart_ms, 10000);
+}
+
+TEST(watchdog_hang_ms_edges)
+{
+    static const uint32_t good[] = { 0, 5000, 60000 };
+    static const char *const bad[] = { "1", "4999", "60001", "", "10s", "-1" };
+    pipos_settings_t s;
+    issues_t is;
+    char text[64];
+    unsigned i;
+
+    for (i = 0; i < sizeof(good) / sizeof(good[0]); i++) {
+        snprintf(text, sizeof(text), "[watchdog]\nhang_ms = %u\n", (unsigned)good[i]);
+        CHECK(input_ok(text, &s, &is));
+        CHECK_EQ(s.hang_ms, good[i]);
+    }
+    for (i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+        snprintf(text, sizeof(text), "[watchdog]\nhang_ms = %s\n", bad[i]);
+        CHECK(input_bad(text, &s, &is));
+        CHECK_STR(is.text[0], "badvalue watchdog.hang_ms 2");
+        CHECK_EQ(s.hang_ms, 10000);
+    }
+}
+
+TEST(watchdog_hardware_values)
+{
+    static const char *const bad[] = { "", "yes", "1", "maybe" };
+    pipos_settings_t s;
+    issues_t is;
+    char text[64];
+    unsigned i;
+
+    CHECK(input_ok("[watchdog]\nhardware = on\n", &s, &is));
+    CHECK_EQ(s.hw_watchdog, 1);
+    CHECK(input_ok("[watchdog]\nhardware = ON\n", &s, &is));
+    CHECK_EQ(s.hw_watchdog, 1);
+    CHECK(input_ok("[watchdog]\nhardware = on\nhardware = Off\n", &s, &is));
+    CHECK_EQ(s.hw_watchdog, 0);
+    for (i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+        snprintf(text, sizeof(text), "[watchdog]\nhardware = %s\n", bad[i]);
+        CHECK(input_bad(text, &s, &is));
+        CHECK_STR(is.text[0], "badvalue watchdog.hardware 2");
+        CHECK_EQ(s.hw_watchdog, 0);
+    }
+}
+
+TEST(watchdog_keys_elsewhere_are_unknown)
+{
+    pipos_settings_t s;
+    issues_t is;
+
+    CHECK(input_bad("[input]\nhang_ms = 5000\n", &s, &is));
+    CHECK_STR(is.text[0], "unknown input.hang_ms 2");
+    CHECK_EQ(s.hang_ms, 10000);
+    CHECK(input_bad("[watchdog]\npower_restart_ms = 20000\n", &s, &is));
+    CHECK_STR(is.text[0], "unknown watchdog.power_restart_ms 2");
+    CHECK_EQ(s.power_restart_ms, 10000);
+}
+
+TEST(input_power_restart_edges)
+{
+    static const char *const bad[] = { "30001", "", "20s", "-1" };
+    pipos_settings_t s;
+    issues_t is;
+    char text[64];
+    unsigned i;
+
+    CHECK(input_ok("[input]\npower_restart_ms = 0\n", &s, &is));
+    CHECK_EQ(s.power_restart_ms, 0);
+    CHECK(input_ok("[input]\npower_restart_ms = 3001\n", &s, &is));
+    CHECK_EQ(s.power_restart_ms, 3001);
+    CHECK(input_ok("[input]\npower_restart_ms = 30000\n", &s, &is));
+    CHECK_EQ(s.power_restart_ms, 30000);
+    for (i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+        snprintf(text, sizeof(text), "[input]\npower_restart_ms = %s\n", bad[i]);
+        CHECK(input_bad(text, &s, &is));
+        CHECK_STR(is.text[0], "badvalue input.power_restart_ms 2");
+        CHECK_EQ(s.power_restart_ms, 10000);
+    }
+}
+
+TEST(input_power_restart_against_hold)
+{
+    pipos_settings_t s;
+    issues_t is;
+
+    /* At and below the built-in hold of 3000. */
+    CHECK(input_bad("[input]\npower_restart_ms = 3000\n", &s, &is));
+    CHECK_STR(is.text[0], "badvalue input.power_restart_ms 2");
+    CHECK_EQ(s.power_restart_ms, 10000);
+    CHECK(input_bad("[input]\npower_restart_ms = 1\n", &s, &is));
+    CHECK_EQ(s.power_restart_ms, 10000);
+
+    /* The hold first, then the restart. */
+    CHECK(input_ok("[input]\npower_hold_ms = 5000\npower_restart_ms = 5001\n", &s, &is));
+    CHECK_EQ(s.power_restart_ms, 5001);
+    CHECK(input_bad("[input]\npower_hold_ms = 5000\npower_restart_ms = 5000\n", &s, &is));
+    CHECK_STR(is.text[0], "badvalue input.power_restart_ms 3");
+    CHECK_EQ(s.power_restart_ms, 10000);
+
+    /* The restart first, then the hold. */
+    CHECK(input_ok("[input]\npower_restart_ms = 5001\npower_hold_ms = 5000\n", &s, &is));
+    CHECK_EQ(s.power_restart_ms, 5001);
+    CHECK(input_bad("[input]\npower_restart_ms = 5000\npower_hold_ms = 5000\n", &s, &is));
+    CHECK_STR(is.text[0], "badvalue input.power_restart_ms 2");
+    CHECK_EQ(s.power_restart_ms, 10000);
+    CHECK(input_bad("[input]\npower_restart_ms = 4000\npower_hold_ms = 5000\n", &s, &is));
+    CHECK_EQ(s.power_restart_ms, 10000);
+
+    /* 0 turns it off whatever the hold; a hold of 0 never halts. */
+    CHECK(input_ok("[input]\npower_hold_ms = 10000\npower_restart_ms = 0\n", &s, &is));
+    CHECK_EQ(s.power_restart_ms, 0);
+    CHECK(input_ok("[input]\npower_hold_ms = 0\npower_restart_ms = 1\n", &s, &is));
+    CHECK_EQ(s.power_restart_ms, 1);
+}
+
+TEST(input_power_restart_default_against_hold)
+{
+    pipos_settings_t s;
+    issues_t is;
+
+    /* No line asks for a restart: the built-in 10000 is not above a hold of 10000, so it is off. */
+    CHECK(input_ok("[input]\npower_hold_ms = 10000\n", &s, &is));
+    CHECK_EQ(s.power_restart_ms, 0);
+    CHECK(input_ok("[input]\npower_hold_ms = 9999\n", &s, &is));
+    CHECK_EQ(s.power_restart_ms, 10000);
+    /* A refused line and a hold the built-in value cannot pass. */
+    CHECK(input_bad("[input]\npower_restart_ms = 9000\npower_hold_ms = 10000\n", &s, &is));
+    CHECK_STR(is.text[0], "badvalue input.power_restart_ms 2");
+    CHECK_EQ(s.power_restart_ms, 0);
+}
