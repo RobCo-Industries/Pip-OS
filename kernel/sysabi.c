@@ -33,7 +33,8 @@ void pipos_mem_info_rom(pip_mem_info_t *m)
 }
 
 void pipos_sys_info_fill(pip_sys_info_t *s, uint32_t pipos_version, uint32_t board_rev,
-                         uint32_t soc, uint32_t mem_size, uint32_t hw_flags)
+                         uint32_t soc, uint32_t mem_size, uint32_t hw_flags,
+                         uint32_t start_flags)
 {
     k_memset(s, 0, sizeof(*s));
     s->size = sizeof(*s);
@@ -43,6 +44,7 @@ void pipos_sys_info_fill(pip_sys_info_t *s, uint32_t pipos_version, uint32_t boa
     s->soc = soc;
     s->mem_size = mem_size;
     s->hw_flags = hw_flags;
+    s->start_flags = start_flags;
 }
 
 uint32_t pipos_hw_flags(int rtc_present, int audio_ok, int tape_slot, int rest_mid, int controls)

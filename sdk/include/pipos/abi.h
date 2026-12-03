@@ -501,7 +501,8 @@ typedef struct __attribute__((packed)) pip_sys_info {
     uint32_t mem_size;       /* RAM in bytes */
     /* PIP_HW_* flags */
     uint32_t hw_flags;
-    uint32_t reserved;       /* 0 */
+    /* PIP_START_* flags */
+    uint32_t start_flags;
 } pip_sys_info_t;
 
 /* sys_info hw_flags bits. Bit 1 and bits 6 to 31 are 0. */
@@ -511,6 +512,13 @@ typedef struct __attribute__((packed)) pip_sys_info {
 #define PIP_HW_AUDIO_MID    (1u << 4)  /* the audio output rests at its midpoint */
 #define PIP_HW_CONTROLS     (1u << 5)  /* the control expander answered at boot */
 
+/*
+ * sys_info start_flags bits. Bits 1 to 31 are 0. A ROM reads them itself:
+ * with PIP_START_DEFAULTS it reads no save file and starts from its own
+ * defaults. It never changes while Pip-OS runs.
+ */
+#define PIP_START_DEFAULTS  (1u << 0)  /* the user chose Start with defaults on the rescue screen */
+
 PIP_ABI_SIZE(pip_sys_info_t, 32);
 PIP_ABI_AT(pip_sys_info_t, size, 0x00);
 PIP_ABI_AT(pip_sys_info_t, abi_version, 0x04);
@@ -519,7 +527,7 @@ PIP_ABI_AT(pip_sys_info_t, board_rev, 0x0C);
 PIP_ABI_AT(pip_sys_info_t, soc, 0x10);
 PIP_ABI_AT(pip_sys_info_t, mem_size, 0x14);
 PIP_ABI_AT(pip_sys_info_t, hw_flags, 0x18);
-PIP_ABI_AT(pip_sys_info_t, reserved, 0x1C);
+PIP_ABI_AT(pip_sys_info_t, start_flags, 0x1C);
 
 /* mem_info */
 typedef struct __attribute__((packed)) pip_mem_info {

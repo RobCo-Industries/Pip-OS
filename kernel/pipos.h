@@ -105,6 +105,12 @@ int pipos_input_mode_due(void);
  * acts then, so the script handler runs no project command.
  */
 int pipos_input_halt_wait(void);
+/*
+ * sys_info start_flags. The rescue screen sets PIP_START_DEFAULTS before
+ * the ROM starts, for the row "Start with defaults" only. Nothing clears it.
+ */
+void pipos_start_flags_set(uint32_t flags);
+uint32_t pipos_start_flags(void);
 /* The control expander answered at boot. Nothing clears it: PIP_HW_CONTROLS reads it. */
 void pipos_input_controls_found(void);
 int pipos_input_controls(void);
