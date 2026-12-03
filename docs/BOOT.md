@@ -363,7 +363,7 @@ Limits:
 
 The rule sleeps during the boot. It wakes at `ev=jump`, or at the main loop when no ROM runs. The tick asks it 100 times a second.
 
-- A ROM, or the kernel in its main loop, with no progress for `hang_ms`: the kernel prints `ev=hang what=<rom|kernel> ms=<n>` and restarts the board through the watchdog, as `power(0)` does. No `ev=reboot` line comes first. The next boot starts with `ev=boot`.
+- A ROM, or the kernel in its main loop, with no progress for `hang_ms`: the kernel prints `ev=hang what=<rom|kernel> ms=<n>` and restarts the board through the watchdog, as `power(0)` does. No `ev=reboot` line comes first. The next boot starts with `ev=boot`. The line goes to the serial port only, best effort: the tick gives up on it after a fixed number of tries, so a stalled transmit cannot stop the restart. The line can then be cut short or missing.
 - A tape with no progress for `hang_ms`: the tick ends it at once with `umode_request_kill()`, also when it spins with no call. The kernel prints `ev=holo_kill reason=hang pc=<pc>`, and `holo_launch` and `holo_last_status` return `-PIP_ETIMEDOUT`. The ROM goes on and gets the screen back, as after an eject. A tape that still gives no progress `hang_ms` later restarts the board with `ev=hang what=tape`.
 
 `hang_ms = 0` turns the rule off. A ROM or a tape can then run with no call for ever.

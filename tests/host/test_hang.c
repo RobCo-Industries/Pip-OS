@@ -226,3 +226,64 @@ TEST(what_names)
     CHECK_STR(pipos_hang_what_name(PIPOS_HANG_RUN_TAPE), "tape");
     CHECK_STR(pipos_hang_what_name(7), "unknown");
 }
+
+/* A fake port: it takes `room` bytes, then refuses every one. */
+typedef struct {
+    char out[128];
+    uint32_t len;
+    uint32_t room;
+    uint32_t calls;
+} port_t;
+
+static int port_put(void *ctx, char c)
+{
+    port_t *p = ctx;
+
+    p->calls++;
+    if (p->len >= p->room || p->len >= sizeof(p->out) - 1) {
+        return 0;
+    }
+    p->out[p->len++] = c;
+    p->out[p->len] = '\0';
+    return 1;
+}
+
+TEST(send_dead_port_ends_within_the_bound)
+{
+    port_t p = { .room = 0 };
+    uint32_t tries = 1000;
+
+    CHECK_EQ(pipos_hang_send("\n@RC ev=hang\n", port_put, &p, &tries), 0);
+    CHECK_EQ(p.calls, 1000);
+    CHECK_EQ(tries, 0);
+}
+
+TEST(send_port_that_stops_reports_what_went)
+{
+    port_t p = { .room = 3 };
+    uint32_t tries = 50;
+
+    CHECK_EQ(pipos_hang_send("ab\ncd", port_put, &p, &tries), 3);
+    CHECK_STR(p.out, "ab\r");
+    CHECK_EQ(p.calls, 50);
+    CHECK_EQ(tries, 0);
+}
+
+TEST(send_good_port_sends_the_whole_line)
+{
+    port_t p = { .room = 1000 };
+    uint32_t tries = 1000;
+
+    CHECK_EQ(pipos_hang_send("\n@RC ev=hang\n", port_put, &p, &tries), 15);
+    CHECK_STR(p.out, "\r\n@RC ev=hang\r\n");
+    CHECK_EQ(tries, 1000 - 15);
+}
+
+TEST(send_zero_tries_sends_nothing)
+{
+    port_t p = { .room = 1000 };
+    uint32_t tries = 0;
+
+    CHECK_EQ(pipos_hang_send("abc", port_put, &p, &tries), 0);
+    CHECK_EQ(p.calls, 0);
+}

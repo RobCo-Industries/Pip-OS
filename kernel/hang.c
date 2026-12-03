@@ -84,3 +84,29 @@ const char *pipos_hang_what_name(unsigned what)
         return "unknown";
     }
 }
+
+uint32_t pipos_hang_send(const char *line, pipos_hang_put_t put, void *ctx, uint32_t *tries)
+{
+    uint32_t sent = 0;
+    int cr_done = 0;
+
+    while (*line != '\0' && *tries > 0) {
+        char c = *line;
+
+        if (c == '\n' && !cr_done) {
+            c = '\r';
+        }
+        (*tries)--;
+        if (!put(ctx, c)) {
+            continue;
+        }
+        sent++;
+        if (c == '\r' && *line == '\n') {
+            cr_done = 1;
+        } else {
+            cr_done = 0;
+            line++;
+        }
+    }
+    return sent;
+}

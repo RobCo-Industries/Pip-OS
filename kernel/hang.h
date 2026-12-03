@@ -59,4 +59,14 @@ unsigned pipos_hang_tick(pipos_hang_t *h, uint32_t t_ms, unsigned *what, uint32_
 /* "kernel", "rom", "tape" or "unknown": the what= word of a marker. */
 const char *pipos_hang_what_name(unsigned what);
 
+/* Tries to send one byte. Returns 1 when it went, 0 when the port is full. */
+typedef int (*pipos_hang_put_t)(void *ctx, char c);
+
+/*
+ * Sends `line` best effort, '\n' as "\r\n". Each call of `put` uses one of
+ * *tries, sent or not, so it ends after at most *tries calls even when the
+ * port takes nothing. Returns the bytes that went; *tries keeps the rest.
+ */
+uint32_t pipos_hang_send(const char *line, pipos_hang_put_t put, void *ctx, uint32_t *tries);
+
 #endif

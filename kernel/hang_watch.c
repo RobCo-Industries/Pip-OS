@@ -9,13 +9,16 @@
  *   spins in USR mode ends at once; a tape inside a call ends when the
  *   call returns. sys_holo.c prints holo_kill reason=hang.
  * - Restart: the line ev=hang, then the restart of the power call. The
- *   line goes out the way pipos_panic() prints, with IRQs masked.
+ *   line goes to the serial port only, best effort and bounded: a hang
+ *   can come from a stalled transmit, and uart_putc() and uart_flush()
+ *   wait on the port with no limit. The restart happens in every case.
  */
 #include <robco/irq.h>
+#include <robco/board.h>
 #include <robco/klibc.h>
+#include <robco/mmio.h>
 #include <robco/power.h>
 #include <robco/tick.h>
-#include <robco/uart.h>
 #include <robco/umode.h>
 
 #include "hang.h"
@@ -24,6 +27,24 @@
 
 _Static_assert(1000 % PIPOS_TICK_HZ == 0, "a tick is a whole number of milliseconds");
 
+/*
+ * The PL011 registers uart_init() sets up. The library has no call that
+ * sends without waiting, so the line reads the flags itself.
+ */
+#define HANG_UART_OFFSET    0x201000u
+#define HANG_UART_DR        0x00u
+#define HANG_UART_FR        0x18u
+#define HANG_FR_BUSY        (1u << 3)
+#define HANG_FR_TXFF        (1u << 5)
+
+/*
+ * Register reads for the whole line and its drain. The line is under 64
+ * bytes, about 6 ms at 115200 baud. One read takes well under a
+ * microsecond on a Pi, so this is far more than a working port needs and
+ * at most about a second when the port takes nothing.
+ */
+#define HANG_UART_TRIES     1000000u
+
 static pipos_hang_t state;
 static int started;
 
@@ -31,6 +52,36 @@ static int started;
 static uint32_t now_ms(void)
 {
     return tick_count() * (1000u / PIPOS_TICK_HZ);
+}
+
+static int hang_uart_put(void *ctx, char c)
+{
+    uint32_t base = *(const uint32_t *)ctx;
+
+    if (mmio_read(base + HANG_UART_FR) & HANG_FR_TXFF) {
+        return 0;
+    }
+    mmio_write(base + HANG_UART_DR, (uint32_t)(unsigned char)c);
+    return 1;
+}
+
+/* The ev=hang line, then a wait for the port to drain, both bounded. */
+static void hang_say(unsigned what, uint32_t ms)
+{
+    char line[96];
+    uint32_t base = board_get()->periph_base;
+    uint32_t tries = HANG_UART_TRIES;
+
+    if (base == 0) {
+        return;
+    }
+    base += HANG_UART_OFFSET;
+    k_snprintf(line, sizeof(line), "\n@RC stage=" PIPOS_STAGE " ev=hang what=%s ms=%u\n",
+               pipos_hang_what_name(what), (unsigned)ms);
+    (void)pipos_hang_send(line, hang_uart_put, &base, &tries);
+    while (tries > 0 && (mmio_read(base + HANG_UART_FR) & HANG_FR_BUSY)) {
+        tries--;
+    }
 }
 
 static void hang_tick(void)
@@ -45,9 +96,7 @@ static void hang_tick(void)
             umode_request_kill(PIPOS_KILL_HANG);
         }
     } else if (answer == PIPOS_HANG_RESTART) {
-        k_printf("\n@RC stage=" PIPOS_STAGE " ev=hang what=%s ms=%u\n",
-                 pipos_hang_what_name(what), (unsigned)ms);
-        uart_flush();
+        hang_say(what, ms);
         power_reboot();
     }
 }
