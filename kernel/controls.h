@@ -208,6 +208,21 @@ unsigned pipos_ctl_power_poll(pipos_ctl_power_t *p, uint32_t now_ms, uint32_t po
 unsigned pipos_ctl_power_tick(pipos_ctl_power_t *p, int lib_down, uint32_t now_ms,
                               uint32_t power_hold_ms);
 
+/* The answers of pipos_ctl_power_wait(). */
+enum { PIPOS_CTL_WAIT_KEEP, PIPOS_CTL_WAIT_STOP, PIPOS_CTL_WAIT_RESTART };
+
+/*
+ * The wait after a halt by the button, asked at each poll. press_ms is
+ * the stamp of the first press, readable is 0 once the expander is lost,
+ * down is the button's state now. STOP when the restart is off, that is
+ * power_hold_ms or power_restart_ms is 0 or the restart is not above the
+ * hold, when the button cannot be read, or when it is up. RESTART when it
+ * is still down power_restart_ms after the first press. Else KEEP.
+ * A lost expander never restarts. The time wraps.
+ */
+unsigned pipos_ctl_power_wait(uint32_t press_ms, uint32_t now_ms, uint32_t power_hold_ms,
+                              uint32_t power_restart_ms, int readable, int down);
+
 /* The net detents since the last look, then stores total in *seen. Wraps. */
 int32_t pipos_ctl_wheel_net(int32_t *seen, int32_t total);
 

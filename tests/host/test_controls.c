@@ -748,6 +748,80 @@ TEST(power_hold_is_argument)
     check_halt(10000);
 }
 
+/* The wait after a halt by the button: press at 1000, hold 3000, restart 10000. */
+#define W_PRESS     1000u
+#define W_HOLD      3000u
+#define W_RESTART   10000u
+
+static unsigned wait_at(uint32_t now, int readable, int down)
+{
+    return pipos_ctl_power_wait(W_PRESS, now, W_HOLD, W_RESTART, readable, down);
+}
+
+TEST(power_wait_released_before_restart)
+{
+    CHECK_EQ(wait_at(W_PRESS + W_RESTART - 1, 1, 0), PIPOS_CTL_WAIT_STOP);
+    CHECK_EQ(wait_at(W_PRESS + W_HOLD, 1, 0), PIPOS_CTL_WAIT_STOP);
+}
+
+TEST(power_wait_down_at_restart)
+{
+    CHECK_EQ(wait_at(W_PRESS + W_HOLD, 1, 1), PIPOS_CTL_WAIT_KEEP);
+    CHECK_EQ(wait_at(W_PRESS + W_RESTART - 1, 1, 1), PIPOS_CTL_WAIT_KEEP);
+    CHECK_EQ(wait_at(W_PRESS + W_RESTART, 1, 1), PIPOS_CTL_WAIT_RESTART);
+    CHECK_EQ(wait_at(W_PRESS + W_RESTART + 5000, 1, 1), PIPOS_CTL_WAIT_RESTART);
+}
+
+TEST(power_wait_counts_from_the_press)
+{
+    /* The halt came at W_PRESS + W_HOLD; counted from there it would keep waiting. */
+    CHECK_EQ(wait_at(W_RESTART + W_PRESS, 1, 1), PIPOS_CTL_WAIT_RESTART);
+    CHECK_EQ(wait_at(W_RESTART + W_HOLD - 1, 1, 1), PIPOS_CTL_WAIT_RESTART);
+}
+
+TEST(power_wait_restart_off)
+{
+    CHECK_EQ(pipos_ctl_power_wait(0, W_HOLD, W_HOLD, 0, 1, 1), PIPOS_CTL_WAIT_STOP);
+    CHECK_EQ(pipos_ctl_power_wait(0, 60000, W_HOLD, 0, 1, 1), PIPOS_CTL_WAIT_STOP);
+}
+
+TEST(power_wait_restart_not_above_hold)
+{
+    CHECK_EQ(pipos_ctl_power_wait(0, W_HOLD, W_HOLD, W_HOLD, 1, 1), PIPOS_CTL_WAIT_STOP);
+    CHECK_EQ(pipos_ctl_power_wait(0, W_HOLD, W_HOLD, W_HOLD - 1, 1, 1), PIPOS_CTL_WAIT_STOP);
+    CHECK_EQ(pipos_ctl_power_wait(0, W_HOLD, W_HOLD, W_HOLD + 1, 1, 1), PIPOS_CTL_WAIT_KEEP);
+}
+
+TEST(power_wait_expander_lost)
+{
+    CHECK_EQ(wait_at(W_PRESS + W_HOLD, 0, 1), PIPOS_CTL_WAIT_STOP);
+    CHECK_EQ(wait_at(W_PRESS + W_RESTART - 1, 0, 1), PIPOS_CTL_WAIT_STOP);
+    CHECK_EQ(wait_at(W_PRESS + W_RESTART, 0, 1), PIPOS_CTL_WAIT_STOP);
+    CHECK_EQ(wait_at(W_PRESS + W_RESTART + 1, 0, 0), PIPOS_CTL_WAIT_STOP);
+}
+
+TEST(power_wait_time_wraps)
+{
+    uint32_t press = 0xFFFFFFFFu - 2000u;
+
+    CHECK_EQ(pipos_ctl_power_wait(press, press + W_HOLD, W_HOLD, W_RESTART, 1, 1),
+             PIPOS_CTL_WAIT_KEEP);
+    CHECK_EQ(pipos_ctl_power_wait(press, press + W_RESTART - 1, W_HOLD, W_RESTART, 1, 1),
+             PIPOS_CTL_WAIT_KEEP);
+    CHECK_EQ(pipos_ctl_power_wait(press, press + W_RESTART, W_HOLD, W_RESTART, 1, 1),
+             PIPOS_CTL_WAIT_RESTART);
+}
+
+TEST(power_wait_hold_zero)
+{
+    pipos_ctl_power_t p = power();
+
+    /* A hold time of 0 never halts, with a restart time or not, so no wait starts. */
+    pipos_ctl_power_key(&p, INPUT_SRC_GPIOX, INPUT_PRESS, 0, 0);
+    CHECK_EQ(pipos_ctl_power_tick(&p, 1, 60000, 0), PIPOS_CTL_POWER_NONE);
+    CHECK_EQ(pipos_ctl_power_wait(0, 60000, 0, W_RESTART, 1, 1), PIPOS_CTL_WAIT_STOP);
+}
+
 /*
  * The power button as one table, in the style of push_table. The press of
  * a state is at T0, an input comes at T0 + 100, and the hold time is 1000.
