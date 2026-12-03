@@ -377,11 +377,11 @@ The rule sleeps during the boot. It wakes at `ev=jump`, or at the main loop when
 The power button can restart a device that nothing else reaches. The kernel does it in two parts:
 
 1. At `[input] power_hold_ms` it prints `ev=control what=halt` and `ev=halt`, stops the sound and draws the halt screen. The processor does not stop yet.
-2. A loop of the main context then reads the controls and nothing else. No ROM, tape or sound runs, and no other control acts.
+2. A loop of the main context then reads the controls and nothing else. No ROM, tape or sound runs, and no other control acts. Each pass first takes what waits in the input sources, then reads the button, then decides. So a release that came while the halt screen was drawn, or right before the restart time, counts.
 3. Released before `[input] power_restart_ms`, counted from the first press, the processor stops for good. Only a power cycle wakes it.
 4. Still down at `power_restart_ms`, the kernel prints `ev=reboot source=hold` as its last line and restarts the board as `power(0)` does.
 
-With `power_restart_ms = 0`, or not above `power_hold_ms`, the processor stops at once at the halt. A lost expander also stops it at once: the button cannot be read, so it never restarts. A development key `P` holds the button for good, so it always restarts. A halt by `power(1)` never waits. The hang rule is off from the halt on: a halt is no hang. The decision is `pipos_ctl_power_wait()` in `kernel/controls.c`, see `tests/test_power_hold.py`.
+With `power_restart_ms = 0`, or not above `power_hold_ms`, the processor stops at once at the halt. A lost expander also stops it at once: the button cannot be read, so it never restarts. A development key `P` holds the button for good, so it always restarts. A halt by `power(1)` never waits. The hang rule is off from the halt on: a halt is no hang. The decision is `pipos_ctl_power_wait()` in `kernel/controls.c`, and one pass of the wait is `pipos_ctl_power_wait_pass()`, see `tests/test_power_hold.py` and `tests/host/test_controls.c`.
 
 ## Main loop
 

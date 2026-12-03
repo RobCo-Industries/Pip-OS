@@ -473,19 +473,47 @@ int pipos_input_mode_due(void)
  * the events it takes go nowhere. The hang rule is off from the halt on.
  * A press of a development key never ends, so it always restarts.
  */
-static void power_hold_wait(uint32_t press_ms, int key_hold) __attribute__((noreturn));
-static void power_hold_wait(uint32_t press_ms, int key_hold)
+static void wait_poll(void *ctx)
 {
     input_event_t ev;
     unsigned n;
 
+    (void)ctx;
+    for (n = 0; n < INPUT_QUEUE_LEN && input_poll(&ev); n++) {
+    }
+}
+
+static int wait_down(void *ctx)
+{
+    (void)ctx;
+    return power_lib_down();
+}
+
+static int wait_readable(void *ctx)
+{
+    (void)ctx;
+    return input_gpiox_status() != INPUT_GPIOX_LOST;
+}
+
+static uint32_t wait_now(void *ctx)
+{
+    (void)ctx;
+    return pipos_input_stamp_peek(&state, tick_ms());
+}
+
+/*
+ * Each pass polls the sources first, then reads the button, then decides:
+ * a release that waited while the halt screen was drawn counts.
+ */
+static void power_hold_wait(uint32_t press_ms, int key_hold) __attribute__((noreturn));
+static void power_hold_wait(uint32_t press_ms, int key_hold)
+{
+    static const pipos_ctl_wait_src_t src = { wait_poll, wait_down, wait_readable, wait_now, 0 };
+
     pipos_halt_show();
     for (;;) {
-        int down = key_hold || power_lib_down();
-        int readable = input_gpiox_status() != INPUT_GPIOX_LOST;
-        unsigned r = pipos_ctl_power_wait(press_ms, pipos_input_stamp_peek(&state, tick_ms()),
-                                          ctl.power_hold_ms, ctl.power_restart_ms, readable,
-                                          down);
+        unsigned r = pipos_ctl_power_wait_pass(&src, press_ms, ctl.power_hold_ms,
+                                               ctl.power_restart_ms, key_hold);
 
         if (r == PIPOS_CTL_WAIT_RESTART) {
             k_printf("@RC stage=" PIPOS_STAGE " ev=reboot source=hold\n");
@@ -494,8 +522,6 @@ static void power_hold_wait(uint32_t press_ms, int key_hold)
         }
         if (r != PIPOS_CTL_WAIT_KEEP) {
             pipos_halt_stop();
-        }
-        for (n = 0; n < INPUT_QUEUE_LEN && input_poll(&ev); n++) {
         }
     }
 }

@@ -223,6 +223,25 @@ enum { PIPOS_CTL_WAIT_KEEP, PIPOS_CTL_WAIT_STOP, PIPOS_CTL_WAIT_RESTART };
 unsigned pipos_ctl_power_wait(uint32_t press_ms, uint32_t now_ms, uint32_t power_hold_ms,
                               uint32_t power_restart_ms, int readable, int down);
 
+/* The input of one pass of the wait after a halt by the button. */
+typedef struct {
+    void (*poll)(void *ctx);       /* takes what waits in the input sources */
+    int (*down)(void *ctx);        /* the library's state of the button */
+    int (*readable)(void *ctx);    /* 0 once the expander is lost */
+    uint32_t (*now)(void *ctx);    /* the time now, in event stamps */
+    void *ctx;
+} pipos_ctl_wait_src_t;
+
+/*
+ * One pass of the wait: polls the sources first, then reads the button,
+ * then asks pipos_ctl_power_wait(). A release that waited in the sources
+ * is in the state the decision reads. key_hold is a development key's
+ * hold, which never ends.
+ */
+unsigned pipos_ctl_power_wait_pass(const pipos_ctl_wait_src_t *src, uint32_t press_ms,
+                                   uint32_t power_hold_ms, uint32_t power_restart_ms,
+                                   int key_hold);
+
 /* The net detents since the last look, then stores total in *seen. Wraps. */
 int32_t pipos_ctl_wheel_net(int32_t *seen, int32_t total);
 

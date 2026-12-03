@@ -812,6 +812,84 @@ TEST(power_wait_time_wraps)
              PIPOS_CTL_WAIT_RESTART);
 }
 
+/*
+ * A fake input source for pipos_ctl_power_wait_pass(). A release that
+ * waits in the sources lands in the library's state only at the poll.
+ */
+typedef struct {
+    int down;
+    int release_waits;
+    uint32_t now;
+    char log[8];
+    unsigned n;
+} fake_src_t;
+
+static void fake_poll(void *ctx)
+{
+    fake_src_t *f = ctx;
+
+    f->log[f->n++] = 'p';
+    if (f->release_waits) {
+        f->release_waits = 0;
+        f->down = 0;
+    }
+}
+
+static int fake_down(void *ctx)
+{
+    fake_src_t *f = ctx;
+
+    f->log[f->n++] = 'd';
+    return f->down;
+}
+
+static int fake_readable(void *ctx)
+{
+    (void)ctx;
+    return 1;
+}
+
+static uint32_t fake_now(void *ctx)
+{
+    return ((fake_src_t *)ctx)->now;
+}
+
+static unsigned pass_at(fake_src_t *f, int key_hold)
+{
+    pipos_ctl_wait_src_t src = { fake_poll, fake_down, fake_readable, fake_now, f };
+
+    f->n = 0;
+    return pipos_ctl_power_wait_pass(&src, W_PRESS, W_HOLD, W_RESTART, key_hold);
+}
+
+TEST(power_wait_pass_polls_before_it_decides)
+{
+    fake_src_t f = { 1, 1, W_PRESS + W_RESTART, { 0 }, 0 };
+
+    /* Released while the halt screen was drawn: the release still waits. */
+    CHECK_EQ(pass_at(&f, 0), PIPOS_CTL_WAIT_STOP);
+    CHECK_EQ(f.log[0], 'p');
+    CHECK_EQ(f.log[1], 'd');
+}
+
+TEST(power_wait_pass_still_down)
+{
+    fake_src_t f = { 1, 0, W_PRESS + W_RESTART - 1, { 0 }, 0 };
+
+    CHECK_EQ(pass_at(&f, 0), PIPOS_CTL_WAIT_KEEP);
+    f.now = W_PRESS + W_RESTART;
+    CHECK_EQ(pass_at(&f, 0), PIPOS_CTL_WAIT_RESTART);
+}
+
+TEST(power_wait_pass_key_hold)
+{
+    fake_src_t f = { 0, 0, W_PRESS + W_RESTART, { 0 }, 0 };
+
+    /* A development key's hold never ends: the library's state does not count. */
+    CHECK_EQ(pass_at(&f, 1), PIPOS_CTL_WAIT_RESTART);
+    CHECK_EQ(f.log[0], 'p');
+}
+
 TEST(power_wait_hold_zero)
 {
     pipos_ctl_power_t p = power();
