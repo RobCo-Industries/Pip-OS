@@ -33,6 +33,7 @@
 #include "display.h"
 #include "hang.h"
 #include "pipos.h"
+#include "rescue.h"
 #include "slot_backend.h"
 #include "sound_table.h"
 #include "storage.h"
@@ -43,6 +44,12 @@
 static int ready_flag;
 static int rom_loaded;
 static input_script_reply_t *dump_reply;
+/* The push of the list knob since power-on, for the rescue check. */
+static pipos_rescue_hold_t push_hold;
+/* The rescue screen while it shows, else NULL. */
+static pipos_rescue_t *rescue_cur;
+static const pipos_rescue_info_t *rescue_info;
+static unsigned rescue_act;
 
 static const char *mode_name(uint32_t mode)
 {
@@ -250,6 +257,8 @@ static void start_input(int i2c)
     if (gpio == 0) {
         gpio = input_gpio_start(PIPOS_TICK_HZ, PIPOS_DEBOUNCE_MS);
     }
+    /* The rescue check needs the push as it was at power-on. A read changes no state. */
+    pipos_rescue_hold_start(&push_hold, gpio == 0 && gpio_read(PIPOS_PIN_LIST_PUSH) == 0);
     serial = input_serial_start(INPUT_SERIAL_MAIN);
     input_script_set_handler(script_command, NULL);
     if (mini == 0) {
@@ -359,7 +368,11 @@ static int apply_settings(const pipos_settings_t *s)
     return 0;
 }
 
-static int boot_screen(int card, loader_result_t *res)
+/*
+ * Returns the rimg_err_t code of the ROM. preloaded: the result of a pipos_rom_check() that already ran, so the
+ * ROM is not read twice; NULL loads it here.
+ */
+static int boot_screen(int card, loader_result_t *res, const int *preloaded)
 {
     char line[PIPOS_LINE_MAX];
     char name[PIPOS_ROM_NAME_MAX + 1];
@@ -375,7 +388,7 @@ static int boot_screen(int card, loader_result_t *res)
     pipos_holo_line(pipos_holo_count(card), line, sizeof(line));
     pipos_screen_line(line);
 
-    rc = pipos_rom_load(card, res);
+    rc = preloaded != NULL ? pipos_rom_report(card, *preloaded, res) : pipos_rom_load(card, res);
     if (rc == RIMG_OK) {
         pipos_fmt_name(res->hdr->name, sizeof(res->hdr->name), name, sizeof(name), 1);
         pipos_rom_line(name, res->hdr->image_version, line, sizeof(line));
@@ -390,7 +403,7 @@ static int boot_screen(int card, loader_result_t *res)
         }
         pipos_screen_line(pipos_boot_tail[i]);
     }
-    return rc == RIMG_OK;
+    return rc;
 }
 
 static const char *source_name(unsigned source)
@@ -404,10 +417,37 @@ static const char *source_name(unsigned source)
     }
 }
 
+static void rescue_draw(void);
+
+/* The list knob on the rescue screen: a turn moves the mark, a push chooses. */
+static void rescue_event(const input_event_t *ev)
+{
+    uint8_t sel = rescue_cur->sel;
+    uint8_t armed = rescue_cur->armed;
+
+    if (ev->type == INPUT_EV_DIAL && ev->code == PIP_DIAL_LIST) {
+        pipos_rescue_turn(rescue_cur, ev->value);
+    } else if (ev->type == INPUT_EV_KEY && ev->code == INPUT_KEY_DIAL_PUSH &&
+               (ev->value == INPUT_PRESS || ev->value == INPUT_RELEASE)) {
+        rescue_act = pipos_rescue_push(rescue_cur, ev->value);
+    }
+    if (rescue_act == PIPOS_RESCUE_ACT_NONE &&
+        (sel != rescue_cur->sel || armed != rescue_cur->armed)) {
+        rescue_draw();
+    }
+}
+
 static void report_event(const input_event_t *ev)
 {
     const char *name;
 
+    if (ev->type == INPUT_EV_KEY && ev->code == INPUT_KEY_DIAL_PUSH &&
+        (ev->value == INPUT_PRESS || ev->value == INPUT_RELEASE)) {
+        pipos_rescue_hold_key(&push_hold, ev->value);
+    }
+    if (rescue_cur != NULL && rescue_act == PIPOS_RESCUE_ACT_NONE) {
+        rescue_event(ev);
+    }
     pipos_input_event(ev);
     if (ev->type == INPUT_EV_KEY) {
         name = input_key_name(ev->code);
@@ -529,6 +569,92 @@ static void wait_input_guard(void)
     }
 }
 
+/*
+ * The rescue check, after the card and PIPOS.CFG. It waits for the GPIO
+ * guard as the first ROM always did, takes the waiting events, then asks
+ * whether the push was held from power-on until now. Reading the pin
+ * changes nothing, so the dials stay on for the rest of the boot.
+ */
+static int rescue_check(void)
+{
+    wait_input_guard();
+    pipos_poll();
+    return pipos_rescue_held(&push_hold, input_gpio_status() == INPUT_GPIO_ACTIVE,
+                             gpio_read(PIPOS_PIN_LIST_PUSH) == 0);
+}
+
+static void rescue_draw(void)
+{
+    static char text[PIPOS_RESCUE_LINES][PIPOS_RESCUE_COLS + 1];
+    const char *lines[PIPOS_RESCUE_LINES];
+    unsigned n = pipos_rescue_lines(rescue_cur, rescue_info, text);
+    unsigned i;
+
+    console_clear();
+    for (i = 0; i < n; i++) {
+        console_puts(text[i]);
+        console_putc('\n');
+        lines[i] = text[i];
+    }
+    pipos_display_text(lines, n);
+}
+
+/*
+ * The rescue screen: a loop of the main context that polls as the main
+ * loop does, so the hang rule sees progress for as long as it shows. It
+ * arms the rule and starts the chip's watchdog, as the idle loop does.
+ * The power button, the flashlight, the volume wheel and the selector act
+ * as with no image. Returns the action of the chosen row.
+ */
+static unsigned rescue_screen(unsigned why, int rom_ok, const pipos_rescue_info_t *info)
+{
+    pipos_rescue_t r;
+    input_event_t ev;
+
+    pipos_rescue_open(&r, why, rom_ok,
+                      why == PIPOS_RESCUE_WHY_CONTROL || input_key_down(INPUT_KEY_DIAL_PUSH));
+    rescue_cur = &r;
+    rescue_info = info;
+    rescue_act = PIPOS_RESCUE_ACT_NONE;
+    pipos_screen_typing(0);
+    rescue_draw();
+    pipos_hang_watch(PIPOS_HANG_RUN_KERNEL);
+    while (rescue_act == PIPOS_RESCUE_ACT_NONE) {
+        pipos_hang_mark();
+        if (input_wait(&ev, 20)) {
+            report_event(&ev);
+            take_events();
+        }
+        audio_poll();
+        pipos_sys_poll();
+    }
+    rescue_cur = NULL;
+    return rescue_act;
+}
+
+/* The Restart row: the restart of the power call. Never returns. */
+static void rescue_restart(void)
+{
+    k_printf("@RC stage=" PIPOS_STAGE " ev=reboot source=rescue\n");
+    uart_flush();
+    power_reboot();
+}
+
+static void rescue_info_fill(pipos_rescue_info_t *info, int card, int rc,
+                             const loader_result_t *res, char *name, size_t name_size)
+{
+    info->card = card;
+    info->rom_rc = rc;
+    info->rom_name = NULL;
+    info->rom_version = 0;
+    if (rc == RIMG_OK) {
+        pipos_fmt_name(res->hdr->name, sizeof(res->hdr->name), name, name_size, 1);
+        info->rom_name = name;
+        info->rom_version = res->hdr->image_version;
+    }
+    pipos_config_status(&info->cfg, &info->levels, &info->levels_why);
+}
+
 void robco_main(void)
 {
     const robco_board_t *b = board_get();
@@ -539,6 +665,11 @@ void robco_main(void)
     int sound;
     int i2c;
     uint64_t rng_start;
+    pipos_rescue_info_t info;
+    char name[PIPOS_ROM_NAME_MAX + 1];
+    const int *preloaded = NULL;
+    int rom_rc = RIMG_OK;
+    unsigned act;
 
     uart_init(115200);
     k_printf("\n@RC stage=" PIPOS_STAGE " ev=boot midr=0x%08x soc=%s base=0x%08x "
@@ -572,7 +703,33 @@ void robco_main(void)
     pipos_input_settings(&settings);
     pipos_hang_start(settings.hang_ms, settings.hw_watchdog);
 
-    rom = boot_screen(card, &res);
+    if (rescue_check()) {
+        rom_rc = pipos_rom_check(card, &res);
+        /* A ROM that fails opens the screen below, with why=rom, after its lines. */
+        if (rom_rc == RIMG_OK) {
+            k_printf("@RC stage=" PIPOS_STAGE " ev=rescue why=control\n");
+            rescue_info_fill(&info, card, rom_rc, &res, name, sizeof(name));
+            act = rescue_screen(PIPOS_RESCUE_WHY_CONTROL, 1, &info);
+            if (act == PIPOS_RESCUE_ACT_RESTART) {
+                rescue_restart();
+            }
+            if (act == PIPOS_RESCUE_ACT_DEFAULTS) {
+                /* PIPOS.CFG stays: it describes the wiring. Only the stored levels go. */
+                pipos_config_no_levels(&settings);
+                pipos_audio_start_levels(settings.volume, settings.levels);
+                pipos_start_flags_set(PIP_START_DEFAULTS);
+            }
+            /* The boot goes on: the rule sleeps again until the ROM starts. */
+            pipos_hang_sleep();
+            console_clear();
+            pipos_display_text(NULL, 0);
+            pipos_screen_typing(settings.char_delay_ms);
+            preloaded = &rom_rc;
+        }
+    }
+
+    rom_rc = boot_screen(card, &res, preloaded);
+    rom = rom_rc == RIMG_OK;
     pipos_screen_end(rom);
     check_rng(rng_start);
     pipos_screen_typing(0); /* later lines, a fault for one, appear at once */
@@ -582,9 +739,17 @@ void robco_main(void)
         pipos_dsound_jump();
         pipos_rom_run(&res);
         pipos_dsound_rom_ended();
+    } else {
+        /* A missing or damaged ROM: the screen opens by itself, Restart only. */
+        k_printf("@RC stage=" PIPOS_STAGE " ev=rescue why=rom\n");
+        rescue_info_fill(&info, card, rom_rc, &res, name, sizeof(name));
     }
     ready_flag = 1;
     pipos_dsound_poll();
     k_printf("@RC stage=" PIPOS_STAGE " ev=ready rom=%d\n", rom);
+    if (!rom) {
+        (void)rescue_screen(PIPOS_RESCUE_WHY_ROM, 0, &info);
+        rescue_restart();
+    }
     main_loop();
 }

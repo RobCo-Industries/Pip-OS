@@ -1,0 +1,225 @@
+"""The rescue start: the push of the list knob held at power-on, and a
+missing or damaged ROM.
+
+A test holds the push from the first instruction the way
+test_input_gpio.py does: qtest drives every input line high before the
+guest starts, except the push, which QEMU then reads low. The kernel's
+stuck-line guard needs one dial line high to keep the GPIO backend on.
+The test lets go through qtest and chooses a row with the script
+channel's dial and key commands, which reach the kernel as the knob's
+own events do.
+
+What it does not show: a real contact. The hardware checklist has a row
+for the push held on a board.
+"""
+
+import time
+
+from harness.pigpio import PiGpio
+
+from pipos_helpers import (TIMEOUT, booted, config, corrupt, dump, make_card, make_rom,
+                           no_exception, one, pipos_markers, rom_one, script, wait_markers)
+
+ROM = "PIPBOY/ROM1.ROM"
+CFG = "PIPBOY/PIPOS.CFG"
+SET = "PIPBOY/PIPOS.SET"
+PUSH_PIN = 16
+DIAL_PINS = [23, 24, 17, 27, 5, 6, 22, 26]
+ALL_PINS = [PUSH_PIN] + DIAL_PINS
+NAMES = {"dial_push": PUSH_PIN}
+ROWS = ["START", "START WITH DEFAULTS", "RESTART"]
+START_DEFAULTS = 1
+
+
+def evs(vm):
+    return [m["ev"] for m in pipos_markers(vm)]
+
+
+def card(tmp_path, rom, extra=b"", files=None):
+    f = {CFG: config() + extra}
+    if rom is not None:
+        f[ROM] = rom
+    f.update(files or {})
+    return make_card(tmp_path / "sd.img", f)
+
+
+def held(kernel_image, board, sd):
+    """Boots with the push held from power-on and waits for the rescue line."""
+    return booted(kernel_image, board, sd=sd, wait=None, qtest=True, gpio_high=DIAL_PINS)
+
+
+def wait_rescue(vm):
+    vm.wait_for("ev=rescue", timeout=TIMEOUT, line=True)
+
+
+def rows(vm):
+    """The rows of the screen, each as (marked, label)."""
+    out = []
+    for line in dump(vm):
+        text = line.rstrip()
+        for label in ROWS:
+            if text in ("> " + label, "  " + label):
+                out.append((text.startswith(">"), label))
+    return out
+
+
+def wait_rows(vm, want):
+    deadline = time.monotonic() + TIMEOUT
+    while rows(vm) != want:
+        assert time.monotonic() < deadline, (rows(vm), want, dump(vm))
+        time.sleep(0.05)
+
+
+def let_go(vm, board):
+    """Releases the push on its pin and waits for the kernel's release marker."""
+    PiGpio(vm, board, names=NAMES).release("dial_push")
+    wait_markers(vm, "key", code="dial_push", value="0", src="gpio")
+    wait_rows(vm, [(i == 0, r) for i, r in enumerate(ROWS)])
+
+
+def choose(vm, row):
+    """Moves the mark to row, an index, and pushes."""
+    if row:
+        script(vm, f"dial {row}")
+        wait_rows(vm, [(i == row, r) for i, r in enumerate(ROWS)])
+    script(vm, "key dial_push")
+
+
+def test_push_held_opens_the_screen(board, kernel_image, test_rom, tmp_path, need_mtools):
+    sd = card(tmp_path, test_rom("start_flags"))
+    with held(kernel_image, board, sd) as vm:
+        wait_rescue(vm)
+        assert one(vm, "rescue")["why"] == "control", vm.serial
+        wait_rows(vm, [(True, "START"), (False, "START WITH DEFAULTS"), (False, "RESTART")])
+        screen = [line.rstrip() for line in dump(vm)]
+        assert "PIP-OS RESCUE START" in screen, screen
+        assert "OPENED BY: PUSH HELD AT POWER-ON" in screen, screen
+        assert "PIPOS.CFG: READ" in screen, screen
+        assert "STORED LEVELS: NONE" in screen, screen
+        assert "RELEASE THE PUSH, THEN CHOOSE" in screen, screen
+        rom = [line for line in screen if line.startswith("ROM(1): ")]
+        assert len(rom) == 1 and rom[0].endswith(", VALID"), screen
+        # The card was mounted and PIPOS.CFG read; the ROM is not loaded yet.
+        seen = evs(vm)
+        assert "config" in seen and "card" in seen, vm.serial
+        for ev in ("load", "rom", "error", "jump", "ready"):
+            assert ev not in seen, vm.serial
+        # A push still down from power-on chooses nothing.
+        script(vm, "key dial_push 1")
+        time.sleep(0.3)
+        assert "reboot" not in evs(vm) and "load" not in evs(vm), vm.serial
+        no_exception(vm)
+
+
+def test_push_released_early_boots_as_usual(board, kernel_image, test_rom, tmp_path,
+                                            need_mtools):
+    sd = card(tmp_path, test_rom("start_flags"))
+    with booted(kernel_image, board, sd=sd, wait=None, qtest=True, gpio_high=DIAL_PINS) as vm:
+        # Let go at the input line: the guard or the card mount is still to come.
+        vm.wait_for("ev=input", timeout=TIMEOUT, line=True)
+        PiGpio(vm, board, names=NAMES).release("dial_push")
+        vm.wait_for("ev=ready", timeout=TIMEOUT, line=True)
+    assert "rescue" not in evs(vm), vm.serial
+    assert one(vm, "rom_exit")["status"] == "0", vm.serial
+
+
+def test_nothing_held_boots_as_before(board, kernel_image, test_rom, tmp_path, need_mtools):
+    """The order of a normal boot, with no rescue line. No time is asserted."""
+    sd = card(tmp_path, test_rom("start_flags"))
+    with booted(kernel_image, board, sd=sd, qtest=True, gpio_high=ALL_PINS) as vm:
+        pass
+    seen = evs(vm)
+    assert "rescue" not in seen, vm.serial
+    order = [ev for ev in seen if ev in ("input", "config", "holo", "load", "rom", "rng",
+                                         "jump", "rom_exit", "ready")]
+    assert order == ["input", "config", "holo", "load", "rom", "rng", "jump", "rom_exit",
+                     "ready"], vm.serial
+    assert int(rom_one(vm, "start")["start_flags"], 16) == 0, vm.serial
+
+
+def test_restart(board, kernel_image, test_rom, tmp_path, need_mtools):
+    sd = card(tmp_path, test_rom("start_flags"))
+    before = sd.read_bytes()
+    with held(kernel_image, board, sd) as vm:
+        wait_rescue(vm)
+        let_go(vm, board)
+        choose(vm, 2)
+        vm.wait_for("ev=reboot source=rescue", timeout=TIMEOUT, line=True)
+        wait_markers(vm, "boot", count=2)
+        vm.wait_for("ev=ready", timeout=TIMEOUT, line=True)
+    reboot = [m for m in pipos_markers(vm, "reboot")]
+    assert reboot == [{"stage": "pipos", "ev": "reboot", "source": "rescue"}], vm.serial
+    seen = evs(vm)
+    assert seen.index("reboot") < len(seen) - 1 - seen[::-1].index("boot"), vm.serial
+    assert "load" not in seen[:seen.index("reboot")], vm.serial
+    assert sd.read_bytes() == before
+
+
+def test_hang_rule_leaves_the_screen_open(board, kernel_image, test_rom, tmp_path,
+                                          need_mtools):
+    sd = card(tmp_path, test_rom("start_flags"), extra=b"[watchdog]\nhang_ms = 5000\n")
+    with held(kernel_image, board, sd) as vm:
+        wait_rescue(vm)
+        time.sleep(8)
+        assert rows(vm)[0] == (True, "START"), dump(vm)
+        seen = evs(vm)
+        assert "hang" not in seen and "reboot" not in seen, vm.serial
+        assert seen.count("boot") == 1, vm.serial
+        no_exception(vm)
+
+
+# kernel/levels.c, the built-in levels; config() sets volume = 100.
+BUILTIN = {"master": 100, "radio": 30, "sfx": 100, "recordings": 80, "games": 50}
+STORED = {"master": 80, "radio": 45, "sfx": 40, "recordings": 60, "games": 55}
+STORED_TEXT = b"[audio]\nvolume = 80\nradio = 45\nsfx = 40\nrecordings = 60\ngames = 55\n"
+
+
+def started(vm):
+    m = rom_one(vm, "start")
+    assert m["rc"] == "0", vm.serial
+    return int(m["start_flags"], 16), {k: int(m[k]) for k in BUILTIN}
+
+
+def after(seen, ev):
+    return seen[len(seen) - seen[::-1].index(ev):]
+
+
+def test_start(board, kernel_image, test_rom, tmp_path, need_mtools):
+    sd = card(tmp_path, test_rom("start_flags"), files={SET: STORED_TEXT})
+    before = sd.read_bytes()
+    with held(kernel_image, board, sd) as vm:
+        wait_rescue(vm)
+        let_go(vm, board)
+        choose(vm, 0)
+        vm.wait_for("ev=ready", timeout=TIMEOUT, line=True)
+        no_exception(vm)
+    flags, levels = started(vm)
+    assert flags == 0, vm.serial
+    assert levels == STORED, vm.serial
+    # The lines after the screen are those of a normal boot.
+    order = [ev for ev in after(evs(vm), "rescue")
+             if ev in ("holo", "load", "rom", "rng", "jump", "rom_exit", "ready")]
+    assert order == ["holo", "load", "rom", "rng", "jump", "rom_exit", "ready"], vm.serial
+    assert one(vm, "rom_exit")["status"] == "0", vm.serial
+    assert "reboot" not in evs(vm), vm.serial
+    assert sd.read_bytes() == before
+
+
+def test_start_with_defaults(board, kernel_image, test_rom, tmp_path, need_mtools):
+    sd = card(tmp_path, test_rom("start_flags"), files={SET: STORED_TEXT})
+    before = sd.read_bytes()
+    with held(kernel_image, board, sd) as vm:
+        wait_rescue(vm)
+        assert "STORED LEVELS: READ" in [line.rstrip() for line in dump(vm)], dump(vm)
+        let_go(vm, board)
+        choose(vm, 1)
+        vm.wait_for("ev=ready", timeout=TIMEOUT, line=True)
+        no_exception(vm)
+    flags, levels = started(vm)
+    assert flags == START_DEFAULTS, vm.serial
+    assert levels == BUILTIN, vm.serial
+    order = [ev for ev in after(evs(vm), "rescue")
+             if ev in ("holo", "load", "rom", "rng", "jump", "rom_exit", "ready")]
+    assert order == ["holo", "load", "rom", "rng", "jump", "rom_exit", "ready"], vm.serial
+    # The stored levels file is not touched, nor anything else on the card.
+    assert sd.read_bytes() == before

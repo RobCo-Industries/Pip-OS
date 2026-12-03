@@ -190,3 +190,15 @@ void pipos_hang_watch(unsigned run)
         hw_start();
     }
 }
+
+void pipos_hang_sleep(void)
+{
+    uint32_t irq;
+
+    if (!started) {
+        return;
+    }
+    irq = irq_save();
+    pipos_hang_disarm(&state);
+    irq_restore(irq);
+}

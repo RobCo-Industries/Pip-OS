@@ -27,9 +27,21 @@ void pipos_panic(const char *why) __attribute__((noreturn));
 /* card.c: SD card, configuration file, holotape directory, ROM file. */
 int pipos_card_mount(void);   /* 1 when the card is mounted, else 0 */
 void pipos_config_load(int card, pipos_settings_t *s);
+/* The stored levels as the last pipos_config_load() found them. */
+#define PIPOS_LEVELS_STATE_NONE 0   /* no file */
+#define PIPOS_LEVELS_STATE_READ 1   /* read and applied */
+#define PIPOS_LEVELS_STATE_BAD  2   /* not applied: *levels_why says why */
+/* The rc= word of the config summary, and the stored levels. */
+void pipos_config_status(const char **cfg, int *levels, const char **levels_why);
+/* The settings of PIPOS.CFG alone, without the stored levels. */
+void pipos_config_no_levels(pipos_settings_t *s);
 unsigned pipos_holo_count(int card);
-/* Loads and validates the ROM. Returns a rimg_err_t code. */
+/* Loads and validates the ROM, then prints load or error, and rom. Returns a rimg_err_t code. */
 int pipos_rom_load(int card, loader_result_t *res);
+/* Loads and validates the ROM and prints nothing. Returns a rimg_err_t code. */
+int pipos_rom_check(int card, loader_result_t *res);
+/* Prints the lines of pipos_rom_load() for the result rc of pipos_rom_check(). Returns rc. */
+int pipos_rom_report(int card, int rc, const loader_result_t *res);
 /*
  * Writes the master and the four levels of *lv to PIPOS.SET with the
  * atomic whole-file write. 0, -PIP_ENOSPC for a full card, else -PIP_EIO.
@@ -278,6 +290,12 @@ int pipos_holo_running(void);
 void pipos_hang_start(uint32_t hang_ms, int hw_watchdog);
 void pipos_hang_mark(void);
 void pipos_hang_watch(unsigned run);
+/*
+ * Disarms the rule until the next pipos_hang_watch(), and leaves the
+ * chip's watchdog as it is. The rescue screen calls it when the boot goes
+ * on: the rule sleeps again until the ROM starts.
+ */
+void pipos_hang_sleep(void);
 
 /*
  * Disarms the rule for good and stops the chip's watchdog: a halt is no
