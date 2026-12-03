@@ -31,6 +31,17 @@ def boots(vm):
     return vm.serial.count("ev=boot ")
 
 
+RESET_LINE = re.compile(r"@RC stage=pipos ev=boot [^\n]*\n\r?@RC stage=pipos ev=reset rsts=0x[0-9a-f]{8}\r?\n")
+
+
+def test_every_boot_prints_the_reset_status(board, kernel_image, tmp_path, need_mtools):
+    sd = make_card(tmp_path / "sd.img", {CFG: cfg()})
+    with booted(kernel_image, board, sd=sd) as vm:
+        serial = vm.serial
+    assert RESET_LINE.search(serial), serial
+    assert serial.count("ev=reset ") == boots(vm) == 1, serial
+
+
 def test_spinning_rom_restarts(board, kernel_image, test_rom, tmp_path, need_mtools):
     sd = make_card(tmp_path / "sd.img", {ROM: test_rom("spin"), CFG: cfg()})
     with booted(kernel_image, board, sd=sd, wait="jump") as vm:
