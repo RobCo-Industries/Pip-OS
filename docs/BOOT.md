@@ -339,7 +339,7 @@ STORED LEVELS: NONE
 TURN TO MOVE, PUSH TO CHOOSE
 ```
 
-A held push with a good ROM gives three rows, Start first and marked. `RELEASE THE PUSH, THEN CHOOSE` shows until the push of the trigger was released once:
+A held push with a good ROM gives three rows, Start first and marked. The pin of the push decides the last line. When it still reads down as the screen opens, `RELEASE THE PUSH, THEN CHOOSE` shows until a release on the pin; a key of another source does not count. When it reads up, the push was let go during the ROM check, and the first press chooses:
 
 ```
 PIP-OS RESCUE START

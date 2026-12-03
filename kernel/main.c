@@ -615,13 +615,17 @@ static pipos_rescue_t rescue;
 /*
  * Draws the screen. rescue_loop() then runs it. The events queued before
  * it are taken first with no screen open: the power button and the
- * flashlight act as usual, but no old turn or push reaches a row.
+ * flashlight act as usual, but no old turn or push reaches a row. Only
+ * the pin of the push, read after those events, decides whether the rows
+ * wait for a release: the reason the screen opened and a key of another
+ * source have no say. With the GPIO backend off the pin decides nothing.
  */
 static void rescue_show(unsigned why, int rom_ok, const pipos_rescue_info_t *info)
 {
     take_events();
     pipos_rescue_open(&rescue, why, rom_ok,
-                      why == PIPOS_RESCUE_WHY_CONTROL || input_key_down(INPUT_KEY_DIAL_PUSH));
+                      input_gpio_status() == INPUT_GPIO_ACTIVE &&
+                      gpio_read(PIPOS_PIN_LIST_PUSH) == 0);
     rescue_cur = &rescue;
     rescue_info = info;
     rescue_act = PIPOS_RESCUE_ACT_NONE;

@@ -393,6 +393,27 @@ def test_tap_before_the_rom_screen_chooses_nothing(board, kernel_image, tmp_path
         no_exception(vm)
 
 
+def test_script_key_down_leaves_the_rom_screen_armed(board, kernel_image, tmp_path,
+                                                     need_mtools):
+    """Only the pin decides: a script key held down when the screen opens keeps no row unarmed."""
+    sd = card(tmp_path, None)
+    with booted(kernel_image, board, sd=sd, wait=None, qtest=True, gpio_high=ALL_PINS) as vm:
+        vm.wait_for("ev=input", timeout=TIMEOUT, line=True)
+        script(vm, "key dial_push 1")
+        vm.wait_for("ev=ready", timeout=TIMEOUT, line=True)
+        assert one(vm, "rescue")["why"] == "rom", vm.serial
+        seen = evs(vm)
+        assert "key" in seen and seen.index("key") < seen.index("rescue"), vm.serial
+        wait_rows(vm, [(True, "RESTART")])
+        screen = [line.rstrip() for line in dump(vm)]
+        assert "TURN TO MOVE, PUSH TO CHOOSE" in screen, screen
+        assert "RELEASE THE PUSH, THEN CHOOSE" not in screen, screen
+        script(vm, "key dial_push 0")
+        script(vm, "key dial_push 1")
+        vm.wait_for("ev=reboot source=rescue", timeout=TIMEOUT, line=True)
+        no_exception(vm)
+
+
 def test_turn_before_the_screen_moves_no_mark(board, kernel_image, test_rom, tmp_path,
                                               need_mtools):
     """A turn of the list knob queued before the screen opens leaves the mark on row one."""

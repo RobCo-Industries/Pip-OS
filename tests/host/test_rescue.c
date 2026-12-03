@@ -239,6 +239,34 @@ TEST(screen_text_for_a_held_push)
     CHECK(has_line(out, n, "RELEASE THE PUSH, THEN CHOOSE"));
 }
 
+TEST(control_with_the_pin_up_at_open_chooses_on_the_first_press)
+{
+    char out[PIPOS_RESCUE_LINES][PIPOS_RESCUE_COLS + 1];
+    pipos_rescue_info_t info = { 1, RIMG_OK, "DEITRIX", 0x030003u, "ok",
+                                 PIPOS_RESCUE_LEVELS_READ, NULL };
+    pipos_rescue_t r;
+    unsigned n;
+
+    /* The push was let go before the screen opened: the pin reads up. */
+    pipos_rescue_open(&r, PIPOS_RESCUE_WHY_CONTROL, 1, 0);
+    n = pipos_rescue_lines(&r, &info, out);
+    CHECK(has_line(out, n, "TURN TO MOVE, PUSH TO CHOOSE"));
+    CHECK(!has_line(out, n, "RELEASE THE PUSH, THEN CHOOSE"));
+    CHECK_EQ(pipos_rescue_push(&r, 1, 1), PIPOS_RESCUE_ACT_START);
+}
+
+TEST(rom_with_the_pin_down_at_open_waits_for_a_pin_release)
+{
+    pipos_rescue_t r;
+
+    pipos_rescue_open(&r, PIPOS_RESCUE_WHY_ROM, 0, 1);
+    CHECK_EQ(pipos_rescue_push(&r, 1, 1), PIPOS_RESCUE_ACT_NONE);
+    CHECK_EQ(pipos_rescue_push(&r, 0, 0), PIPOS_RESCUE_ACT_NONE);
+    CHECK_EQ(pipos_rescue_push(&r, 0, 1), PIPOS_RESCUE_ACT_NONE);
+    CHECK_EQ(pipos_rescue_push(&r, 1, 0), PIPOS_RESCUE_ACT_NONE);
+    CHECK_EQ(pipos_rescue_push(&r, 0, 1), PIPOS_RESCUE_ACT_RESTART);
+}
+
 TEST(screen_text_keeps_valid_for_the_longest_name)
 {
     char out[PIPOS_RESCUE_LINES][PIPOS_RESCUE_COLS + 1];
