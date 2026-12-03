@@ -22,10 +22,12 @@ The firmware loads `PIPOS.IMG` at `0x8000` and enters it. RobCo-Core's start-up 
 | 11 | Colour scheme, volume, line delay, power-on beep | `ev=audio` |
 | 11a | The SPI panel when `[display] backend` asks for it, see [The display backend](#the-display-backend) | `ev=display` |
 | 11b | The holotape slot when `[holotape] slot = on`. With `off`, the default, no slot pin is touched and no marker prints. A panel setting that clashes with the slot keeps it off, see [CONFIG.md](CONFIG.md#slot-and-panel). A card in at boot is reported later, from the first slot work. That report carries `PIP_HOLO_EV_AT_BOOT`, so `bits` of its `ev=holo_slot` marker is 9 or 12. | `ev=holo_slot` |
+| 11c | The rescue check: the kernel waits for the end of the GPIO guard, takes the waiting events, then asks whether the push of the list knob was held from power-on until now. When it was and the ROM passes the check, the rescue screen opens here, see [Rescue start](#rescue-start). | `ev=rescue why=control` when it opens |
 | 12 | Boot text, holotape check, ROM check | `ev=holo`, `ev=load` or `ev=error`, `ev=rom` |
 | 12a | The generator check: the kernel reads one word and drops it, see [The generator check](#the-generator-check) | `ev=rng` |
 | 13 | The ROM, if it passed the check, see [Running the ROM](#running-the-rom) | `ev=jump`, then `ev=rom_exit` or `ev=rom_kill` |
-| 14 | Main loop | `ev=ready` |
+| 13a | With no ROM, or a ROM that failed the check: the rescue screen with the Restart row only, drawn before `ev=ready`, see [Rescue start](#rescue-start) | `ev=rescue why=rom` |
+| 14 | Main loop, or the rescue screen of step 13a in its place | `ev=ready` |
 
 A failed card, file or configuration step never stops the boot. A failure in steps 2 to 5 calls `pipos_panic()`.
 
@@ -314,6 +316,59 @@ The version numbers, `64K RAM SYSTEM` and `38911 BYTES FREE` are fixed presentat
 
 The kernel loads `/PIPBOY/ROM1.ROM` with RobCo-Core's stage loader into the ROM slot, `0x00400000` to `0x007FFFFF`. The loader accepts only the `ROM1` magic with ABI major 1, and runs the validation steps of [IMAGE_FORMAT.md](https://github.com/RobCo-Industries/RobCo-Core/blob/86b1ec35d62729a42d3b0797223030a8cd97fc1b/docs/spec/IMAGE_FORMAT.md#validation): magic, header version, file size, slot bounds, ABI and CRC.
 
+## Rescue start
+
+The rescue screen gives a person a way out of a Pip-Boy that starts and cannot be used: a ROM that is missing or damaged, or a save or a stored level that makes the ROM unusable. The rules are in the spec's [Rescue start](https://github.com/RobCo-Industries/RobCo-Core/blob/86b1ec35d62729a42d3b0797223030a8cd97fc1b/docs/spec/PIPOS_ABI.md#rescue-start). The pure rules are in `kernel/rescue.c`, with host tests in `tests/host/test_rescue.c`.
+
+- The trigger is the push of the list knob, held from power-on until the check of step 11c. It is GPIO 16, a native pin, so a lost expander can never open the screen, and a dead one does not stop it. The kernel reads the pin once when it starts the input, in step 7. The push counts as held when it read down then, the GPIO guard ended with the backend on, no release came since, and the pin reads down at the check. A push let go before the check, or pressed only after power-on, does not count.
+- The check waits for the GPIO guard as the first ROM always did, at most twice `INPUT_GPIO_GUARD_MS`. After the card and `PIPOS.CFG` the guard has almost always ended, so a normal boot waits no longer than before. Reading the pin changes nothing, so the dials stay on.
+- On a held push, the kernel loads and checks the ROM without a line, then prints `ev=rescue why=control` and draws the screen. A ROM that fails the check opens no screen here: the boot goes on, prints its `error` and `rom` lines and opens the screen with `why=rom`.
+- With no ROM, or a ROM that fails, the boot prints `error` and `rom` as before, then `rescue why=rom`, then `ready rom=0`. The screen shows the Restart row only, whatever opened it.
+
+The screen is text, drawn by the kernel on the console and the SPI panel, at most 40 columns. A missing ROM gives:
+
+```
+PIP-OS RESCUE START
+OPENED BY: ROM NOT USABLE
+ROM(1): MISSING
+PIPOS.CFG: READ
+STORED LEVELS: NONE
+
+> RESTART
+
+TURN TO MOVE, PUSH TO CHOOSE
+```
+
+A held push with a good ROM gives three rows, Start first and marked. `RELEASE THE PUSH, THEN CHOOSE` shows until the push of the trigger was released once:
+
+```
+PIP-OS RESCUE START
+OPENED BY: PUSH HELD AT POWER-ON
+ROM(1): HELLO 0.1.0, VALID
+PIPOS.CFG: READ
+STORED LEVELS: READ
+
+> START
+  START WITH DEFAULTS
+  RESTART
+
+RELEASE THE PUSH, THEN CHOOSE
+```
+
+A turn of the list knob moves the mark `>` and stops at both ends. A push of the knob chooses the marked row, once the push of the trigger was released.
+
+| Row | What the kernel does |
+|---|---|
+| Start | Goes on with the boot from step 12. The lines after the screen are those of a normal boot. The ROM was checked before the screen, so it is not read again. |
+| Start with defaults | The same, with the levels of `PIPOS.CFG` alone in force for this run, and `PIP_START_DEFAULTS` set in `sys_info`'s `start_flags`. `PIPOS.CFG` stays, since it holds the wiring. `PIPOS.SET` is not touched. |
+| Restart | Prints `ev=reboot source=rescue`, then restarts the board as `power(0)` does |
+
+- The screen never writes to the card.
+- Only the list knob acts on the rows. The power button, the flashlight, the volume wheel and the mode selector act as they do with no image: a power click turns the screen off or on, and a hold of `power_hold_ms` halts. The spec's [System controls](https://github.com/RobCo-Industries/RobCo-Core/blob/86b1ec35d62729a42d3b0797223030a8cd97fc1b/docs/spec/PIPOS_ABI.md#system-controls) say they work whatever runs.
+- The screen is a loop of the main context that polls as the main loop does. It arms the hang rule as `kernel` and starts the hardware watchdog when it is on, as the main loop does. Each pass moves the progress stamp and the tick kicks the watchdog, so the screen can stay open for an hour and nothing restarts. Start and Start with defaults put the rule to sleep again until `ev=jump`, since a slow boot text is no hang. The hardware watchdog keeps running: the tick kicks it through the rest of the boot.
+- Pip-OS only sets `PIP_START_DEFAULTS`. A ROM must read it itself at start and then read no save file. The suite's ROM, Deitrix, does not read it yet.
+- No serial byte opens the screen: a rescue screen that a cable could open would be a way in.
+
 ## Running the ROM
 
 After the boot text, the kernel runs a ROM that passed the check. It uses RobCo-Core's [`umode.h`](https://github.com/RobCo-Industries/RobCo-Core/blob/86b1ec35d62729a42d3b0797223030a8cd97fc1b/docs/guide/api/umode.md) with the MMU on.
@@ -363,7 +418,7 @@ Limits:
 - every step of at most 100 ms of a kernel wait for its own text or sound, such as a line delay,
 - every line of a `tftdump` reply in test builds, which can take many seconds at 115200 baud.
 
-The rule sleeps during the boot. It wakes at `ev=jump`, or at the main loop when no ROM runs. The tick asks it 100 times a second.
+The rule sleeps during the boot. It wakes at `ev=jump`, at the rescue screen, or at the main loop when no ROM runs. The tick asks it 100 times a second.
 
 - A ROM, or the kernel in its main loop, with no progress for `hang_ms`: the kernel prints `ev=hang what=<rom|kernel> ms=<n>` and restarts the board through the watchdog, as `power(0)` does. No `ev=reboot` line comes first. The next boot starts with `ev=boot`. The line goes to the serial port only, best effort: the tick gives up on it after a fixed number of tries, so a stalled transmit cannot stop the restart. The line can then be cut short or missing.
 - A tape with no progress for `hang_ms`: the tick ends it at once with `umode_request_kill()`, also when it spins with no call. The kernel prints `ev=holo_kill reason=hang pc=<pc>`, and `holo_launch` and `holo_last_status` return `-PIP_ETIMEDOUT`. The ROM goes on and gets the screen back, as after an eject. A tape that still gives no progress `hang_ms` later restarts the board with `ev=hang what=tape`.
@@ -469,11 +524,12 @@ Every marker is one line on the PL011 that starts with `@RC stage=pipos`. The fo
 | `holo_slot_error` | `rc` | A slot card read failed in `holo_enumerate`. `rc` is an `fs_strerror()` name. |
 | `holo_attach_start` | `t_ms` | Test builds only: a stepped attach began, at `tick_ms()`. |
 | `holo_attach` | `rc ms polls steps t0_ms t1_ms pcm0 pos0 pcm1 pos1` | Test builds only, one per attach, at its result. `polls` counts the work passes after the start's pass and `steps` the step calls. `t0_ms` and `t1_ms` are `tick_ms()` at its start and end, within one tick of the audio trace's `t_ms`. `pcm0` and `pcm1` are `audio_busy()` at its start and end. `pos0` and `pos1` are the samples the current PCM play has output then. See [TESTING.md](TESTING.md#holotape-slot). |
-| `reboot` | `source` | `power(0)`, right before the watchdog reset, with no `source`. `source=hold` when the power button is still down at `[input] power_restart_ms`: it follows `halt` and is the last line. |
+| `reboot` | `source` | `power(0)`, right before the watchdog reset, with no `source`. `source=hold` when the power button is still down at `[input] power_restart_ms`: it follows `halt` and is the last line. `source=rescue` for the Restart row of the rescue screen. |
+| `rescue` | `why` | The rescue screen opens. `why=control` when the push of the list knob was held at power-on, `why=rom` when the ROM is missing or damaged. See [Rescue start](#rescue-start). |
 | `hang` | `what ms` | The hang rule restarts the board. `what` is `rom`, `kernel` or `tape`, `ms` the time since the last progress. The last line before the reset. See [The hang rule](#the-hang-rule). |
 | `halt` | none | `power(1)`, right before the halt. After a power hold, at the halt screen. See [A long hold of the power button](#a-long-hold-of-the-power-button). |
 | `error` | `code=umode rc` | `umode_run()` refused the ROM or holotape task |
-| `ready` | `rom` | The kernel is in its main loop. `rom=1` when the ROM passed the check. |
+| `ready` | `rom` | The kernel is in its main loop, or with `rom=0` on the rescue screen. `rom=1` when the ROM passed the check. |
 | `key` | `type src code value` | One input event, also while an image runs. `type` is `key`, `dial`, `switch` or `char`. A `switch` event has the switch index as `code` and its position as `value`. An image never gets it as it is: switch 0 sets the kept mode, and a new mode reaches the image as `PIP_EV_MODE`. `src` is `gpio`, `gpiox`, `serial` or `script`. |
 | `control` | `what=mode value` | The kept mode changed. `value` is the new position, 0 to 4. |
 | `control` | `what=master value` | The volume wheel moved the master, with or without an image. `value` is the master after it, 0 to 100, also at a limit. |
@@ -492,6 +548,7 @@ A boot without a card:
 @RC stage=pipos ev=error code=io path=/PIPBOY/ROM1.ROM
 @RC stage=pipos ev=rom rc=io name=- version=- size=0 crc=0x00000000
 @RC stage=pipos ev=rng rc=0 us=29959 wait_us=175
+@RC stage=pipos ev=rescue why=rom
 @RC stage=pipos ev=ready rom=0
 ```
 

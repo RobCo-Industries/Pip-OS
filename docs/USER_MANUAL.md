@@ -87,6 +87,7 @@ The ROM line says whether `PIPBOY/ROM1.ROM` passed its checks:
 | Line | Meaning |
 |---|---|
 | `LOAD ROM(1): <NAME> <version>` | The ROM is good. It starts after the last line. |
+| `PIP-OS RESCUE START` with `ROM NOT USABLE` | The ROM is missing or damaged. The boot log above it has the `ROM(1) NOT LOADED` line. | See the rows below, then choose Restart |
 | `ROM(1) NOT LOADED: NO SD CARD` | No card, or no volume on it mounts as FAT |
 | `ROM(1) NOT LOADED: NO FILE /PIPBOY/ROM1.ROM` | The file is missing |
 | `ROM(1) NOT LOADED: READ ERROR` | The card failed during the read, or the file is too short |
@@ -106,7 +107,7 @@ The device has seven controls. A ROM or a holotape handles three of them: the li
 | Control | Part | With a ROM or a holotape | With no image running |
 |---|---|---|---|
 | Mode selector | A switch with five positions | Pip-OS keeps the position and tells the image. A new position ends a holotape that still runs a second later. | Pip-OS keeps the position. The ROM reads it when it starts. |
-| List knob | An endless knob with a push | The image gets each turn. A push is a click, a hold of 600 ms, or `[input] long_push_ms`, is a long push. | Nothing. A push held while a ROM starts does nothing for it. |
+| List knob | An endless knob with a push | The image gets each turn. A push is a click, a hold of 600 ms, or `[input] long_push_ms`, is a long push. | Nothing, except on the rescue screen. A push held at power-on opens the rescue screen. A push held while a ROM starts does nothing for it. |
 | Submenu wheel | An endless wheel | The image gets each turn | Nothing. The image reads the position later. |
 | Radio tuner | An endless knob | The image gets each turn | Nothing. The image reads the position later. |
 | Volume wheel | An endless wheel | Each detent moves the master volume by 5, or by `[input] volume_step`, and the image gets the new level | The same, with no event. The new level is not saved to the card. |
@@ -235,6 +236,25 @@ Each sound also has a kind with its own level: radio tunes 30, effects 100, reco
 ## Turning it off
 
 Hold the power button for 3 s, or `[input] power_hold_ms`, and Pip-OS halts. Keep holding it until 10 s, or `[input] power_restart_ms`, and the device restarts instead. A ROM can halt the system too. The screen then turns on and shows `PIP-OS HALTED. SAFE TO POWER OFF.` Avoid pulling the power while a ROM writes a save.
+
+## The rescue screen
+
+The rescue screen helps when the Pip-Boy starts but the ROM cannot be used: a ROM file that is missing or damaged, or a save or a stored volume level that makes the ROM fail.
+
+- To open it, hold down the push of the list knob, power on, and keep the push down for about two seconds, until the screen shows `PIP-OS RESCUE START`.
+- With no ROM, or a damaged one, the screen opens by itself.
+
+It says why it opened, whether the ROM file is there and valid with its version, and whether `PIPOS.CFG` and the stored levels were read. Let go of the push, turn the list knob to move the mark `>`, and push to choose:
+
+| Row | What it does |
+|---|---|
+| Start | Starts the ROM as usual |
+| Start with defaults | Starts the ROM with the volume levels of `PIPOS.CFG`, not the stored ones, and asks the ROM to start from its own defaults instead of its saves. Nothing is deleted. The ROM's next save replaces the old one. |
+| Restart | Restarts the device |
+
+With no valid ROM only Restart shows: copy a good `PIPBOY/ROM1.ROM` to the card, then restart. The screen writes nothing to the card. The power button, the flashlight and the volume wheel work as always.
+
+A ROM must support "Start with defaults" itself. The suite's ROM does not yet, so for it this row only resets the volume levels for one run.
 
 ## Troubleshooting
 
