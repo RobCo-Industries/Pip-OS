@@ -18,7 +18,8 @@ import time
 from harness.pigpio import PiGpio
 
 from pipos_helpers import (TIMEOUT, booted, config, corrupt, dump, make_card, make_rom,
-                           no_exception, one, pipos_markers, rom_one, script, wait_markers)
+                           no_exception, one, pipos_markers, power, rom_one, screenshot, script,
+                           wait_markers)
 
 ROM = "PIPBOY/ROM1.ROM"
 CFG = "PIPBOY/PIPOS.CFG"
@@ -108,6 +109,35 @@ def test_push_held_opens_the_screen(board, kernel_image, test_rom, tmp_path, nee
         script(vm, "key dial_push 1")
         time.sleep(0.3)
         assert "reboot" not in evs(vm) and "load" not in evs(vm), vm.serial
+        no_exception(vm)
+
+
+BLACK = [(640 * 480, (0, 0, 0))]
+
+
+def wait_black(vm, tmp_path, black):
+    deadline = time.monotonic() + TIMEOUT
+    while (screenshot(vm, tmp_path).getcolors() == BLACK) != black:
+        assert time.monotonic() < deadline, ("black" if black else "lit", dump(vm))
+        time.sleep(0.05)
+
+
+def test_screen_off_hides_a_redraw(board, kernel_image, test_rom, tmp_path, need_mtools):
+    """A turn with the screen off moves the mark but draws nothing until it is on."""
+    sd = card(tmp_path, test_rom("start_flags"))
+    with held(kernel_image, board, sd) as vm:
+        wait_rescue(vm)
+        wait_rows(vm, [(i == 0, r) for i, r in enumerate(ROWS)])
+        wait_black(vm, tmp_path, False)
+        power(vm)
+        wait_black(vm, tmp_path, True)
+        script(vm, "dial 1")
+        wait_markers(vm, "key", type="dial", value="1")
+        time.sleep(0.3)
+        assert screenshot(vm, tmp_path).getcolors() == BLACK, dump(vm)
+        power(vm)
+        wait_black(vm, tmp_path, False)
+        wait_rows(vm, [(i == 1, r) for i, r in enumerate(ROWS)])
         no_exception(vm)
 
 

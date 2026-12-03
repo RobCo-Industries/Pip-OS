@@ -583,6 +583,11 @@ static int rescue_check(void)
                              gpio_read(PIPOS_PIN_LIST_PUSH) == 0);
 }
 
+/*
+ * Writes the text to the console and the panel's buffer. With the screen
+ * off or in the light, it stays hidden as pipos_screen_ready() keeps it:
+ * the next change to on shows the current text.
+ */
 static void rescue_draw(void)
 {
     static char text[PIPOS_RESCUE_LINES][PIPOS_RESCUE_COLS + 1];
@@ -596,7 +601,12 @@ static void rescue_draw(void)
         console_putc('\n');
         lines[i] = text[i];
     }
-    pipos_display_text(lines, n);
+    if (pipos_gfx_screen() == PIP_SCREEN_ON) {
+        pipos_display_text(lines, n);
+    } else {
+        pipos_display_set_text(lines, n);
+        pipos_gfx_cover();
+    }
 }
 
 static pipos_rescue_t rescue;
