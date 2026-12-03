@@ -144,6 +144,8 @@ static int wrap_read(blk_dev_t *dev, uint64_t lba, uint32_t count, void *buf)
     blk_dev_t *inner = ((struct wrap *)dev)->inner;
     int rc = inner->read(inner, lba, count, buf);
 
+    pipos_hang_mark(); /* a long load is progress, block call by block call */
+
     count_io(count);
     pipos_dsound_poll();
     return rc;
@@ -153,6 +155,8 @@ static int wrap_write(blk_dev_t *dev, uint64_t lba, uint32_t count, const void *
 {
     blk_dev_t *inner = ((struct wrap *)dev)->inner;
     int rc = inner->write(inner, lba, count, buf);
+
+    pipos_hang_mark(); /* a long load is progress, block call by block call */
 
     count_io(count);
     pipos_dsound_poll();
