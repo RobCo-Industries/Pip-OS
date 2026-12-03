@@ -18,6 +18,7 @@
 #include <robco/irq.h>
 #include <robco/klibc.h>
 #include <robco/mmu.h>
+#include <robco/power.h>
 #include <robco/rimg.h>
 #include <robco/rng.h>
 #include <robco/rtc.h>
@@ -545,6 +546,8 @@ void robco_main(void)
              (unsigned)b->midr, b->soc_name, (unsigned)b->periph_base,
              (unsigned)b->board_rev, (unsigned)b->mem_size,
              mode_name(robco_boot_args()->entry_mode));
+    /* The raw PM_RSTS. Its meaning per value is not specified yet. */
+    k_printf("@RC stage=" PIPOS_STAGE " ev=reset rsts=0x%08x\n", (unsigned)power_reset_status());
     /* The generator warms up during the rest of the boot. */
     rng_init();
     rng_start = timer_now_us();
@@ -567,7 +570,7 @@ void robco_main(void)
     pipos_slot_start(settings.holo_slot);
     pipos_sys_init();
     pipos_input_settings(&settings);
-    pipos_hang_start(settings.hang_ms);
+    pipos_hang_start(settings.hang_ms, settings.hw_watchdog);
 
     rom = boot_screen(card, &res);
     pipos_screen_end(rom);

@@ -40,7 +40,7 @@ beep = yes
 | `input` | `volume_step` | 1 to 25 | `5` | The change of the master for one detent of the volume wheel. See [API.md](API.md#the-volume-wheel). |
 | `input` | `power_restart_ms` | 0, or above `power_hold_ms` up to 30000 | `10000` | The time from the first press of the power button to a restart after its halt. A button released before it leaves the device halted. It is checked against the `power_hold_ms` in use, in either order of the two lines. A value at or below it is a `badvalue` and `10000` comes back. When `10000` is not above `power_hold_ms` either, the value is 0. |
 | `watchdog` | `hang_ms` | 0, or 5000 to 60000 | `10000` | The time with no progress before the kernel ends a tape or restarts the board. 0 turns it off. See [The hang rule](#the-hang-rule). |
-| `watchdog` | `hardware` | `on`, `off`, any case | `off` | Read and checked only: nothing uses it yet. |
+| `watchdog` | `hardware` | `on`, `off`, any case | `off` | `on` starts the chip's watchdog at the end of the boot. The tick kicks it and a halt stops it. In QEMU it gives a restart loop. See [The hardware watchdog](BOOT.md#the-hardware-watchdog). |
 
 Numbers are unsigned decimal. A `+` sign is accepted.
 
@@ -57,7 +57,7 @@ With `hang_ms` above 0, a ROM or the kernel that makes no progress for that long
 hang_ms = 0
 ```
 
-`[watchdog] hardware` is still read and checked only.
+`[watchdog] hardware` is `off` by default. With `on`, the chip's watchdog restarts the device about 16 s after the timer tick stops, after a panic for one. QEMU restarts at once when the watchdog starts and never counts, so a card with `hardware = on` loops through restarts in QEMU. Turn it on for a board only. See [BOOT.md](BOOT.md#the-hardware-watchdog).
 
 ## Sound levels
 

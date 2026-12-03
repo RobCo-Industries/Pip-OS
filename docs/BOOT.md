@@ -8,7 +8,7 @@ The firmware loads `PIPOS.IMG` at `0x8000` and enters it. RobCo-Core's start-up 
 
 | Step | What runs | Marker |
 |---|---|---|
-| 1 | PL011 UART at 115200 baud, then the start of the hardware random generator. It warms up during the rest of the boot. | `ev=boot` |
+| 1 | PL011 UART at 115200 baud, then the start of the hardware random generator. It warms up during the rest of the boot. Right after `ev=boot` comes `ev=reset rsts=<hex>`: the raw reset status of the chip, PM_RSTS, from `power_reset_status()`. Every boot prints it. The kernel gives the value no meaning, since the spec does not yet. | `ev=boot`, `ev=reset` |
 | 2 | MMU and caches on, identity map | `ev=mmu` |
 | 3 | Framebuffer at 640x480x32, screen console in green | none |
 | 4 | Heap from the end of the image to `0x003FFFFF` | `ev=heap` |
@@ -369,6 +369,19 @@ The rule sleeps during the boot. It wakes at `ev=jump`, or at the main loop when
 - A tape with no progress for `hang_ms`: the tick ends it at once with `umode_request_kill()`, also when it spins with no call. The kernel prints `ev=holo_kill reason=hang pc=<pc>`, and `holo_launch` and `holo_last_status` return `-PIP_ETIMEDOUT`. The ROM goes on and gets the screen back, as after an eject. A tape that still gives no progress `hang_ms` later restarts the board with `ev=hang what=tape`.
 
 `hang_ms = 0` turns the rule off. A ROM or a tape can then run with no call for ever.
+
+### The hardware watchdog
+
+`[watchdog] hardware = on` starts the chip's own watchdog, the PM watchdog, at 15999 ms. It is off by default.
+
+- It starts once the boot ends, at the moment the hang rule wakes: at `ev=jump`, or at the main loop when no ROM runs. The boot itself is never reset by it.
+- The timer tick kicks it, from the same tick callback as the hang rule. It kicks also with `hang_ms = 0`. So it restarts the device only when the tick itself stops, not when a ROM hangs with the tick alive.
+- Every halt stops it before the halt screen: the `power` call and the hold of the power button. A device that waits for the release of the button is not reset 16 s later.
+- A panic leaves it running. The panic masks interrupts, so the kicks stop and the device restarts about 16 s after the panic screen.
+- A restart by the hang rule, by the long hold or by `power(0)` goes through `power_reboot()` as before. It masks interrupts and writes a short timeout over the running watchdog, so it still restarts at once.
+- The watchdog prints no line, except when its start fails: `ev=wdog result=off timeout_ms=15999`. The kernel then goes on with no watchdog.
+
+It is off by default because QEMU cannot run it: QEMU restarts the machine at the moment the watchdog starts and never counts. With `hardware = on` in QEMU the device boots, restarts at the end of the boot, and does it again for ever.
 - On the ARM1176 boards in QEMU, `raspi0` and `raspi1ap`, a jump into kernel memory does not fault. The ROM runs the kernel code in USR mode until its first privileged instruction, which faults as `undef`. Data accesses to kernel memory do fault. QEMU 10.1 does not check execute permission on ARMv6 CPUs. Real hardware is not verified yet. The `jmpkern` test asserts this `undef` outcome on these boards.
 
 
