@@ -378,6 +378,6 @@ The holotape slot is a second place for tapes: the root folder of the card in th
 
 ## Limits
 
-- An image can run forever. The kernel sets no time limit.
+- An image that makes no system call for `[watchdog] hang_ms`, 10000 ms by default, ends. A ROM restarts the board with `ev=hang`. A tape ends with `ev=holo_kill reason=hang`, and `holo_launch` and `holo_last_status` return `-PIP_ETIMEDOUT`. With `hang_ms = 0` an image can run for ever. See [BOOT.md](BOOT.md#the-hang-rule).
 - The kernel runs its main-loop work, such as script commands, only inside `sleep_ms`, the input calls, `file_read` and `holo_enumerate`. An image that calls none of them blocks the maintenance commands. See [BOOT.md](BOOT.md#running-the-rom).
 - The automated tests run in QEMU. On a Pi Zero W 1.1, Pip-OS `2d10c2c` ran a ROM and one holotape with serial keys as input, see [Hardware results](TESTING.md#hardware-results).

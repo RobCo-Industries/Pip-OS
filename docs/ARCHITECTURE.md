@@ -110,6 +110,7 @@ How an image ends:
 | Fault | `ev=rom_kill reason=<...> pc=...` and the line `ROM(1) <FAULT> AT 0x<pc>` on screen | `ev=holo_kill ...`, nothing on screen, `holo_launch` returns `-PIP_EFAULT` |
 | `kill` script command | `ev=rom_kill reason=killed code=1` | `ev=holo_kill reason=killed`, `holo_launch` returns `-PIP_EFAULT` |
 | Mode selector time passed | Never | `ev=holo_kill reason=mode pc=...`, `holo_launch` returns `-PIP_ECANCELED` |
+| No progress for `hang_ms` | `ev=hang what=rom ms=...`, then a restart | `ev=holo_kill reason=hang pc=...`, `holo_launch` returns `-PIP_ETIMEDOUT` |
 | `umode_run()` refused | `ev=error code=umode rc=<n>` | the same marker, `holo_launch` returns `-PIP_ENOEXEC` |
 
 `pipos_image_report_kill()` in `rom.c` prints the kill markers. The fault names come from `pipos_fault_reason()` and `pipos_fault_line()` in `sysabi.c`. After the ROM ends, the kernel enters the main loop. It does not load the ROM again.
@@ -391,7 +392,7 @@ To test a new call:
 
 - One board, a Pi Zero W 1.1, ran Pip-OS `2d10c2c` with serial keys as input. The controls, the screen, sound and the clock chip are not validated on a real board. See [Checks still open](HARDWARE_VALIDATION.md#checks-still-open).
 - QEMU 10.1 does not check execute permission for user code on the ARM1176 boards. A ROM that jumps into kernel memory runs kernel code in USR mode until a privileged instruction faults as `undef`.
-- No CPU-time limit. A ROM that never makes a blocking call keeps the main loop from running, so no script command works, `kill` included. `test_scripts_stop_while_rom_spins` in `tests/test_rom.py` asserts this.
+- A ROM that never makes a blocking call keeps the main loop from running, so no script command works, `kill` included. `test_scripts_stop_while_rom_spins` in `tests/test_rom.py` asserts this. The hang rule restarts the board after `hang_ms` with no system call, see [BOOT.md](BOOT.md#the-hang-rule).
 - A ROM runs once per boot. After it ends, the kernel stays in its main loop.
 - One ROM file, `/PIPBOY/ROM1.ROM`. One holotape at a time, launched only by the ROM.
 - The SPI panel is not validated on hardware. QEMU has no panel model, so the tests check the bytes sent, not a picture on glass.

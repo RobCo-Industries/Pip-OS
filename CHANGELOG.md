@@ -6,8 +6,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Hang recovery. With `[watchdog] hang_ms`, 10000 ms by default, a ROM or the main loop that makes no progress for that long restarts the board, with `ev=hang what=<rom|kernel|tape> ms=<n>` as the last line and no `ev=reboot`. A tape ends instead, also one that spins with no call: `ev=holo_kill reason=hang`, and `holo_launch` and `holo_last_status` return `-PIP_ETIMEDOUT`. Progress is a system call entry or return, a control poll, a main-loop pass or a card block call. The boot is not judged. `hang_ms = 0` turns it off. See `docs/BOOT.md` and `tests/test_hang.py`.
+
 ### Changed
-- `PIPOS.CFG` gains `[input] power_restart_ms`, `[watchdog] hang_ms` and `[watchdog] hardware`. The kernel reads, checks and prints them at the end of the `ev=config` summary, and nothing acts on them yet. See `docs/CONFIG.md`.
+- `PIPOS.CFG` gains `[input] power_restart_ms`, `[watchdog] hang_ms` and `[watchdog] hardware`. The kernel reads, checks and prints them at the end of the `ev=config` summary. `hang_ms` drives the hang rule. Nothing acts on `power_restart_ms` and `hardware` yet. See `docs/CONFIG.md`.
 - The `pipos` package follows RobCo-Core's `docs/spec/SDK_PACKAGE.md`. It holds `LICENSES/LicenseRef-FatFs.txt` and `LICENSES/LicenseRef-Fixedsys-Excelsior.txt`, byte for byte from RobCo-Core's `third_party/`, beside `LICENSES/MIT.txt`, and its `licences` list adds `MIT AND LicenseRef-FatFs AND LicenseRef-Fixedsys-Excelsior` for `boot/PIPOS.IMG` and `boot/pipos.elf`. `tools/sdk_package.py check` now runs RobCo-Core's `tools/sdk_check.py`, with the same options and exit codes. Its own copy of the rules is gone, with `tests/tools/test_sdk_package_templates.py`. `make sdk-package` writes `build/pipos-1.0.0.zip`, for ABI 1.0. See `docs/SDK_PACKAGE.md`.
 - RobCo-Core moves to `8cb002c`. It brings the package checker `tools/sdk_check.py` and its tests, the licences of `pipos`, and a `holotape-c` template for ABI 1.0 that ends on a click or a long push of the list knob.
 - The sample images are version 0.1.0: `VERSION := 0.1.0` in the examples hello, runner and tape and in the conformance ROM and tape. They were 1.0.0. The boot screen shows `LOAD ROM(1): HELLO 0.1.0` for the example ROM.

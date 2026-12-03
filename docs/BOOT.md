@@ -341,6 +341,7 @@ The ROM can touch two regions, both read-write: its slot, `0x00400000` to `0x007
 | `exit(n)` or return `n` | `ev=rom_exit status=<s>`, where `<s>` is the low 8 bits of `n` | nothing new |
 | Fault | `ev=rom_kill reason=<undef\|prefetch_abort\|data_abort> pc=0x<pc>`, plus `dfar dfsr` or `ifar ifsr` for aborts | `ROM(1) <fault> AT 0x<pc>` |
 | `umode_run()` refused the task | `ev=error code=umode rc=<n>` | nothing new |
+| No progress for `hang_ms` | `ev=hang what=rom ms=<n>` as the last line, then a restart | the boot screen of the next boot |
 
 In every case the console holds the boot text again. After a scroll the kernel writes it back, see [The quiet second and the scroll](#the-quiet-second-and-the-scroll).
 
@@ -350,6 +351,22 @@ Limits:
 
 - While the ROM runs, the kernel does its main-loop work, such as script commands and input, only inside `sleep_ms`, the input calls, `file_read` and `holo_enumerate`. A ROM that calls none of them blocks every maintenance command, `kill` included.
 - A ROM that never ends never reaches the main loop, so `ev=ready` does not appear.
+
+### The hang rule
+
+`[watchdog] hang_ms` of `PIPOS.CFG`, 10000 ms by default, sets how long the kernel waits for progress. See [CONFIG.md](CONFIG.md#the-hang-rule). The kernel keeps one stamp, the time of the last progress. These move it:
+
+- the entry and the return of every system call of the ROM or of a tape,
+- every `pipos_poll()`, the control work inside the blocking calls,
+- every pass of the main loop,
+- every block call of the boot card and of the slot card, so a long load inside one call counts as progress.
+
+The rule sleeps during the boot. It wakes at `ev=jump`, or at the main loop when no ROM runs. The tick asks it 100 times a second.
+
+- A ROM, or the kernel in its main loop, with no progress for `hang_ms`: the kernel prints `ev=hang what=<rom|kernel> ms=<n>` and restarts the board through the watchdog, as `power(0)` does. No `ev=reboot` line comes first. The next boot starts with `ev=boot`.
+- A tape with no progress for `hang_ms`: the tick ends it at once with `umode_request_kill()`, also when it spins with no call. The kernel prints `ev=holo_kill reason=hang pc=<pc>`, and `holo_launch` and `holo_last_status` return `-PIP_ETIMEDOUT`. The ROM goes on and gets the screen back, as after an eject. A tape that still gives no progress `hang_ms` later restarts the board with `ev=hang what=tape`.
+
+`hang_ms = 0` turns the rule off. A ROM or a tape can then run with no call for ever.
 - On the ARM1176 boards in QEMU, `raspi0` and `raspi1ap`, a jump into kernel memory does not fault. The ROM runs the kernel code in USR mode until its first privileged instruction, which faults as `undef`. Data accesses to kernel memory do fault. QEMU 10.1 does not check execute permission on ARMv6 CPUs. Real hardware is not verified yet. The `jmpkern` test asserts this `undef` outcome on these boards.
 
 ## Main loop
@@ -417,7 +434,7 @@ Every marker is one line on the PL011 that starts with `@RC stage=pipos`. The fo
 | `rom_kill` | `reason pc` and `dfar dfsr` or `ifar ifsr`, or `reason=killed code pc` | The ROM faulted, or the `kill` command ended it |
 | `holo_start` | `name` | The kernel enters a holotape |
 | `holo_exit` | `status` | The holotape called `exit` or returned. `status` is 0 to 255. |
-| `holo_kill` | As `rom_kill`, or `reason=eject pc`, or `reason=mode pc` | The holotape faulted, the `kill` command ended it, its slot card left, or the mode selector ended it. For `eject` and `mode`, `pc` is the tape's program counter at the system call where Pip-OS ended it, as `0x` and 8 hex digits like a fault's. Not shown on the screen. |
+| `holo_kill` | As `rom_kill`, or `reason=eject pc`, `reason=mode pc` or `reason=hang pc` | The holotape faulted, the `kill` command ended it, its slot card left, the mode selector ended it, or the hang rule ended it. For `eject` and `mode`, `pc` is the tape's program counter at the system call where Pip-OS ended it, for `hang` where the tick found it, as `0x` and 8 hex digits like a fault's. Not shown on the screen. |
 | `holo_error` | `code name` | The holotape failed to load. `code` is a `rimg` error name. |
 | `holo_slot` | `backend rc` | `[holotape] slot = on` only: the slot backend at boot. `backend` is `holo`, or `ram` in a test build. |
 | `holo_slot` | `state bits` | One slot change: the new state and the `PIP_HOLO_EV_*` bits it set. `bits` can hold 8 beside 1 or 4: the report of a card that was in at boot. |
@@ -426,6 +443,7 @@ Every marker is one line on the PL011 that starts with `@RC stage=pipos`. The fo
 | `holo_attach_start` | `t_ms` | Test builds only: a stepped attach began, at `tick_ms()`. |
 | `holo_attach` | `rc ms polls steps t0_ms t1_ms pcm0 pos0 pcm1 pos1` | Test builds only, one per attach, at its result. `polls` counts the work passes after the start's pass and `steps` the step calls. `t0_ms` and `t1_ms` are `tick_ms()` at its start and end, within one tick of the audio trace's `t_ms`. `pcm0` and `pcm1` are `audio_busy()` at its start and end. `pos0` and `pos1` are the samples the current PCM play has output then. See [TESTING.md](TESTING.md#holotape-slot). |
 | `reboot` | none | `power(0)`, right before the watchdog reset |
+| `hang` | `what ms` | The hang rule restarts the board. `what` is `rom`, `kernel` or `tape`, `ms` the time since the last progress. The last line before the reset. See [The hang rule](#the-hang-rule). |
 | `halt` | none | `power(1)`, right before the halt |
 | `error` | `code=umode rc` | `umode_run()` refused the ROM or holotape task |
 | `ready` | `rom` | The kernel is in its main loop. `rom=1` when the ROM passed the check. |

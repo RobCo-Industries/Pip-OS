@@ -39,7 +39,7 @@ beep = yes
 | `input` | `power_hold_ms` | 0, or 1000 to 10000 | `3000` | The time the power button stays down before Pip-OS halts, in milliseconds. 0 means the button never halts. Pip-OS uses it for the power button on the control expander, the script channel and the serial console: a press held this long halts, and a shorter one is a click at its release. With 0 every press is a click at its release, however long it lasted, and the key `P` is a click at once. See [API.md](API.md#system-controls). |
 | `input` | `volume_step` | 1 to 25 | `5` | The change of the master for one detent of the volume wheel. See [API.md](API.md#the-volume-wheel). |
 | `input` | `power_restart_ms` | 0, or above `power_hold_ms` up to 30000 | `10000` | Read and checked only: nothing uses it yet. It is checked against the `power_hold_ms` in use, in either order of the two lines. A value at or below it is a `badvalue` and `10000` comes back. When `10000` is not above `power_hold_ms` either, the value is 0. |
-| `watchdog` | `hang_ms` | 0, or 5000 to 60000 | `10000` | Read and checked only: nothing uses it yet. |
+| `watchdog` | `hang_ms` | 0, or 5000 to 60000 | `10000` | The time with no progress before the kernel ends a tape or restarts the board. 0 turns it off. See [The hang rule](#the-hang-rule). |
 | `watchdog` | `hardware` | `on`, `off`, any case | `off` | Read and checked only: nothing uses it yet. |
 
 Numbers are unsigned decimal. A `+` sign is accepted.
@@ -47,6 +47,17 @@ Numbers are unsigned decimal. A `+` sign is accepted.
 For a real device we suggest `char_delay_ms = 20`, `line_delay_ms = 200` and `system_sound = yes`. The boot text then takes about 10 seconds. Every character costs `char_delay_ms`, spaces included, and each line but the first waits `line_delay_ms`. The standard boot text has 15 lines and about 363 characters, so 7.3 s of characters and 2.8 s between lines. Typing makes no sound of its own and waits for none. With the system sound on, each typed line adds disk clicks.
 
 `char_delay_ms` and `system_sound` are off by default, so a card without them boots as before. The `ev=config` summary keeps the field name `key_click=` and prints the resolved value of `system_sound` there.
+
+## The hang rule
+
+With `hang_ms` above 0, a ROM or the kernel that makes no progress for that long restarts the board, and a tape ends with `-PIP_ETIMEDOUT`. Progress is a system call, a control poll, a main-loop pass or a card block. The boot is not judged. See [BOOT.md](BOOT.md#the-hang-rule). The default is 10000 ms. To turn it off:
+
+```ini
+[watchdog]
+hang_ms = 0
+```
+
+`[input] power_restart_ms` and `[watchdog] hardware` are still read and checked only.
 
 ## Sound levels
 
