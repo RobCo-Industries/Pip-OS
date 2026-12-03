@@ -50,6 +50,7 @@ PURE_SRCS  := \
               kernel/controls.c \
               kernel/dsound_rules.c \
               kernel/gfx_draw.c \
+              kernel/hang.c \
               kernel/holo_rules.c \
               kernel/input_events.c \
               kernel/keyclick.c \
