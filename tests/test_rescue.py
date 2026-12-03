@@ -223,3 +223,50 @@ def test_start_with_defaults(board, kernel_image, test_rom, tmp_path, need_mtool
     assert order == ["holo", "load", "rom", "rng", "jump", "rom_exit", "ready"], vm.serial
     # The stored levels file is not touched, nor anything else on the card.
     assert sd.read_bytes() == before
+
+
+def bad_rom_boot(vm, why_line):
+    """The lines of today, then the screen with Restart only, then Restart."""
+    seen = evs(vm)
+    order = [ev for ev in seen if ev in ("error", "rom", "rescue", "ready")]
+    assert order == ["error", "rom", "rescue", "ready"], vm.serial
+    assert one(vm, "rescue")["why"] == "rom", vm.serial
+    assert one(vm, "ready")["rom"] == "0", vm.serial
+    wait_rows(vm, [(True, "RESTART")])
+    screen = [line.rstrip() for line in dump(vm)]
+    assert "OPENED BY: ROM NOT USABLE" in screen, screen
+    assert why_line in screen, screen
+    script(vm, "key dial_push")
+    vm.wait_for("ev=reboot source=rescue", timeout=TIMEOUT, line=True)
+    wait_markers(vm, "boot", count=2)
+
+
+def test_no_rom_opens_the_screen(board, kernel_image, tmp_path, need_mtools):
+    sd = card(tmp_path, None)
+    before = sd.read_bytes()
+    with booted(kernel_image, board, sd=sd) as vm:
+        bad_rom_boot(vm, "ROM(1): MISSING")
+        no_exception(vm)
+    assert sd.read_bytes() == before
+
+
+def test_damaged_rom_opens_the_screen(board, kernel_image, tmp_path, need_mtools):
+    sd = card(tmp_path, corrupt(make_rom()))
+    before = sd.read_bytes()
+    with booted(kernel_image, board, sd=sd) as vm:
+        bad_rom_boot(vm, "ROM(1): PRESENT, NOT VALID")
+        no_exception(vm)
+    assert sd.read_bytes() == before
+
+
+def test_held_push_and_bad_rom_open_with_rom(board, kernel_image, tmp_path, need_mtools):
+    sd = card(tmp_path, corrupt(make_rom()))
+    with held(kernel_image, board, sd) as vm:
+        vm.wait_for("ev=ready", timeout=TIMEOUT, line=True)
+        assert one(vm, "rescue")["why"] == "rom", vm.serial
+        wait_rows(vm, [(True, "RESTART")])
+        # The push from power-on chooses nothing until it was released once.
+        script(vm, "key dial_push 1")
+        time.sleep(0.3)
+        assert "reboot" not in evs(vm), vm.serial
+        no_exception(vm)

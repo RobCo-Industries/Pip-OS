@@ -599,6 +599,20 @@ static void rescue_draw(void)
     pipos_display_text(lines, n);
 }
 
+static pipos_rescue_t rescue;
+
+/* Draws the screen. rescue_loop() then runs it. */
+static void rescue_show(unsigned why, int rom_ok, const pipos_rescue_info_t *info)
+{
+    pipos_rescue_open(&rescue, why, rom_ok,
+                      why == PIPOS_RESCUE_WHY_CONTROL || input_key_down(INPUT_KEY_DIAL_PUSH));
+    rescue_cur = &rescue;
+    rescue_info = info;
+    rescue_act = PIPOS_RESCUE_ACT_NONE;
+    pipos_screen_typing(0);
+    rescue_draw();
+}
+
 /*
  * The rescue screen: a loop of the main context that polls as the main
  * loop does, so the hang rule sees progress for as long as it shows. It
@@ -606,18 +620,10 @@ static void rescue_draw(void)
  * The power button, the flashlight, the volume wheel and the selector act
  * as with no image. Returns the action of the chosen row.
  */
-static unsigned rescue_screen(unsigned why, int rom_ok, const pipos_rescue_info_t *info)
+static unsigned rescue_loop(void)
 {
-    pipos_rescue_t r;
     input_event_t ev;
 
-    pipos_rescue_open(&r, why, rom_ok,
-                      why == PIPOS_RESCUE_WHY_CONTROL || input_key_down(INPUT_KEY_DIAL_PUSH));
-    rescue_cur = &r;
-    rescue_info = info;
-    rescue_act = PIPOS_RESCUE_ACT_NONE;
-    pipos_screen_typing(0);
-    rescue_draw();
     pipos_hang_watch(PIPOS_HANG_RUN_KERNEL);
     while (rescue_act == PIPOS_RESCUE_ACT_NONE) {
         pipos_hang_mark();
@@ -709,7 +715,8 @@ void robco_main(void)
         if (rom_rc == RIMG_OK) {
             k_printf("@RC stage=" PIPOS_STAGE " ev=rescue why=control\n");
             rescue_info_fill(&info, card, rom_rc, &res, name, sizeof(name));
-            act = rescue_screen(PIPOS_RESCUE_WHY_CONTROL, 1, &info);
+            rescue_show(PIPOS_RESCUE_WHY_CONTROL, 1, &info);
+            act = rescue_loop();
             if (act == PIPOS_RESCUE_ACT_RESTART) {
                 rescue_restart();
             }
@@ -743,12 +750,13 @@ void robco_main(void)
         /* A missing or damaged ROM: the screen opens by itself, Restart only. */
         k_printf("@RC stage=" PIPOS_STAGE " ev=rescue why=rom\n");
         rescue_info_fill(&info, card, rom_rc, &res, name, sizeof(name));
+        rescue_show(PIPOS_RESCUE_WHY_ROM, 0, &info);
     }
     ready_flag = 1;
     pipos_dsound_poll();
     k_printf("@RC stage=" PIPOS_STAGE " ev=ready rom=%d\n", rom);
     if (!rom) {
-        (void)rescue_screen(PIPOS_RESCUE_WHY_ROM, 0, &info);
+        (void)rescue_loop();
         rescue_restart();
     }
     main_loop();
