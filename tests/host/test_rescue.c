@@ -146,9 +146,9 @@ TEST(push_down_from_power_on_chooses_nothing)
 
     pipos_rescue_open(&r, PIPOS_RESCUE_WHY_CONTROL, 1, 1);
     /* A press while it is still down, such as a second source, does nothing. */
-    CHECK_EQ(pipos_rescue_push(&r, 1), PIPOS_RESCUE_ACT_NONE);
-    CHECK_EQ(pipos_rescue_push(&r, 0), PIPOS_RESCUE_ACT_NONE);
-    CHECK_EQ(pipos_rescue_push(&r, 1), PIPOS_RESCUE_ACT_START);
+    CHECK_EQ(pipos_rescue_push(&r, 1, 1), PIPOS_RESCUE_ACT_NONE);
+    CHECK_EQ(pipos_rescue_push(&r, 1, 0), PIPOS_RESCUE_ACT_NONE);
+    CHECK_EQ(pipos_rescue_push(&r, 1, 1), PIPOS_RESCUE_ACT_START);
 }
 
 TEST(push_up_at_open_chooses_at_once)
@@ -156,7 +156,7 @@ TEST(push_up_at_open_chooses_at_once)
     pipos_rescue_t r;
 
     pipos_rescue_open(&r, PIPOS_RESCUE_WHY_ROM, 0, 0);
-    CHECK_EQ(pipos_rescue_push(&r, 1), PIPOS_RESCUE_ACT_RESTART);
+    CHECK_EQ(pipos_rescue_push(&r, 1, 1), PIPOS_RESCUE_ACT_RESTART);
 }
 
 TEST(release_chooses_nothing)
@@ -164,7 +164,21 @@ TEST(release_chooses_nothing)
     pipos_rescue_t r;
 
     pipos_rescue_open(&r, PIPOS_RESCUE_WHY_CONTROL, 1, 0);
-    CHECK_EQ(pipos_rescue_push(&r, 0), PIPOS_RESCUE_ACT_NONE);
+    CHECK_EQ(pipos_rescue_push(&r, 1, 0), PIPOS_RESCUE_ACT_NONE);
+}
+
+TEST(a_script_release_does_not_arm_the_rows)
+{
+    pipos_rescue_t r;
+
+    /* Held at the check: only a release on the pin arms the rows. */
+    pipos_rescue_open(&r, PIPOS_RESCUE_WHY_CONTROL, 1, 1);
+    CHECK_EQ(pipos_rescue_push(&r, 0, 0), PIPOS_RESCUE_ACT_NONE);
+    CHECK_EQ(pipos_rescue_push(&r, 0, 1), PIPOS_RESCUE_ACT_NONE);
+    CHECK_EQ(r.armed, 0);
+    CHECK_EQ(pipos_rescue_push(&r, 1, 0), PIPOS_RESCUE_ACT_NONE);
+    /* Once armed, a press of either source chooses. */
+    CHECK_EQ(pipos_rescue_push(&r, 0, 1), PIPOS_RESCUE_ACT_START);
 }
 
 TEST(each_row_action)
@@ -176,9 +190,9 @@ TEST(each_row_action)
 
     for (i = 0; i < 3; i++) {
         pipos_rescue_open(&r, PIPOS_RESCUE_WHY_CONTROL, 1, 1);
-        pipos_rescue_push(&r, 0);
+        pipos_rescue_push(&r, 1, 0);
         pipos_rescue_turn(&r, (int32_t)i);
-        CHECK_EQ(pipos_rescue_push(&r, 1), want[i]);
+        CHECK_EQ(pipos_rescue_push(&r, 1, 1), want[i]);
         CHECK_EQ(pipos_rescue_action(r.rows[i]), want[i]);
     }
     CHECK_EQ(pipos_rescue_action(99), PIPOS_RESCUE_ACT_NONE);

@@ -429,7 +429,8 @@ static void rescue_event(const input_event_t *ev)
         pipos_rescue_turn(rescue_cur, ev->value);
     } else if (ev->type == INPUT_EV_KEY && ev->code == INPUT_KEY_DIAL_PUSH &&
                (ev->value == INPUT_PRESS || ev->value == INPUT_RELEASE)) {
-        rescue_act = pipos_rescue_push(rescue_cur, ev->value);
+        rescue_act = pipos_rescue_push(rescue_cur, ev->source == INPUT_SRC_GPIO,
+                                       ev->value);
     }
     if (rescue_act == PIPOS_RESCUE_ACT_NONE &&
         (sel != rescue_cur->sel || armed != rescue_cur->armed)) {

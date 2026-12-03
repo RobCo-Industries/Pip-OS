@@ -66,10 +66,12 @@ void pipos_rescue_turn(pipos_rescue_t *r, int32_t detents)
     }
 }
 
-unsigned pipos_rescue_push(pipos_rescue_t *r, int32_t value)
+unsigned pipos_rescue_push(pipos_rescue_t *r, int native, int32_t value)
 {
     if (value == 0) {
-        r->armed = 1;
+        if (native) {
+            r->armed = 1;
+        }
         return PIPOS_RESCUE_ACT_NONE;
     }
     if (!r->armed) {

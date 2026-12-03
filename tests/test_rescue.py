@@ -204,6 +204,26 @@ def test_script_key_before_the_check_is_not_a_release(board, kernel_image, test_
         no_exception(vm)
 
 
+def test_script_release_does_not_arm_the_rows(board, kernel_image, test_rom, tmp_path,
+                                              need_mtools):
+    """With the pin still held, script clicks of the push choose no row."""
+    sd = card(tmp_path, test_rom("start_flags"))
+    with held(kernel_image, board, sd) as vm:
+        wait_rescue(vm)
+        assert one(vm, "rescue")["why"] == "control", vm.serial
+        wait_rows(vm, [(True, "START"), (False, "START WITH DEFAULTS"), (False, "RESTART")])
+        script(vm, "key dial_push")
+        script(vm, "key dial_push")
+        time.sleep(0.5)
+        seen = evs(vm)
+        assert "jump" not in seen and "reboot" not in seen and "load" not in seen, vm.serial
+        assert rows(vm)[0] == (True, "START"), dump(vm)
+        let_go(vm, board)
+        choose(vm, 0)
+        vm.wait_for("ev=jump", timeout=TIMEOUT, line=True)
+        no_exception(vm)
+
+
 def test_push_released_early_boots_as_usual(board, kernel_image, test_rom, tmp_path,
                                             need_mtools):
     sd = card(tmp_path, test_rom("start_flags"))

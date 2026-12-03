@@ -80,8 +80,10 @@ void pipos_rescue_turn(pipos_rescue_t *r, int32_t detents);
  * One key value of the push: 0 a release, else a press. Returns the
  * PIPOS_RESCUE_ACT_* of the selected row for a press once the push was
  * released since the screen opened, else PIPOS_RESCUE_ACT_NONE.
+ * native: the event came from the pin. Only a release on the pin arms
+ * the rows; once armed, a press of any source chooses.
  */
-unsigned pipos_rescue_push(pipos_rescue_t *r, int32_t value);
+unsigned pipos_rescue_push(pipos_rescue_t *r, int native, int32_t value);
 
 /* The action of a row. */
 unsigned pipos_rescue_action(unsigned row);

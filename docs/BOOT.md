@@ -356,7 +356,7 @@ STORED LEVELS: READ
 RELEASE THE PUSH, THEN CHOOSE
 ```
 
-A turn of the list knob moves the mark `>` and stops at both ends. A push of the knob chooses the marked row, once the push of the trigger was released.
+A turn of the list knob moves the mark `>` and stops at both ends. A push of the knob chooses the marked row, once the push of the trigger was released. Only a release on the pin counts: a `key dial_push` line of the script channel does not arm the rows while the pin is held. After the release, a press from the pin or the script channel chooses.
 
 | Row | What the kernel does |
 |---|---|
