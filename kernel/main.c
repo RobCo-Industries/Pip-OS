@@ -740,8 +740,14 @@ void robco_main(void)
             }
             /* The boot goes on: the rule sleeps again until the ROM starts. */
             pipos_hang_sleep();
+            /* Off or in the light, the panel keeps its frame: the next on shows the text. */
             console_clear();
-            pipos_display_text(NULL, 0);
+            if (pipos_gfx_screen() == PIP_SCREEN_ON) {
+                pipos_display_text(NULL, 0);
+            } else {
+                pipos_display_set_text(NULL, 0);
+                pipos_gfx_cover();
+            }
             pipos_screen_typing(settings.char_delay_ms);
         }
     }

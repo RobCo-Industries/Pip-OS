@@ -15,11 +15,14 @@ for the push held on a board.
 
 import time
 
+import pytest
 from harness.pigpio import PiGpio
 
-from pipos_helpers import (TIMEOUT, booted, config, corrupt, dump, make_card, make_rom,
+from panelsends import Sends
+from pipos_helpers import (TIMEOUT, booted, config, corrupt, dump, light, make_card, make_rom,
                            no_exception, one, pipos_markers, power, rom_one, screenshot, script,
                            wait_markers)
+from test_tft import panel_view, rgb565, tft_build, wait_until  # noqa: F401
 
 ROM = "PIPBOY/ROM1.ROM"
 CFG = "PIPBOY/PIPOS.CFG"
@@ -138,6 +141,52 @@ def test_screen_off_hides_a_redraw(board, kernel_image, test_rom, tmp_path, need
         power(vm)
         wait_black(vm, tmp_path, False)
         wait_rows(vm, [(i == 1, r) for i, r in enumerate(ROWS)])
+        no_exception(vm)
+
+
+def panel_cfg(delay):
+    return config(beep="no", extra=f"[display]\nbackend = both\nchar_delay_ms = {delay}\n"
+                                   "[audio]\nsystem_sound = no\n")
+
+
+def panel_sends(vm):
+    # A script round trip first: the send markers come on the other port.
+    script(vm, "screen")
+    return len(Sends(vm.markers()).sends())
+
+
+@pytest.mark.parametrize("delay", [0], ids=["typing_off"])
+@pytest.mark.parametrize("state", ["light", "off"])
+def test_start_keeps_the_screen_state_on_the_panel(board, tft_build, test_rom, tmp_path,
+                                                   need_mtools, state, delay):
+    """Start in the light or with the screen off: the panel gets no frame until the
+    screen is on again, then it shows the boot text. Typing on adds the scroll."""
+    image, model = tft_build
+    sd = card(tmp_path, test_rom("start_flags"), files={CFG: panel_cfg(delay)})
+    with held(image, board, sd) as vm:
+        wait_rescue(vm)
+        let_go(vm, board)
+        (light if state == "light" else power)(vm)
+        wait_markers(vm, "control", what="screen", value=state)
+        n = panel_sends(vm)
+        choose(vm, 0)
+        vm.wait_for("ev=ready", timeout=TIMEOUT, line=True)
+        assert one(vm, "rom_exit")["status"] == "0", vm.serial
+        assert panel_sends(vm) == n, Sends(vm.markers()).sends()[n:]
+        if state == "light":
+            assert all(px == 0xFFFF for row in panel_view(vm, model) for px in row)
+            assert screenshot(vm, tmp_path).getcolors() == [(640 * 480, (0xFF, 0xFF, 0xFF))]
+        else:
+            assert screenshot(vm, tmp_path).getcolors() == BLACK
+        assert script(vm, "screen on").lines == ["state=on"]
+        wait_until(lambda: panel_sends(vm) > n, vm)
+        rows_ = [r.rstrip() for r in dump(vm)]
+        assert "PIP-OS READY" in rows_, rows_
+        # The panel model shows the boot text, read back from the bytes sent.
+        view = panel_view(vm, model)
+        fg = rgb565(0x33, 0xE0, 0x66)
+        assert len({y // 16 for y in range(len(view)) if fg in view[y]}) >= 5
+        assert len(screenshot(vm, tmp_path).getcolors(640 * 480)) > 1
         no_exception(vm)
 
 
