@@ -117,6 +117,11 @@ static int script_command(int argc, char *argv[], input_script_reply_t *reply, v
     int i;
 
     (void)ctx;
+    /* After ev=halt only the power button acts: no project command runs. */
+    if (pipos_input_halt_wait()) {
+        reply->reason = "halted";
+        return -1;
+    }
     if (k_strcmp(argv[0], "dump") == 0 && argc == 1) {
         dump_reply = reply;
         console_dump(dump_char);

@@ -501,15 +501,28 @@ static uint32_t wait_now(void *ctx)
     return pipos_input_stamp_peek(&state, tick_ms());
 }
 
+static int halt_waiting;
+
+int pipos_input_halt_wait(void)
+{
+    return halt_waiting;
+}
+
 /*
  * Each pass polls the sources first, then reads the button, then decides:
- * a release that waited while the halt screen was drawn counts.
+ * a release that waited while the halt screen was drawn counts. The poll
+ * still runs the script channel: its key, dial, switch and text lines only
+ * queue events, which go nowhere here, but a key line changes the
+ * library's state of the power button. Project commands are refused, see
+ * pipos_input_halt_wait(). Serial development keys reach only the
+ * library's queue, which this loop drops.
  */
 static void power_hold_wait(uint32_t press_ms, int key_hold) __attribute__((noreturn));
 static void power_hold_wait(uint32_t press_ms, int key_hold)
 {
     static const pipos_ctl_wait_src_t src = { wait_poll, wait_down, wait_readable, wait_now, 0 };
 
+    halt_waiting = 1;
     pipos_halt_show();
     for (;;) {
         unsigned r = pipos_ctl_power_wait_pass(&src, press_ms, ctl.power_hold_ms,

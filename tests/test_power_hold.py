@@ -109,6 +109,42 @@ def test_halt_screen_shows_during_the_wait(board, kernel_image, test_rom, tmp_pa
     assert len(img.getcolors(640 * 480)) > 1
 
 
+def test_screen_command_refused_during_the_wait(board, kernel_image, test_rom, tmp_path,
+                                               need_mtools):
+    """After ev=halt only the button acts: screen off is refused."""
+    sd = hold_card(tmp_path, test_rom("system_events"), restart_ms=8000)
+    with booted(kernel_image, board, sd=sd, wait="jump") as vm:
+        start(vm)
+        script(vm, "key power 1")
+        vm.wait_for(HALT, timeout=TIMEOUT)
+        reply = vm.script("screen off", timeout=3)
+        time.sleep(1)
+        img = screenshot(vm, tmp_path)
+        assert "ev=reboot" not in vm.serial, vm.serial
+    assert reply.status == "err halted", reply.status
+    assert img.getpixel((639, 479)) == SCHEME_BG["green"], img.getpixel((639, 479))
+    assert len(img.getcolors(640 * 480)) > 1
+
+
+def test_panic_command_refused_during_the_wait(board, kernel_image, test_rom, tmp_path,
+                                              need_mtools):
+    """A command with a marker of its own prints nothing after ev=halt."""
+    sd = hold_card(tmp_path, test_rom("system_events"), restart_ms=8000)
+    with booted(kernel_image, board, sd=sd, wait="jump") as vm:
+        start(vm)
+        script(vm, "key power 1")
+        vm.wait_for(HALT, timeout=TIMEOUT)
+        reply = vm.script("panic during-wait", timeout=3)
+        time.sleep(1)
+        # The release still reaches the wait: the processor stops.
+        script(vm, "key power 0")
+        time.sleep(1)
+        serial = vm.serial
+    assert reply.status == "err halted", reply.status
+    assert "ev=panic" not in serial[serial.index(HALT):], serial
+    assert "ev=reboot" not in serial, serial
+
+
 def test_power_call_halt_does_not_wait(board, kernel_image, test_rom, tmp_path, need_mtools):
     """power with op 1 and a restart time in use: it stops at once, as before."""
     sd = hold_card(tmp_path, test_rom("time_halt"))

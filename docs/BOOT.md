@@ -377,7 +377,7 @@ The rule sleeps during the boot. It wakes at `ev=jump`, or at the main loop when
 The power button can restart a device that nothing else reaches. The kernel does it in two parts:
 
 1. At `[input] power_hold_ms` it prints `ev=control what=halt` and `ev=halt`, stops the sound and draws the halt screen. The processor does not stop yet.
-2. A loop of the main context then reads the controls and nothing else. No ROM, tape or sound runs, and no other control acts. Each pass first takes what waits in the input sources, then reads the button, then decides. So a release that came while the halt screen was drawn, or right before the restart time, counts.
+2. A loop of the main context then reads the controls and nothing else. No ROM, tape or sound runs, and no other control acts. Each pass first takes what waits in the input sources, then reads the button, then decides. So a release that came while the halt screen was drawn, or right before the restart time, counts. The script channel's `key`, `dial`, `switch`, `char` and `text` lines still queue events, and the loop drops them, so only a `key power` line changes anything. Every project command, such as `screen`, `panic`, `kill` or `state`, answers `err halted` and does nothing. A serial development key only queues an event the loop drops.
 3. Released before `[input] power_restart_ms`, counted from the first press, the processor stops for good. Only a power cycle wakes it.
 4. Still down at `power_restart_ms`, the kernel prints `ev=reboot source=hold` as its last line and restarts the board as `power(0)` does.
 

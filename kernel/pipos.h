@@ -100,6 +100,11 @@ void pipos_input_settings(const pipos_settings_t *s);
 int pipos_input_mode(void);
 /* At each system call: 1 while a holotape runs and the mode selector's time has passed. */
 int pipos_input_mode_due(void);
+/*
+ * 1 from the halt of a long hold of the power button on: only the button
+ * acts then, so the script handler runs no project command.
+ */
+int pipos_input_halt_wait(void);
 /* The control expander answered at boot. Nothing clears it: PIP_HW_CONTROLS reads it. */
 void pipos_input_controls_found(void);
 int pipos_input_controls(void);
