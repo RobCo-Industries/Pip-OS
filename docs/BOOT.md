@@ -359,7 +359,9 @@ Limits:
 - the entry and the return of every system call of the ROM or of a tape,
 - every `pipos_poll()`, the control work inside the blocking calls,
 - every pass of the main loop,
-- every block call of the boot card and of the slot card, so a long load inside one call counts as progress.
+- every block call of the boot card and of the slot card, so a long load inside one call counts as progress,
+- every step of at most 100 ms of a kernel wait for its own text or sound, such as a line delay,
+- every line of a `tftdump` reply in test builds, which can take many seconds at 115200 baud.
 
 The rule sleeps during the boot. It wakes at `ev=jump`, or at the main loop when no ROM runs. The tick asks it 100 times a second.
 
