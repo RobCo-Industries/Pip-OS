@@ -155,7 +155,7 @@ def panel_sends(vm):
     return len(Sends(vm.markers()).sends())
 
 
-@pytest.mark.parametrize("delay", [0], ids=["typing_off"])
+@pytest.mark.parametrize("delay", [0, 1], ids=["typing_off", "typing_on"])
 @pytest.mark.parametrize("state", ["light", "off"])
 def test_start_keeps_the_screen_state_on_the_panel(board, tft_build, test_rom, tmp_path,
                                                    need_mtools, state, delay):
