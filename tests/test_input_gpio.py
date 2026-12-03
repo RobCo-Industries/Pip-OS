@@ -174,10 +174,12 @@ def test_other_pins_are_no_buttons(board, kernel_image, test_rom, tmp_path, need
 
 
 def test_push_held_at_power_on(board, kernel_image, test_rom, tmp_path, need_mtools):
-    """The push held at power-on is dead for the ROM, and the turns still pass.
+    """A push down at the ROM start is dead for the ROM, and the turns still pass.
 
-    The push is down at first, so it cannot be the witness of a turn on the
-    pins. The test lets go before that turn, as the library's own test of a
+    The push held at power-on opens the rescue screen. The test lets go,
+    then presses again to choose Start, the first row, and keeps the push
+    down: the ROM starts with it held. So the push cannot be the witness
+    of a turn on the pins. The test lets go before that turn, as the library's own test of a
     push held at start does, so no step depends on the speed of the host.
     What it does not show: an encoder counted on its pins while the push
     pin is still low. The library samples every line in one tick callback,
@@ -186,13 +188,18 @@ def test_push_held_at_power_on(board, kernel_image, test_rom, tmp_path, need_mto
     """
     sd = make_card(tmp_path / "sd.img", {ROM: test_rom("input_gpio")})
     lines = [pin for pin in ALL_PINS if pin != PUSH_PIN]
-    with booted(kernel_image, board, sd=sd, wait="jump", qtest=True, gpio_high=lines) as vm:
-        vm.wait_for("ev=gpio_ready", timeout=TIMEOUT, line=True)
-        ready = rom_one(vm, "gpio_ready")
-        assert [ready[k] for k in READS] == ["1", "0", "0", "0"], vm.serial
+    with booted(kernel_image, board, sd=sd, wait=None, qtest=True, gpio_high=lines) as vm:
+        vm.wait_for("ev=rescue why=control", timeout=TIMEOUT, line=True)
         io = PiGpio(vm, board, names=NAMES)
         run = Run(vm, io)
         run.key_marker("key", "dial_push", 1)
+        io.release("dial_push")
+        run.key_marker("key", "dial_push", 0)
+        io.press("dial_push")
+        run.key_marker("key", "dial_push", 1)
+        vm.wait_for("ev=gpio_ready", timeout=TIMEOUT, line=True)
+        ready = rom_one(vm, "gpio_ready")
+        assert [ready[k] for k in READS] == ["1", "0", "0", "0"], vm.serial
         assert vm.script("dial 1", timeout=TIMEOUT).status == "ok"
         run.key_marker("dial", "0", 1, src="script")
         run.pos[0] += DETENT_DEG

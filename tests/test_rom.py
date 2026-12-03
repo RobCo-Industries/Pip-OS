@@ -179,7 +179,7 @@ def test_sys_info(calls):
     assert s == {"size": 32, "abi_version": abi_version(), "pipos_version": PIPOS_VERSION,
                  "board_rev": int(boot_m["board_rev"], 16),
                  "soc": int(boot_m["soc"].removeprefix("bcm"), 16),
-                 "mem_size": int(boot_m["mem"], 16), "hw_flags": HW_AUDIO, "reserved": 0}, s
+                 "mem_size": int(boot_m["mem"], 16), "hw_flags": HW_AUDIO, "start_flags": 0}, s
     # No clock chip in this QEMU, and the audio driver started.
     assert one(calls, "audio_init")["rc"] == "0", calls.serial
 

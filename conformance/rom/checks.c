@@ -591,7 +591,7 @@ void check_sys_info(void)
 
     ck_eq("sysinfo_rc", rc, 0);
     ck("sysinfo_fields", rc == 0 && si.size == 32 && si.abi_version == PIP_ABI_VERSION &&
-       si.mem_size != 0 && si.reserved == 0);
+       si.mem_size != 0 && (si.start_flags & ~PIP_START_DEFAULTS) == 0);
     ck_eq("sysinfo_bad_ptr", pip_sys_info(PTR(BAD_KERNEL)), -PIP_EFAULT);
     check_hw_flags(rc == 0 ? &si : NULL);
     if (rc == 0) {

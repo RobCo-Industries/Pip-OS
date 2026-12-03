@@ -1,4 +1,4 @@
-"""Boots without a card: boot text, markers, beep, golden screen, commands, RTC.
+"""Boots without a card: boot text, rescue screen, markers, beep, golden screen, commands, RTC.
 
 Set PIPOS_UPDATE_GOLDEN=1 to rewrite tests/golden/boot_nocard.png from the
 current run instead of comparing against it.
@@ -35,6 +35,19 @@ BOOT_TEXT = [
     "**************************************************",
 ]
 
+# With no ROM the rescue screen replaces the boot text on the console.
+RESCUE_TEXT = [
+    "PIP-OS RESCUE START",
+    "OPENED BY: ROM NOT USABLE",
+    "ROM(1): NO SD CARD",
+    "PIPOS.CFG: NO SD CARD",
+    "STORED LEVELS: NONE",
+    "",
+    "> RESTART",
+    "",
+    "TURN TO MOVE, PUSH TO CHOOSE",
+]
+
 
 def test_no_card(board, kernel_image):
     with booted(kernel_image, board) as vm:
@@ -59,12 +72,13 @@ def test_no_card(board, kernel_image):
 
         lines = dump_reply(vm)
         rows = [line[1:] for line in lines if line.startswith("|")]
-        assert rows[:len(BOOT_TEXT)] == BOOT_TEXT, rows
-        assert not any(rows[len(BOOT_TEXT):]), rows
+        assert rows[:len(RESCUE_TEXT)] == RESCUE_TEXT, rows
+        assert not any(rows[len(RESCUE_TEXT):]), rows
+        assert one(vm, "rescue")["why"] == "rom", vm.serial
         screen, end = parse_markers("\n".join([lines[0], lines[-1], ""]))
         assert (screen["ev"], screen["scheme"]) == ("screen", "green"), lines
         assert end["ev"] == "screen_end", lines
-        # The same lines reach the UART.
+        # The boot text reached the console first, and the UART.
         for line in BOOT_TEXT:
             assert line + "\n" in vm.serial
         no_exception(vm)

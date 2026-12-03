@@ -88,7 +88,7 @@ static void sys_info(void)
     rt_hex("soc", si.soc);
     rt_hex("mem_size", si.mem_size);
     rt_hex("hw_flags", si.hw_flags);
-    rt_hex("reserved", si.reserved);
+    rt_hex("start_flags", si.start_flags);
     rt_end();
 }
 

@@ -169,7 +169,10 @@ def test_no_rom_no_scroll(board, kernel_image, tmp_path, need_mtools):
     one(vm, "quiet")
     assert not pipos_markers(vm, "scroll"), vm.serial
     assert " len=600 " not in vm.serial, vm.serial
-    assert [r.rstrip() for r in rows[:len(HEAD)]] == HEAD, rows
+    # The boot text went out in full, then the rescue screen replaced it.
+    for line in HEAD:
+        assert line + "\n" in vm.serial, vm.serial
+    assert rows[0].rstrip() == "PIP-OS RESCUE START", rows
 
 
 def test_typing_off_keeps_the_boot(board, kernel_image, test_rom, tmp_path, need_mtools):

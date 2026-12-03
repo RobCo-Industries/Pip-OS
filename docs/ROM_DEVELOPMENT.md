@@ -161,6 +161,8 @@ void play_item(const char *name)
 
 The ROM starts in user mode with sp at `0x01800000` and r0 pointing at the startup block. The block names the heap: `0x007F0000` bytes from `0x01000000`. The details are in [PIPOS_ABI.md](https://github.com/RobCo-Industries/RobCo-Core/blob/86b1ec35d62729a42d3b0797223030a8cd97fc1b/docs/spec/PIPOS_ABI.md#entry-state).
 
+At start, read `start_flags` with `pip_sys_info()`. `PIP_START_DEFAULTS` is set when the user chose "Start with defaults" on the rescue screen, see [BOOT.md](BOOT.md#rescue-start). Your ROM then reads none of its save files and starts from its own defaults. It deletes nothing: its next save replaces the file, as any save does. Pip-OS only sets the bit. A ROM that does not read it starts as usual and reads its saves.
+
 ## System calls
 
 Include `<pipos/pip.h>` for everything, or the single headers in `sdk/include/pipos/`. `libpip.a` has a `pip_<name>()` wrapper for every call of the ABI, declared in `pipos/syscall.h` with the types of the spec. The kernel serves every call. [API.md](API.md) has the results, the errors and the limits of each.

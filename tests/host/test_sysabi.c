@@ -71,7 +71,7 @@ TEST(info_structs)
     CHECK_EQ(m.stack_size, 0x00010000u);
 
     memset(&s, 0xaa, sizeof(s));
-    pipos_sys_info_fill(&s, 0x00010203u, 0x9000c1u, 0x2835u, 0x1c000000u, PIP_HW_AUDIO);
+    pipos_sys_info_fill(&s, 0x00010203u, 0x9000c1u, 0x2835u, 0x1c000000u, PIP_HW_AUDIO, 0);
     CHECK_EQ(s.size, 32u);
     CHECK_EQ(s.abi_version, 0x00010000u);
     CHECK_EQ(s.pipos_version, 0x00010203u);
@@ -79,7 +79,11 @@ TEST(info_structs)
     CHECK_EQ(s.soc, 0x2835u);
     CHECK_EQ(s.mem_size, 0x1c000000u);
     CHECK_EQ(s.hw_flags, PIP_HW_AUDIO);
-    CHECK_EQ(s.reserved, 0u);
+    CHECK_EQ(s.start_flags, 0u);
+
+    pipos_sys_info_fill(&s, 0x00010203u, 0x9000c1u, 0x2835u, 0x1c000000u, 0, PIP_START_DEFAULTS);
+    CHECK_EQ(s.hw_flags, 0u);
+    CHECK_EQ(s.start_flags, PIP_START_DEFAULTS);
 }
 
 TEST(hw_flags)

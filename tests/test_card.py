@@ -23,6 +23,12 @@ CFG = "PIPBOY/PIPOS.CFG"
 GOLDEN_DIR = pathlib.Path(__file__).resolve().parent / "golden"
 
 
+def boot_rows(vm):
+    """The boot text as it reached the UART. With no ROM the rescue screen
+    replaces it on the console, so dump() no longer shows it."""
+    return [line.rstrip("\r") for line in vm.serial.splitlines() if not line.startswith("@RC")]
+
+
 def test_valid_rom(board, kernel_image, tmp_path, need_mtools):
     rom = make_rom(name="DEITRIX", version="3.0.3")
     sd = make_card(tmp_path / "sd.img", {ROM: rom, CFG: config()})
@@ -126,7 +132,7 @@ def test_card_without_fat_entry(board, kernel_image, tmp_path, need_mtools, ptyp
         assert (m["rc"], m["why"]) == ("nomount", why), vm.serial
         assert not pipos_markers(vm, "mount")
         assert config_summary(vm)["rc"] == "nocard"
-        assert "ROM(1) NOT LOADED: NO SD CARD" in dump(vm)
+        assert "ROM(1) NOT LOADED: NO SD CARD" in boot_rows(vm)
         no_exception(vm)
 
 
@@ -167,7 +173,7 @@ def test_bad_rom(board, kernel_image, tmp_path, need_mtools, error):
         assert one(vm, "error")["code"] == error
         assert one(vm, "ready")["rom"] == "0"
         assert not pipos_markers(vm, "jump")
-        rows = dump(vm)
+        rows = boot_rows(vm)
         assert line in rows, rows
         assert not any(r.startswith("LOAD ROM(1)") for r in rows), rows
         no_exception(vm)
@@ -181,7 +187,7 @@ def test_no_rom_no_config(board, kernel_image, tmp_path, need_mtools):
         assert one(vm, "rom")["rc"] == "nofile"
         assert one(vm, "ready")["rom"] == "0"
         assert not pipos_markers(vm, "jump")
-        assert "ROM(1) NOT LOADED: NO FILE /PIPBOY/ROM1.ROM" in dump(vm)
+        assert "ROM(1) NOT LOADED: NO FILE /PIPBOY/ROM1.ROM" in boot_rows(vm)
 
 
 @pytest.mark.parametrize("scheme", ["amber", "blue"])
@@ -241,7 +247,7 @@ def test_holotape_line(board, kernel_image, tmp_path, need_mtools):
     sd = make_card(tmp_path / "sd.img", files)
     with booted(kernel_image, board, sd=sd) as vm:
         assert one(vm, "holo")["count"] == "1", vm.serial
-        rows = dump(vm)
+        rows = boot_rows(vm)
         assert "1 HOLOTAPE FOUND" in rows and "NO HOLOTAPE FOUND" not in rows, rows
 
 

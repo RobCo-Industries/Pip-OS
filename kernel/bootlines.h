@@ -36,6 +36,9 @@ int pipos_holo_line(unsigned count, char *buf, size_t size);
 /* "LOAD ROM(1): <NAME> <version>". name is already formatted. */
 int pipos_rom_line(const char *name, uint32_t version, char *buf, size_t size);
 
+/* The why of pipos_rom_error_line(), such as "CHECKSUM MISMATCH". */
+const char *pipos_rom_error_why(int card, int rc);
+
 /*
  * The line shown instead of the ROM line. card is 0 when no card is
  * mounted. rc is a rimg_err_t code.

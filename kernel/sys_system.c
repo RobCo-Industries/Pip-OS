@@ -53,6 +53,18 @@ static int32_t sys_exit(const pipos_sys_ctx_t *ctx, uint32_t status, uint32_t a1
     return (int32_t)status;
 }
 
+static uint32_t start_flags;
+
+void pipos_start_flags_set(uint32_t flags)
+{
+    start_flags = flags;
+}
+
+uint32_t pipos_start_flags(void)
+{
+    return start_flags;
+}
+
 static int32_t sys_sys_info(const pipos_sys_ctx_t *ctx, uint32_t out, uint32_t a1, uint32_t a2,
                             uint32_t a3)
 {
@@ -66,7 +78,8 @@ static int32_t sys_sys_info(const pipos_sys_ctx_t *ctx, uint32_t out, uint32_t a
                         b->board_rev, (uint32_t)b->soc, b->mem_size,
                         pipos_hw_flags(rtc_present(), pipos_audio_driver_ok(),
                                        pipos_slot_enabled(), pipos_audio_rest_mid(),
-                                       pipos_input_controls()));
+                                       pipos_input_controls()),
+                        pipos_start_flags());
     return pipos_user_copy_out(ctx, out, &info, sizeof(info));
 }
 

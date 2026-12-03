@@ -78,7 +78,8 @@ The controls have run only in QEMU. A real board must still show each row below.
 | A fast spin | Spin the tuner as fast as a hand can | The count the knob's clicks give, with no lost or reversed click. Note the speed where it fails. |
 | Contact bounce | Push the list knob 50 times, press each button 50 times | One press and one release each. No double click. |
 | The list push, click and long push | Answer the two prompts of the push in the conformance ROM | PASS. Note how 600 ms feels. |
-| The push held at power-on | Hold it, power on, turn the list knob one click, let go, turn it again | Both turns count. No press, long push or click for the held push. The QEMU test lets go before it turns the pins, so only a board shows the first turn. |
+| The push held at power-on | Hold it, power on, keep it down for two seconds | The rescue screen with `ev=rescue why=control`. Turns move the mark. A push chooses nothing until the push was let go once. Start runs the ROM as usual. |
+| The push let go early | Hold it, power on, let go at once | No rescue screen. Note how long a hold must last to open it. |
 | The mode selector, each position | Answer the five prompts of the mode selector in the conformance ROM | PASS |
 | The mode selector between two positions | Turn it slowly and stop between two stops | No `ev=control what=mode` marker until it rests. Never a wrong position. |
 | The position at power-on | Power on in each of the five positions | `mode=<n>` in `ev=input`, and the ROM starts with it |

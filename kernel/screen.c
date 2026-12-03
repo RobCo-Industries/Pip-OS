@@ -130,7 +130,7 @@ void pipos_screen_line(const char *text)
 /*
  * One line up every SCROLL_MS until the kept text has left the console, a
  * blip for each line that leaves and is not blank. Then one clear for each
- * screen.
+ * screen. Off or in the light, the panel gets no frame.
  */
 static void scroll(void)
 {
@@ -153,7 +153,12 @@ static void scroll(void)
         pipos_dsound_delay(SCROLL_MS);
     }
     console_clear();
-    pipos_display_text(NULL, 0);
+    if (pipos_gfx_screen() == PIP_SCREEN_ON) {
+        pipos_display_text(NULL, 0);
+    } else {
+        pipos_display_set_text(NULL, 0);
+        pipos_gfx_cover();
+    }
     scrolled = 1;
     pipos_dsound_poll();
     k_printf("@RC stage=" PIPOS_STAGE " ev=scroll lines=%u blips=%u\n", n, blips);

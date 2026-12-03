@@ -22,6 +22,11 @@
 static fs_boot_t boot_vol;
 static char cfg_text[CFG_TEXT_MAX];
 static char set_text[PIPOS_LEVELS_FILE_MAX];
+/* What the last pipos_config_load() found, for the rescue screen. */
+static pipos_settings_t cfg_only;
+static const char *cfg_rc = "nocard";
+static int levels_state = PIPOS_LEVELS_STATE_NONE;
+static const char *levels_bad;
 
 /*
  * A volume that holds one of these as a non-empty file is the Pip-OS card.
@@ -148,6 +153,7 @@ static const char *levels_read(int card, pipos_settings_t *s)
     int rc;
     int k;
 
+    levels_state = PIPOS_LEVELS_STATE_NONE;
     if (!card) {
         return NULL;
     }
@@ -155,6 +161,7 @@ static const char *levels_read(int card, pipos_settings_t *s)
     if (rc == FS_ERR_NOENT) {
         return NULL;
     }
+    levels_state = PIPOS_LEVELS_STATE_BAD;
     if (rc == FS_ERR_TOOBIG) {
         return "size";
     }
@@ -167,6 +174,7 @@ static const char *levels_read(int card, pipos_settings_t *s)
     }
     why = pipos_levels_read_text(set_text, len, &lv);
     if (why == NULL) {
+        levels_state = PIPOS_LEVELS_STATE_READ;
         s->volume = lv.master;
         for (k = 0; k < PIPOS_SND_KINDS; k++) {
             s->levels[k] = lv.level[k];
@@ -185,7 +193,10 @@ void pipos_config_load(int card, pipos_settings_t *s)
     pipos_settings_default(s);
     rc = config_read(card, s, &err_line);
     cfg = *s;
+    cfg_only = cfg;
+    cfg_rc = rc;
     bad = levels_read(card, s);
+    levels_bad = bad;
     if (card) {
         pipos_dsound_stage("config");
     }
@@ -204,6 +215,18 @@ void pipos_config_load(int card, pipos_settings_t *s)
     if (bad != NULL) {
         k_printf("@RC stage=" PIPOS_STAGE " ev=levels result=bad reason=%s\n", bad);
     }
+}
+
+void pipos_config_status(const char **cfg, int *levels, const char **levels_why)
+{
+    *cfg = cfg_rc;
+    *levels = levels_state;
+    *levels_why = levels_bad;
+}
+
+void pipos_config_no_levels(pipos_settings_t *s)
+{
+    *s = cfg_only;
 }
 
 /*
@@ -249,21 +272,29 @@ unsigned pipos_holo_count(int card)
     return count;
 }
 
-int pipos_rom_load(int card, loader_result_t *res)
+int pipos_rom_check(int card, loader_result_t *res)
 {
     static const loader_slot_t slot = { PIPOS_ROM_BASE, PIPOS_ROM_SIZE, NULL };
     static const rimg_expect_t expect = { .magic = RIMG_MAGIC_ROM1, .abi_major = PIP_ABI_VERSION >> 16 };
-    char name[PIPOS_ROM_NAME_MAX + 1];
-    char version[24];
-    int rc;
 
     k_memset(res, 0, sizeof(*res));
     if (card) {
-        rc = loader_load(VOL(PIPOS_ROM_PATH), &slot, &expect, res);
-    } else {
-        rc = RIMG_E_IO; /* the spec's name for a missing card or mount */
-        res->err = rc;
+        return loader_load(VOL(PIPOS_ROM_PATH), &slot, &expect, res);
     }
+    res->err = RIMG_E_IO; /* the spec's name for a missing card or mount */
+    return RIMG_E_IO;
+}
+
+int pipos_rom_load(int card, loader_result_t *res)
+{
+    return pipos_rom_report(card, pipos_rom_check(card, res), res);
+}
+
+int pipos_rom_report(int card, int rc, const loader_result_t *res)
+{
+    char name[PIPOS_ROM_NAME_MAX + 1];
+    char version[24];
+
     if (rc == RIMG_OK) {
         pipos_fmt_name(res->hdr->name, sizeof(res->hdr->name), name, sizeof(name), 0);
         pipos_fmt_version(res->hdr->image_version, version, sizeof(version));

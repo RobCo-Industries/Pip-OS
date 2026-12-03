@@ -16,6 +16,7 @@ from pipos_helpers import (booted, config_issues, config_summary, dump, make_car
                            no_exception, pipos_markers)
 
 CFG = "PIPBOY/PIPOS.CFG"
+ROM = "PIPBOY/ROM1.ROM"
 DELAY_MS = 2
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -66,21 +67,33 @@ def cfg(delay=None, click=None, beep="no", sound=None):
     return text.encode()
 
 
-def card(tmp_path, text):
-    return make_card(tmp_path / "sd.img", {CFG: text})
+def card(tmp_path, text, rom=None):
+    files = {CFG: text}
+    if rom is not None:
+        files[ROM] = rom
+    return make_card(tmp_path / "sd.img", files)
 
 
-def boot_lines(vm):
-    """The boot text lines on the UART: what the screen dump shows, in order."""
+def screen_lines(vm):
+    """The boot text lines the screen dump shows, in order."""
     rows = [r for r in dump(vm)]
     while rows and not rows[-1]:
         rows.pop()
     return rows
 
 
-def test_no_click_keeps_the_text(board, kernel_image, tmp_path, need_mtools):
-    with booted(kernel_image, board, sd=card(tmp_path, cfg(DELAY_MS, "no"))) as vm:
-        lines = boot_lines(vm)
+def serial_lines(vm):
+    """The boot text as it reached the UART. With no ROM the rescue screen
+    replaces it on the console, so dump() no longer shows it."""
+    return [line.rstrip("\r") for line in vm.serial.splitlines() if not line.startswith("@RC")]
+
+
+def test_no_click_keeps_the_text(board, kernel_image, test_rom, tmp_path, need_mtools):
+    # A valid ROM keeps the boot text on the screen: with no ROM the rescue
+    # screen replaces it.
+    sd = card(tmp_path, cfg(DELAY_MS, "no"), rom=test_rom("hello"))
+    with booted(kernel_image, board, sd=sd) as vm:
+        lines = screen_lines(vm)
         cfgm = config_summary(vm)
         no_exception(vm)
     assert (cfgm["char_delay_ms"], cfgm["key_click"]) == (str(DELAY_MS), "0")
@@ -96,7 +109,7 @@ def test_system_sound_plays_the_ramp_then_the_soft_beep(board, kernel_image, tmp
     sd = card(tmp_path, cfg(DELAY_MS, beep="yes", sound="yes"))
     with booted(kernel_image, board, sd=sd) as vm:
         cfgm = config_summary(vm)
-        lines = boot_lines(vm)
+        lines = serial_lines(vm)
         tr = without_clicks(audio(vm))
         no_exception(vm)
     assert cfgm["key_click"] == "1", vm.serial
