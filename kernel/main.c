@@ -612,9 +612,14 @@ static void rescue_draw(void)
 
 static pipos_rescue_t rescue;
 
-/* Draws the screen. rescue_loop() then runs it. */
+/*
+ * Draws the screen. rescue_loop() then runs it. The events queued before
+ * it are taken first with no screen open: the power button and the
+ * flashlight act as usual, but no old turn or push reaches a row.
+ */
 static void rescue_show(unsigned why, int rom_ok, const pipos_rescue_info_t *info)
 {
+    take_events();
     pipos_rescue_open(&rescue, why, rom_ok,
                       why == PIPOS_RESCUE_WHY_CONTROL || input_key_down(INPUT_KEY_DIAL_PUSH));
     rescue_cur = &rescue;

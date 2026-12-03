@@ -323,6 +323,7 @@ def test_start_with_defaults(board, kernel_image, test_rom, tmp_path, need_mtool
     before = sd.read_bytes()
     with held(kernel_image, board, sd) as vm:
         wait_rescue(vm)
+        wait_rows(vm, [(i == 0, r) for i, r in enumerate(ROWS)])
         assert "STORED LEVELS: READ" in [line.rstrip() for line in dump(vm)], dump(vm)
         let_go(vm, board)
         choose(vm, 1)
@@ -370,6 +371,40 @@ def test_damaged_rom_opens_the_screen(board, kernel_image, tmp_path, need_mtools
         bad_rom_boot(vm, "ROM(1): PRESENT, NOT VALID")
         no_exception(vm)
     assert sd.read_bytes() == before
+
+
+def test_tap_before_the_rom_screen_chooses_nothing(board, kernel_image, tmp_path, need_mtools):
+    """A tap of the push on its pin during the boot text is not a choice on the screen."""
+    sd = card(tmp_path, None, files={CFG: config(delay=200)})
+    with booted(kernel_image, board, sd=sd, wait=None, qtest=True, gpio_high=ALL_PINS) as vm:
+        vm.wait_for("ev=holo", timeout=TIMEOUT, line=True)
+        PiGpio(vm, board, names=NAMES).tap("dial_push", 0.1)
+        vm.wait_for("ev=ready", timeout=TIMEOUT, line=True)
+        assert one(vm, "rescue")["why"] == "rom", vm.serial
+        wait_rows(vm, [(True, "RESTART")])
+        time.sleep(3)
+        seen = evs(vm)
+        # The tap reached the kernel, and chose nothing.
+        assert "key" in seen, vm.serial
+        assert "reboot" not in seen and seen.count("boot") == 1, vm.serial
+        assert rows(vm) == [(True, "RESTART")], dump(vm)
+        script(vm, "key dial_push")
+        vm.wait_for("ev=reboot source=rescue", timeout=TIMEOUT, line=True)
+        no_exception(vm)
+
+
+def test_turn_before_the_screen_moves_no_mark(board, kernel_image, test_rom, tmp_path,
+                                              need_mtools):
+    """A turn of the list knob queued before the screen opens leaves the mark on row one."""
+    sd = card(tmp_path, test_rom("start_flags"))
+    with held(kernel_image, board, sd) as vm:
+        vm.wait_for("ev=input", timeout=TIMEOUT, line=True)
+        script(vm, "dial 2")
+        wait_rescue(vm)
+        assert one(vm, "rescue")["why"] == "control", vm.serial
+        time.sleep(0.5)
+        assert rows(vm) == [(i == 0, r) for i, r in enumerate(ROWS)], dump(vm)
+        no_exception(vm)
 
 
 def test_held_push_and_bad_rom_open_with_rom(board, kernel_image, tmp_path, need_mtools):

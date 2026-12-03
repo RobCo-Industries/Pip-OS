@@ -365,6 +365,7 @@ A turn of the list knob moves the mark `>` and stops at both ends. A push of the
 | Restart | Prints `ev=reboot source=rescue`, then restarts the board as `power(0)` does |
 
 - The screen never writes to the card.
+- Only an event after the screen opens acts on the rows. The events queued before it are taken first: the other controls act on them as usual, but an old turn or push of the list knob moves no mark and chooses no row.
 - Only the list knob acts on the rows. The power button, the flashlight, the volume wheel and the mode selector act as they do with no image: a power click turns the screen off or on, and a hold of `power_hold_ms` halts. The spec's [System controls](https://github.com/RobCo-Industries/RobCo-Core/blob/86b1ec35d62729a42d3b0797223030a8cd97fc1b/docs/spec/PIPOS_ABI.md#system-controls) say they work whatever runs.
 - The screen is a loop of the main context that polls as the main loop does. It arms the hang rule as `kernel` and starts the hardware watchdog when it is on, as the main loop does. Each pass moves the progress stamp and the tick kicks the watchdog, so the screen can stay open for an hour and nothing restarts. Start and Start with defaults put the rule to sleep again until `ev=jump`, since a slow boot text is no hang. The hardware watchdog keeps running: the tick kicks it through the rest of the boot.
 - Pip-OS only sets `PIP_START_DEFAULTS`. A ROM must read it itself at start and then read no save file. The suite's ROM, Deitrix, does not read it yet.
