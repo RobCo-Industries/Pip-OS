@@ -8,6 +8,7 @@
 #include <robco/umode.h>
 
 #include "bootlines.h"
+#include "hang.h"
 #include "pipos.h"
 #include "rom.h"
 #include "sys.h"
@@ -63,8 +64,13 @@ int pipos_image_run(const pipos_image_t *im, umode_exit_t *ex)
         pipos_dsound_anchor(); /* the 700 ms start at ev=jump */
     }
     k_printf("@RC stage=" PIPOS_STAGE " %s\n", im->start_line);
+    /* The first ROM arms the rule. A tape stays watched until holo_launch returns. */
+    pipos_hang_watch(im->kind == PIP_KIND_ROM ? PIPOS_HANG_RUN_ROM : PIPOS_HANG_RUN_TAPE);
+    pipos_hang_mark();
     rc = umode_run(&task, ex);
+    pipos_hang_mark();
     if (im->kind == PIP_KIND_ROM) {
+        pipos_hang_watch(PIPOS_HANG_RUN_KERNEL);
         pipos_dsound_rom_returned(); /* the ROM's clicks end first */
         pipos_screen_ready(); /* before the end hooks redraw the console */
     }

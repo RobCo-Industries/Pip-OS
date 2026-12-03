@@ -332,6 +332,11 @@ static int32_t run_tape(const char *folder, const char *name, const char *args, 
                  (unsigned)ex.pc);
         return -PIP_ECANCELED;
     }
+    if (ex.reason == UMODE_KILLED && ex.code == PIPOS_KILL_HANG) {
+        k_printf("@RC stage=" PIPOS_STAGE " ev=holo_kill reason=hang pc=0x%08x\n",
+                 (unsigned)ex.pc);
+        return -PIP_ETIMEDOUT;
+    }
     result = pipos_holo_result(ex.reason, ex.code);
     if (result >= 0) {
         k_printf("@RC stage=" PIPOS_STAGE " ev=holo_exit status=%d\n", (int)result);

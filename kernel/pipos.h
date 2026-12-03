@@ -243,4 +243,18 @@ const char *pipos_slot_state_name(void);
 /* sys_holo.c: 1 while a holotape runs. */
 int pipos_holo_running(void);
 
+/* The umode_request_kill() reason when the hang rule ends a holotape. */
+#define PIPOS_KILL_HANG 4
+
+/*
+ * hang_watch.c: the kernel's one state of the hang rule of hang.h.
+ * pipos_hang_start() makes it with the hang_ms of the settings and asks
+ * the rule on every tick; 0 registers nothing. pipos_hang_mark() moves
+ * the stamp. pipos_hang_watch() says what runs, a PIPOS_HANG_RUN_*, and
+ * arms the rule on its first call.
+ */
+void pipos_hang_start(uint32_t hang_ms);
+void pipos_hang_mark(void);
+void pipos_hang_watch(unsigned run);
+
 #endif

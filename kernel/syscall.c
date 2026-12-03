@@ -6,6 +6,7 @@
 #include <robco/klibc.h>
 #include <robco/umode.h>
 
+#include "hang.h"
 #include "pipos.h"
 #include "sys.h"
 
@@ -38,6 +39,7 @@ static void on_svc(exc_frame_t *f, void *ctx)
     pipos_sys_ctx_t c = { current_kind, f, &umode_mem };
 
     (void)ctx;
+    pipos_hang_mark();
     /*
      * A slot tape whose card left ends here, at its next call of any kind,
      * before the call runs. umode_request_kill() ends it when this returns,
@@ -58,6 +60,10 @@ static void on_svc(exc_frame_t *f, void *ctx)
     }
     f->r[0] = (uint32_t)pipos_sys_dispatch(&sys_index, &c, f->r[7], f->r[0], f->r[1], f->r[2],
                                            f->r[3]);
+    /* A holo_launch returns here to the ROM: the tape's watch ends now. */
+    pipos_hang_watch(current_kind == PIP_KIND_HOLOTAPE ? PIPOS_HANG_RUN_TAPE
+                                                       : PIPOS_HANG_RUN_ROM);
+    pipos_hang_mark();
 }
 
 static const char *index_error(int rc)
