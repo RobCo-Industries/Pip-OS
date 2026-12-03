@@ -394,7 +394,7 @@ Every marker is one line on the PL011 that starts with `@RC stage=pipos`. The fo
 | `clock` | `rtc time` | `rtc=present` or `absent`. `time` in ISO form, or `unset`. |
 | `card` | `rc`, then `sd`, `part` or `fs why` | `ok`, `nocard`, `nopart` or `nomount`. See [The card](#the-card). |
 | `mount` | `part type lba blocks marker` | The mounted volume. `part` is the MBR slot `0` to `3`, or `whole` for a card without a table. `marker` is `1` when it holds a Pip-OS file. |
-| `config` | `rc key line` or `rc path line scheme line_delay_ms volume beep char_delay_ms key_click radio sfx recordings games long_push_ms power_hold_ms volume_step` | A configuration problem, or the summary. `key_click` holds the resolved `system_sound`. See [CONFIG.md](CONFIG.md). |
+| `config` | `rc key line` or `rc path line scheme line_delay_ms volume beep char_delay_ms key_click radio sfx recordings games long_push_ms power_hold_ms volume_step power_restart_ms hang_ms hardware` | A configuration problem, or the summary. `key_click` holds the resolved `system_sound`. See [CONFIG.md](CONFIG.md). |
 | `levels` | `result reason` | `PIPOS.SET` is not valid, so its levels do not apply. `result` is `bad`, `reason` is `read`, `size`, `syntax`, `key` or `value`. See [CONFIG.md](CONFIG.md#stored-levels). |
 | `disk` | `at calls blocks owed`, or `rc=tickfull` | With the system sound on, what a boot stage added to the click debt. `tickfull`: no tick slot was free, so no click plays. See [The disk click](#the-disk-click). |
 | `sound` | `rc` | The rest ramp of the system sound failed with this library error. The boot goes on as with the system sound off. See [The system sound](#the-system-sound). |
@@ -442,7 +442,7 @@ A boot without a card:
 
 ```
 @RC stage=pipos ev=card rc=nocard sd=-13
-@RC stage=pipos ev=config rc=nocard path=/PIPBOY/PIPOS.CFG line=0 scheme=green line_delay_ms=0 volume=100 beep=1 char_delay_ms=0 key_click=0 radio=30 sfx=100 recordings=80 games=50 long_push_ms=600 power_hold_ms=3000 volume_step=5
+@RC stage=pipos ev=config rc=nocard path=/PIPBOY/PIPOS.CFG line=0 scheme=green line_delay_ms=0 volume=100 beep=1 char_delay_ms=0 key_click=0 radio=30 sfx=100 recordings=80 games=50 long_push_ms=600 power_hold_ms=3000 volume_step=5 power_restart_ms=10000 hang_ms=10000 hardware=off
 @RC stage=pipos ev=holo count=0
 @RC stage=pipos ev=error code=io path=/PIPBOY/ROM1.ROM
 @RC stage=pipos ev=rom rc=io name=- version=- size=0 crc=0x00000000

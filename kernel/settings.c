@@ -16,6 +16,7 @@ typedef struct {
     pipos_config_report_t report;
     void *ctx;
     int sound_named;        /* 1 once a valid system_sound line was read */
+    unsigned restart_line;  /* the line of the power_restart_ms in use, 0 for none */
 } parse_ctx_t;
 
 static int lower(int c)
@@ -172,6 +173,9 @@ void pipos_settings_default(pipos_settings_t *s)
     s->long_push_ms = PIP_LONG_PUSH_MS;
     s->power_hold_ms = PIP_POWER_HOLD_MS;
     s->volume_step = PIP_VOLUME_STEP;
+    s->power_restart_ms = PIPOS_POWER_RESTART_DEF_MS;
+    s->hang_ms = PIPOS_HANG_DEF_MS;
+    s->hw_watchdog = 0;
 }
 
 static void report(parse_ctx_t *p, const char *rc, const char *section, const char *key,
@@ -387,6 +391,27 @@ static int on_key(const char *section, const char *key, const char *value, unsig
         } else {
             ok = 0;
         }
+    } else if (k_strcmp(section, "input") == 0 && k_strcmp(key, "power_restart_ms") == 0) {
+        /* Checked against power_hold_ms once the whole file is read. */
+        if (parse_uint(value, PIPOS_POWER_RESTART_MAX_MS, &n) == 0) {
+            p->s.power_restart_ms = n;
+            p->restart_line = line;
+        } else {
+            ok = 0;
+        }
+    } else if (k_strcmp(section, "watchdog") == 0 && k_strcmp(key, "hang_ms") == 0) {
+        if (parse_uint(value, PIPOS_HANG_MAX_MS, &n) == 0 &&
+            (n == 0 || n >= PIPOS_HANG_MIN_MS)) {
+            p->s.hang_ms = n;
+        } else {
+            ok = 0;
+        }
+    } else if (k_strcmp(section, "watchdog") == 0 && k_strcmp(key, "hardware") == 0) {
+        if (same_word(value, "on") || same_word(value, "off")) {
+            p->s.hw_watchdog = same_word(value, "on");
+        } else {
+            ok = 0;
+        }
     } else {
         report(p, "unknown", section, key, line);
         return 0;
@@ -477,6 +502,28 @@ static void check_slot_apart(parse_ctx_t *p)
     }
 }
 
+/*
+ * power_restart_ms is 0 or above power_hold_ms, in either order of the
+ * two lines. A line below is reported as badvalue and the built-in value
+ * comes back. When the built-in value is not above the hold either, the
+ * restart is off.
+ */
+static void check_restart_above_hold(parse_ctx_t *p)
+{
+    pipos_settings_t *s = &p->s;
+
+    if (s->power_restart_ms == 0 || s->power_restart_ms > s->power_hold_ms) {
+        return;
+    }
+    if (p->restart_line != 0) {
+        report(p, "badvalue", "input", "power_restart_ms", p->restart_line);
+        s->power_restart_ms = PIPOS_POWER_RESTART_DEF_MS;
+    }
+    if (s->power_restart_ms <= s->power_hold_ms) {
+        s->power_restart_ms = 0;
+    }
+}
+
 int pipos_settings_parse(const char *text, size_t len, pipos_settings_t *s,
                          pipos_config_report_t report_fn, void *ctx, unsigned *err_line)
 {
@@ -487,12 +534,14 @@ int pipos_settings_parse(const char *text, size_t len, pipos_settings_t *s,
     p.report = report_fn;
     p.ctx = ctx;
     p.sound_named = 0;
+    p.restart_line = 0;
     rc = ini_parse(text, len, on_key, &p, err_line);
     if (rc != 0) {
         return rc;
     }
     check_pins_apart(&p);
     check_slot_apart(&p);
+    check_restart_above_hold(&p);
     *s = p.s;
     return 0;
 }
