@@ -30,6 +30,7 @@
 #include "bootlines.h"
 #include "controls.h"
 #include "display.h"
+#include "hang.h"
 #include "pipos.h"
 #include "slot_backend.h"
 #include "sound_table.h"
@@ -448,6 +449,7 @@ static void take_events(void)
 void pipos_poll(void)
 {
     poll_passes++;
+    pipos_hang_mark();
     audio_poll();
     take_events();
     pipos_sys_poll();
@@ -462,7 +464,10 @@ static void main_loop(void)
 {
     input_event_t ev;
 
+    /* With no ROM, the rule is armed here; after a ROM it watches the kernel again. */
+    pipos_hang_watch(PIPOS_HANG_RUN_KERNEL);
     for (;;) {
+        pipos_hang_mark();
         if (input_wait(&ev, 20)) {
             report_event(&ev);
             take_events();
@@ -557,6 +562,7 @@ void robco_main(void)
     pipos_slot_start(settings.holo_slot);
     pipos_sys_init();
     pipos_input_settings(&settings);
+    pipos_hang_start(settings.hang_ms);
 
     rom = boot_screen(card, &res);
     pipos_screen_end(rom);

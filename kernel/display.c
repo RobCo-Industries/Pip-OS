@@ -122,6 +122,8 @@ static void flush_line(input_script_reply_t *reply, char *line, size_t *n, char 
         line[(*n)++] = '\n';
         line[*n] = '\0';
         reply->write(line);
+        /* A dump can take many seconds at 115200 baud: each line sent is progress. */
+        pipos_hang_mark();
     }
     line[0] = kind;
     *n = 1;

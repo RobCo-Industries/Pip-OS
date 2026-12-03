@@ -35,6 +35,14 @@
 #define PIPOS_POWER_HOLD_MAX_MS  10000u
 #define PIPOS_VOLUME_STEP_MIN    1u
 #define PIPOS_VOLUME_STEP_MAX    25u
+/* 0 turns the restart off; else above power_hold_ms. */
+#define PIPOS_POWER_RESTART_DEF_MS 10000u
+#define PIPOS_POWER_RESTART_MAX_MS 30000u
+
+/* [watchdog]: hang_ms is 0 for off, else in this range. */
+#define PIPOS_HANG_DEF_MS        10000u
+#define PIPOS_HANG_MIN_MS        5000u
+#define PIPOS_HANG_MAX_MS        60000u
 
 /* The panel's wiring and options. Defaults: TFT_CONFIG_DEFAULT of tft.h. */
 typedef struct {
@@ -73,6 +81,10 @@ typedef struct {
     uint32_t long_push_ms;  /* [input] long_push_ms: the hold time of a long push */
     uint32_t power_hold_ms; /* [input] power_hold_ms: the power button's hold, 0 for never */
     unsigned volume_step;   /* [input] volume_step: the master's change per detent */
+    /* Read and checked, not used yet. */
+    uint32_t power_restart_ms; /* [input] power_restart_ms: the power button's restart, 0 for never */
+    uint32_t hang_ms;       /* [watchdog] hang_ms: the hang rule's limit, 0 for off */
+    int hw_watchdog;        /* [watchdog] hardware: 1 on, 0 off (the default) */
 } pipos_settings_t;
 
 /*

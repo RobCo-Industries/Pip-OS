@@ -108,7 +108,10 @@ void pipos_dsound_poll(void)
     }
 }
 
-/* timer_delay_ms() in steps of at most 100 ms, with a poll after each. */
+/*
+ * timer_delay_ms() in steps of at most 100 ms, with a poll after each.
+ * Each step is progress: a line delay after a ROM ends can be 2000 ms.
+ */
 void pipos_dsound_delay(uint32_t ms)
 {
     while (ms > 0) {
@@ -116,6 +119,7 @@ void pipos_dsound_delay(uint32_t ms)
 
         timer_delay_ms(step);
         ms -= step;
+        pipos_hang_mark();
         pipos_dsound_poll();
     }
 }
@@ -144,6 +148,8 @@ static int wrap_read(blk_dev_t *dev, uint64_t lba, uint32_t count, void *buf)
     blk_dev_t *inner = ((struct wrap *)dev)->inner;
     int rc = inner->read(inner, lba, count, buf);
 
+    pipos_hang_mark(); /* a long load is progress, block call by block call */
+
     count_io(count);
     pipos_dsound_poll();
     return rc;
@@ -153,6 +159,8 @@ static int wrap_write(blk_dev_t *dev, uint64_t lba, uint32_t count, const void *
 {
     blk_dev_t *inner = ((struct wrap *)dev)->inner;
     int rc = inner->write(inner, lba, count, buf);
+
+    pipos_hang_mark(); /* a long load is progress, block call by block call */
 
     count_io(count);
     pipos_dsound_poll();

@@ -4,7 +4,7 @@ Pip-OS reads `/PIPBOY/PIPOS.CFG` from the SD card at boot. The file is optional.
 
 ## Format
 
-The file is INI text, parsed by RobCo-Core's `ini.h`. The syntax rules are in the [configuration files reference](https://github.com/RobCo-Industries/RobCo-Core/blob/8cb002c99194a8bfae24e361c67db55dbc80842d/docs/guide/api/buses.md#configuration-files-inih). Section and key names are case-sensitive. The file may hold at most 4096 bytes.
+The file is INI text, parsed by RobCo-Core's `ini.h`. The syntax rules are in the [configuration files reference](https://github.com/RobCo-Industries/RobCo-Core/blob/86b1ec35d62729a42d3b0797223030a8cd97fc1b/docs/guide/api/buses.md#configuration-files-inih). Section and key names are case-sensitive. The file may hold at most 4096 bytes.
 
 ```
 [display]
@@ -35,15 +35,29 @@ beep = yes
 | `audio` | `beep` | `yes`, `no`, `true`, `false`, `on`, `off`, `1`, `0`, any case | `yes` | Beep once at power-on |
 | `audio` | `system_sound` | A boolean, as `beep` | `no` | The system sound. At power-on the kernel moves the audio rest level to the midpoint with the library's ramp, then plays the soft beep instead of the square beep if `beep` is on. Card work and typed boot lines then make disk clicks. See [BOOT.md](BOOT.md#the-system-sound) and [the disk click](BOOT.md#the-disk-click). |
 | `audio` | `key_click` | A boolean, as `beep` | `no` | The old name of `system_sound`, still read. When both are in the file, a valid `system_sound` line wins, in either order. |
-| `input` | `long_push_ms` | 300 to 2000 | `600` | The hold time of a long push, in milliseconds. See [Control settings](https://github.com/RobCo-Industries/RobCo-Core/blob/8cb002c99194a8bfae24e361c67db55dbc80842d/docs/spec/PIPOS_ABI.md#control-settings). The kernel times the long push of the list push with it. |
+| `input` | `long_push_ms` | 300 to 2000 | `600` | The hold time of a long push, in milliseconds. See [Control settings](https://github.com/RobCo-Industries/RobCo-Core/blob/86b1ec35d62729a42d3b0797223030a8cd97fc1b/docs/spec/PIPOS_ABI.md#control-settings). The kernel times the long push of the list push with it. |
 | `input` | `power_hold_ms` | 0, or 1000 to 10000 | `3000` | The time the power button stays down before Pip-OS halts, in milliseconds. 0 means the button never halts. Pip-OS uses it for the power button on the control expander, the script channel and the serial console: a press held this long halts, and a shorter one is a click at its release. With 0 every press is a click at its release, however long it lasted, and the key `P` is a click at once. See [API.md](API.md#system-controls). |
 | `input` | `volume_step` | 1 to 25 | `5` | The change of the master for one detent of the volume wheel. See [API.md](API.md#the-volume-wheel). |
+| `input` | `power_restart_ms` | 0, or above `power_hold_ms` up to 30000 | `10000` | Read and checked only: nothing uses it yet. It is checked against the `power_hold_ms` in use, in either order of the two lines. A value at or below it is a `badvalue` and `10000` comes back. When `10000` is not above `power_hold_ms` either, the value is 0. |
+| `watchdog` | `hang_ms` | 0, or 5000 to 60000 | `10000` | The time with no progress before the kernel ends a tape or restarts the board. 0 turns it off. See [The hang rule](#the-hang-rule). |
+| `watchdog` | `hardware` | `on`, `off`, any case | `off` | Read and checked only: nothing uses it yet. |
 
 Numbers are unsigned decimal. A `+` sign is accepted.
 
 For a real device we suggest `char_delay_ms = 20`, `line_delay_ms = 200` and `system_sound = yes`. The boot text then takes about 10 seconds. Every character costs `char_delay_ms`, spaces included, and each line but the first waits `line_delay_ms`. The standard boot text has 15 lines and about 363 characters, so 7.3 s of characters and 2.8 s between lines. Typing makes no sound of its own and waits for none. With the system sound on, each typed line adds disk clicks.
 
 `char_delay_ms` and `system_sound` are off by default, so a card without them boots as before. The `ev=config` summary keeps the field name `key_click=` and prints the resolved value of `system_sound` there.
+
+## The hang rule
+
+With `hang_ms` above 0, a ROM or the kernel that makes no progress for that long restarts the board, and a tape ends with `-PIP_ETIMEDOUT`. Progress is a system call, a control poll, a main-loop pass or a card block. The boot is not judged. See [BOOT.md](BOOT.md#the-hang-rule). The default is 10000 ms. To turn it off:
+
+```ini
+[watchdog]
+hang_ms = 0
+```
+
+`[input] power_restart_ms` and `[watchdog] hardware` are still read and checked only.
 
 ## Sound levels
 
@@ -170,7 +184,7 @@ No configuration problem stops the boot. The kernel prints one marker per proble
 The summary marker:
 
 ```
-@RC stage=pipos ev=config rc=ok path=/PIPBOY/PIPOS.CFG line=0 scheme=amber line_delay_ms=150 volume=80 beep=1 char_delay_ms=0 key_click=0 radio=30 sfx=100 recordings=80 games=50 long_push_ms=600 power_hold_ms=3000 volume_step=5
+@RC stage=pipos ev=config rc=ok path=/PIPBOY/PIPOS.CFG line=0 scheme=amber line_delay_ms=150 volume=80 beep=1 char_delay_ms=0 key_click=0 radio=30 sfx=100 recordings=80 games=50 long_push_ms=600 power_hold_ms=3000 volume_step=5 power_restart_ms=10000 hang_ms=10000 hardware=off
 ```
 
 The four fields from `radio` to `games` are the four sound levels. The last three are the `[input]` values.

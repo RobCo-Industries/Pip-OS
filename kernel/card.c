@@ -192,12 +192,15 @@ void pipos_config_load(int card, pipos_settings_t *s)
     k_printf("@RC stage=" PIPOS_STAGE " ev=config rc=%s path=" PIPOS_CFG_PATH
              " line=%u scheme=%s line_delay_ms=%u volume=%u beep=%d"
              " char_delay_ms=%u key_click=%d radio=%u sfx=%u recordings=%u games=%u"
-             " long_push_ms=%u power_hold_ms=%u volume_step=%u\n",
+             " long_push_ms=%u power_hold_ms=%u volume_step=%u power_restart_ms=%u"
+             " hang_ms=%u hardware=%s\n",
              rc, err_line, pipos_scheme_name(cfg.scheme), (unsigned)cfg.line_delay_ms,
              cfg.volume, cfg.beep, (unsigned)cfg.char_delay_ms, cfg.system_sound,
              cfg.levels[PIPOS_SND_RADIO], cfg.levels[PIPOS_SND_SFX],
              cfg.levels[PIPOS_SND_RECORDINGS], cfg.levels[PIPOS_SND_GAMES],
-             (unsigned)cfg.long_push_ms, (unsigned)cfg.power_hold_ms, cfg.volume_step);
+             (unsigned)cfg.long_push_ms, (unsigned)cfg.power_hold_ms, cfg.volume_step,
+             (unsigned)cfg.power_restart_ms, (unsigned)cfg.hang_ms,
+             cfg.hw_watchdog ? "on" : "off");
     if (bad != NULL) {
         k_printf("@RC stage=" PIPOS_STAGE " ev=levels result=bad reason=%s\n", bad);
     }

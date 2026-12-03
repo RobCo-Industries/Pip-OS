@@ -32,7 +32,8 @@ def test_no_card_shows_the_built_in_values(board, kernel_image):
         line = summary_line(vm)
         no_exception(vm)
     assert values(cfg) == ("600", "3000", "5"), cfg
-    assert line.endswith(" long_push_ms=600 power_hold_ms=3000 volume_step=5"), line
+    assert line.endswith(" long_push_ms=600 power_hold_ms=3000 volume_step=5"
+                         " power_restart_ms=10000 hang_ms=10000 hardware=off"), line
 
 
 def test_card_sets_the_three_values(board, kernel_image, tmp_path, need_mtools):
@@ -86,4 +87,5 @@ def test_the_sample_keys_are_the_built_in_values(board, kernel_image, tmp_path, 
         issues = config_issues(vm)
         no_exception(vm)
     assert not [i for i in issues if i[0] == "badvalue"], issues
-    assert line.endswith(" long_push_ms=600 power_hold_ms=3000 volume_step=5"), line
+    assert line.endswith(" long_push_ms=600 power_hold_ms=3000 volume_step=5"
+                         " power_restart_ms=10000 hang_ms=10000 hardware=off"), line

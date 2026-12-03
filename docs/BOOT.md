@@ -64,7 +64,7 @@ With the default `backend = hdmi` the kernel prints no `ev=display` marker and d
 
 ## The card
 
-The kernel mounts the card with RobCo-Core's `fs_mount_boot()`. Every RobCo stage uses this rule, see [BOOT_PROTOCOL.md](https://github.com/RobCo-Industries/RobCo-Core/blob/8cb002c99194a8bfae24e361c67db55dbc80842d/docs/spec/BOOT_PROTOCOL.md#finding-loading-and-entering-the-next-stage). It reads the four primary MBR entries and tries them in this order:
+The kernel mounts the card with RobCo-Core's `fs_mount_boot()`. Every RobCo stage uses this rule, see [BOOT_PROTOCOL.md](https://github.com/RobCo-Industries/RobCo-Core/blob/86b1ec35d62729a42d3b0797223030a8cd97fc1b/docs/spec/BOOT_PROTOCOL.md#finding-loading-and-entering-the-next-stage). It reads the four primary MBR entries and tries them in this order:
 
 1. Entries with a FAT type byte (`0x01`, `0x04`, `0x06`, `0x0B`, `0x0C`, `0x0E`), in slot order.
 2. Then the other entries, in slot order. Some tools write a wrong type byte, and the mount reads the boot sector anyway.
@@ -312,11 +312,11 @@ The version numbers, `64K RAM SYSTEM` and `38911 BYTES FREE` are fixed presentat
 
 ## ROM check
 
-The kernel loads `/PIPBOY/ROM1.ROM` with RobCo-Core's stage loader into the ROM slot, `0x00400000` to `0x007FFFFF`. The loader accepts only the `ROM1` magic with ABI major 1, and runs the validation steps of [IMAGE_FORMAT.md](https://github.com/RobCo-Industries/RobCo-Core/blob/8cb002c99194a8bfae24e361c67db55dbc80842d/docs/spec/IMAGE_FORMAT.md#validation): magic, header version, file size, slot bounds, ABI and CRC.
+The kernel loads `/PIPBOY/ROM1.ROM` with RobCo-Core's stage loader into the ROM slot, `0x00400000` to `0x007FFFFF`. The loader accepts only the `ROM1` magic with ABI major 1, and runs the validation steps of [IMAGE_FORMAT.md](https://github.com/RobCo-Industries/RobCo-Core/blob/86b1ec35d62729a42d3b0797223030a8cd97fc1b/docs/spec/IMAGE_FORMAT.md#validation): magic, header version, file size, slot bounds, ABI and CRC.
 
 ## Running the ROM
 
-After the boot text, the kernel runs a ROM that passed the check. It uses RobCo-Core's [`umode.h`](https://github.com/RobCo-Industries/RobCo-Core/blob/8cb002c99194a8bfae24e361c67db55dbc80842d/docs/guide/api/umode.md) with the MMU on.
+After the boot text, the kernel runs a ROM that passed the check. It uses RobCo-Core's [`umode.h`](https://github.com/RobCo-Industries/RobCo-Core/blob/86b1ec35d62729a42d3b0797223030a8cd97fc1b/docs/guide/api/umode.md) with the MMU on.
 
 1. It writes the startup block, `pipos_startup_t`, at `0x017F0000`, the bottom of the ROM stack. The umode return stub goes right after it, at `0x017F0080`. The heap is not zeroed.
 2. It prints `ev=jump entry=0x00400000` and enters the ROM in USR mode with IRQs on.
@@ -341,6 +341,7 @@ The ROM can touch two regions, both read-write: its slot, `0x00400000` to `0x007
 | `exit(n)` or return `n` | `ev=rom_exit status=<s>`, where `<s>` is the low 8 bits of `n` | nothing new |
 | Fault | `ev=rom_kill reason=<undef\|prefetch_abort\|data_abort> pc=0x<pc>`, plus `dfar dfsr` or `ifar ifsr` for aborts | `ROM(1) <fault> AT 0x<pc>` |
 | `umode_run()` refused the task | `ev=error code=umode rc=<n>` | nothing new |
+| No progress for `hang_ms` | `ev=hang what=rom ms=<n>` as the last line, then a restart | the boot screen of the next boot |
 
 In every case the console holds the boot text again. After a scroll the kernel writes it back, see [The quiet second and the scroll](#the-quiet-second-and-the-scroll).
 
@@ -350,6 +351,24 @@ Limits:
 
 - While the ROM runs, the kernel does its main-loop work, such as script commands and input, only inside `sleep_ms`, the input calls, `file_read` and `holo_enumerate`. A ROM that calls none of them blocks every maintenance command, `kill` included.
 - A ROM that never ends never reaches the main loop, so `ev=ready` does not appear.
+
+### The hang rule
+
+`[watchdog] hang_ms` of `PIPOS.CFG`, 10000 ms by default, sets how long the kernel waits for progress. See [CONFIG.md](CONFIG.md#the-hang-rule). The kernel keeps one stamp, the time of the last progress. These move it:
+
+- the entry and the return of every system call of the ROM or of a tape,
+- every `pipos_poll()`, the control work inside the blocking calls,
+- every pass of the main loop,
+- every block call of the boot card and of the slot card, so a long load inside one call counts as progress,
+- every step of at most 100 ms of a kernel wait for its own text or sound, such as a line delay,
+- every line of a `tftdump` reply in test builds, which can take many seconds at 115200 baud.
+
+The rule sleeps during the boot. It wakes at `ev=jump`, or at the main loop when no ROM runs. The tick asks it 100 times a second.
+
+- A ROM, or the kernel in its main loop, with no progress for `hang_ms`: the kernel prints `ev=hang what=<rom|kernel> ms=<n>` and restarts the board through the watchdog, as `power(0)` does. No `ev=reboot` line comes first. The next boot starts with `ev=boot`. The line goes to the serial port only, best effort: the tick gives up on it after a fixed number of tries, so a stalled transmit cannot stop the restart. The line can then be cut short or missing.
+- A tape with no progress for `hang_ms`: the tick ends it at once with `umode_request_kill()`, also when it spins with no call. The kernel prints `ev=holo_kill reason=hang pc=<pc>`, and `holo_launch` and `holo_last_status` return `-PIP_ETIMEDOUT`. The ROM goes on and gets the screen back, as after an eject. A tape that still gives no progress `hang_ms` later restarts the board with `ev=hang what=tape`.
+
+`hang_ms = 0` turns the rule off. A ROM or a tape can then run with no call for ever.
 - On the ARM1176 boards in QEMU, `raspi0` and `raspi1ap`, a jump into kernel memory does not fault. The ROM runs the kernel code in USR mode until its first privileged instruction, which faults as `undef`. Data accesses to kernel memory do fault. QEMU 10.1 does not check execute permission on ARMv6 CPUs. Real hardware is not verified yet. The `jmpkern` test asserts this `undef` outcome on these boards.
 
 ## Main loop
@@ -380,7 +399,7 @@ Test builds add `tftdump`, see [TESTING.md](TESTING.md#spi-panel), and `holo`, s
 
 ## Markers
 
-Every marker is one line on the PL011 that starts with `@RC stage=pipos`. The format is in [BOOT_PROTOCOL.md](https://github.com/RobCo-Industries/RobCo-Core/blob/8cb002c99194a8bfae24e361c67db55dbc80842d/docs/spec/BOOT_PROTOCOL.md#serial-markers).
+Every marker is one line on the PL011 that starts with `@RC stage=pipos`. The format is in [BOOT_PROTOCOL.md](https://github.com/RobCo-Industries/RobCo-Core/blob/86b1ec35d62729a42d3b0797223030a8cd97fc1b/docs/spec/BOOT_PROTOCOL.md#serial-markers).
 
 | Event | Keys | Meaning |
 |---|---|---|
@@ -394,7 +413,7 @@ Every marker is one line on the PL011 that starts with `@RC stage=pipos`. The fo
 | `clock` | `rtc time` | `rtc=present` or `absent`. `time` in ISO form, or `unset`. |
 | `card` | `rc`, then `sd`, `part` or `fs why` | `ok`, `nocard`, `nopart` or `nomount`. See [The card](#the-card). |
 | `mount` | `part type lba blocks marker` | The mounted volume. `part` is the MBR slot `0` to `3`, or `whole` for a card without a table. `marker` is `1` when it holds a Pip-OS file. |
-| `config` | `rc key line` or `rc path line scheme line_delay_ms volume beep char_delay_ms key_click radio sfx recordings games long_push_ms power_hold_ms volume_step` | A configuration problem, or the summary. `key_click` holds the resolved `system_sound`. See [CONFIG.md](CONFIG.md). |
+| `config` | `rc key line` or `rc path line scheme line_delay_ms volume beep char_delay_ms key_click radio sfx recordings games long_push_ms power_hold_ms volume_step power_restart_ms hang_ms hardware` | A configuration problem, or the summary. `key_click` holds the resolved `system_sound`. See [CONFIG.md](CONFIG.md). |
 | `levels` | `result reason` | `PIPOS.SET` is not valid, so its levels do not apply. `result` is `bad`, `reason` is `read`, `size`, `syntax`, `key` or `value`. See [CONFIG.md](CONFIG.md#stored-levels). |
 | `disk` | `at calls blocks owed`, or `rc=tickfull` | With the system sound on, what a boot stage added to the click debt. `tickfull`: no tick slot was free, so no click plays. See [The disk click](#the-disk-click). |
 | `sound` | `rc` | The rest ramp of the system sound failed with this library error. The boot goes on as with the system sound off. See [The system sound](#the-system-sound). |
@@ -417,7 +436,7 @@ Every marker is one line on the PL011 that starts with `@RC stage=pipos`. The fo
 | `rom_kill` | `reason pc` and `dfar dfsr` or `ifar ifsr`, or `reason=killed code pc` | The ROM faulted, or the `kill` command ended it |
 | `holo_start` | `name` | The kernel enters a holotape |
 | `holo_exit` | `status` | The holotape called `exit` or returned. `status` is 0 to 255. |
-| `holo_kill` | As `rom_kill`, or `reason=eject pc`, or `reason=mode pc` | The holotape faulted, the `kill` command ended it, its slot card left, or the mode selector ended it. For `eject` and `mode`, `pc` is the tape's program counter at the system call where Pip-OS ended it, as `0x` and 8 hex digits like a fault's. Not shown on the screen. |
+| `holo_kill` | As `rom_kill`, or `reason=eject pc`, `reason=mode pc` or `reason=hang pc` | The holotape faulted, the `kill` command ended it, its slot card left, the mode selector ended it, or the hang rule ended it. For `eject` and `mode`, `pc` is the tape's program counter at the system call where Pip-OS ended it, for `hang` where the tick found it, as `0x` and 8 hex digits like a fault's. Not shown on the screen. |
 | `holo_error` | `code name` | The holotape failed to load. `code` is a `rimg` error name. |
 | `holo_slot` | `backend rc` | `[holotape] slot = on` only: the slot backend at boot. `backend` is `holo`, or `ram` in a test build. |
 | `holo_slot` | `state bits` | One slot change: the new state and the `PIP_HOLO_EV_*` bits it set. `bits` can hold 8 beside 1 or 4: the report of a card that was in at boot. |
@@ -426,6 +445,7 @@ Every marker is one line on the PL011 that starts with `@RC stage=pipos`. The fo
 | `holo_attach_start` | `t_ms` | Test builds only: a stepped attach began, at `tick_ms()`. |
 | `holo_attach` | `rc ms polls steps t0_ms t1_ms pcm0 pos0 pcm1 pos1` | Test builds only, one per attach, at its result. `polls` counts the work passes after the start's pass and `steps` the step calls. `t0_ms` and `t1_ms` are `tick_ms()` at its start and end, within one tick of the audio trace's `t_ms`. `pcm0` and `pcm1` are `audio_busy()` at its start and end. `pos0` and `pos1` are the samples the current PCM play has output then. See [TESTING.md](TESTING.md#holotape-slot). |
 | `reboot` | none | `power(0)`, right before the watchdog reset |
+| `hang` | `what ms` | The hang rule restarts the board. `what` is `rom`, `kernel` or `tape`, `ms` the time since the last progress. The last line before the reset. See [The hang rule](#the-hang-rule). |
 | `halt` | none | `power(1)`, right before the halt |
 | `error` | `code=umode rc` | `umode_run()` refused the ROM or holotape task |
 | `ready` | `rom` | The kernel is in its main loop. `rom=1` when the ROM passed the check. |
@@ -442,7 +462,7 @@ A boot without a card:
 
 ```
 @RC stage=pipos ev=card rc=nocard sd=-13
-@RC stage=pipos ev=config rc=nocard path=/PIPBOY/PIPOS.CFG line=0 scheme=green line_delay_ms=0 volume=100 beep=1 char_delay_ms=0 key_click=0 radio=30 sfx=100 recordings=80 games=50 long_push_ms=600 power_hold_ms=3000 volume_step=5
+@RC stage=pipos ev=config rc=nocard path=/PIPBOY/PIPOS.CFG line=0 scheme=green line_delay_ms=0 volume=100 beep=1 char_delay_ms=0 key_click=0 radio=30 sfx=100 recordings=80 games=50 long_push_ms=600 power_hold_ms=3000 volume_step=5 power_restart_ms=10000 hang_ms=10000 hardware=off
 @RC stage=pipos ev=holo count=0
 @RC stage=pipos ev=error code=io path=/PIPBOY/ROM1.ROM
 @RC stage=pipos ev=rom rc=io name=- version=- size=0 crc=0x00000000
@@ -452,7 +472,7 @@ A boot without a card:
 
 ## Memory map
 
-The kernel follows the Pip-Boy chain map of RobCo-Core's [MEMORY_MAP.md](https://github.com/RobCo-Industries/RobCo-Core/blob/8cb002c99194a8bfae24e361c67db55dbc80842d/docs/spec/MEMORY_MAP.md#pip-boy-chain).
+The kernel follows the Pip-Boy chain map of RobCo-Core's [MEMORY_MAP.md](https://github.com/RobCo-Industries/RobCo-Core/blob/86b1ec35d62729a42d3b0797223030a8cd97fc1b/docs/spec/MEMORY_MAP.md#pip-boy-chain).
 
 | Range | Owner | Use today |
 |---|---|---|

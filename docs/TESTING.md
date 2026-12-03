@@ -66,6 +66,7 @@ The plugin removes a passing test's `tmp_path` when the test ends. A failing tes
 | `tests/test_storage.py` | Saves and files on a card image, read back with mtools |
 | `tests/test_runner.py` | The runner ROM on the simulator card: a tape that returns 0 or 3, a missing tape, a bad CRC, a fault, a name the kernel refuses, a card read error, a tape the mode selector ends, each bad `RUNNER.CFG`, a new key per boot and a tape that prints runner lines of its own |
 | `tests/test_holo.py` | The holotape calls, the sandbox and the state handover between the ROM and a holotape. `test_push_across_images` holds the push across a holotape's start and end, `test_press_waiting_at_tape_end` drives the push pin down while a holotape spins with no input call and checks that the ROM gets nothing of that press, `test_script_push_while_pin_held` holds the push pin and sends `key dial_push` from the script channel, and the ROM gets one press, one long push and one release with no click, and `test_mode_after_a_dropped_switch_event` sets the mode with a switch event that the start dropped. `test_item_kinds` puts a program and items of every kind on the card. The four data kinds, built by RobCo-Core's `rimg.py data`, are listed with their kind, name and title, and `holo_launch` refuses each with `-PIP_ENOEXEC` and `code=bounds`. Kinds 9 and 255 are listed with their value and not launched. A file of kind 256 and a data item of `0x130` bytes are not listed. It runs in QEMU only, not on a board. The host decides whether a round drops its event, so the test follows `tests/hosttiming.py`: a boot with no such round cannot judge the rule, and a round that set the mode only after the tape started fails. |
+| `tests/test_hang.py` | The hang rule with `hang_ms = 5000`. The ROM `spin` restarts the board with `ev=hang what=rom` and a second `ev=boot`, with no `ev=reboot`. The ROM `holo_hang` launches the tape `busy`, which spins with no call: it ends with `holo_kill reason=hang`, `holo_launch` returns `-PIP_ETIMEDOUT` and the ROM still answers. The ROM `sleep` and an idle kernel run three times `hang_ms` with no `ev=hang`. `hang_ms = 0` lets `spin` run 30 s. Slow boot lines stand in for a slow ROM load, since no test hook slows the load itself. The largest tape, the whole 4 MiB slot, loads and runs; in QEMU the load takes far less than `hang_ms`, so it does not prove the stamps inside the load. |
 | `tests/test_slot.py` | The holotape slot in a test build, with the RAM card backend. Its ROM, `holo_slot`, picks each action by the value of one dial event, and plays a sample on the push. See [Holotape slot](#holotape-slot). |
 | `tests/test_item_calls.py` | `holo_open` and `file_seek`. On the boot card the ROM `item_calls` checks itself: seeks in a data item and in a plain file, every error of both calls, the shared table of 8 handles, and a launch of the tape mode `items`, which checks both calls from a program. The slot tests run the ROM `item_slot` on the test build of `test_slot.py`. It acts on one list dial value: 2 reads the mask, 10 opens `ITEM.HTP`, 11 seeks to `0x140`, 12 reads 8 bytes, 13 closes, 14 opens `BOOT.HTP` as a second handle, 15 reads it, 16 reads 8192 bytes, 17 launches `PROG.HTP` with the tape mode `itemwait`. That mode opens `ITEM.HTP`, then seeks and reads every 20 ms and returns the first error as a positive number. The tests check that the tape shadows the boot card, that a pull kills the tape's handles and leaves a boot card handle alive, that a dead handle stays dead when a tape goes in again, a read that meets the pull, a read error with the tape in, and a program's handle. |
 | `tests/test_side_files.py` | A card with macOS side files, dot folders, hidden and system files: the holotape count, `holo_enumerate`, `dir_list` and a save match a clean card |
@@ -85,7 +86,7 @@ The plugin removes a passing test's `tmp_path` when the test ends. A failing tes
 
 QEMU's random generator has a word on every status read and no warm-up. So the target tests show only that the kernel starts the generator and reads it through the new call. They cannot show a wait, a timeout or `-PIP_EIO`. The `rand` cases of `tests/host/test_sysabi.c` cover those, with RobCo-Core's `tests/host/test_rng.c` for the driver.
 
-While a test VM runs, RobCo-Core's harness sends QEMU a monitor ping every 20 ms. This keeps a rare QEMU stall on `raspi0` and `raspi1ap` from hanging a boot. `ROBCO_QEMU_KEEPALIVE=0` turns it off. When a wait times out, the error also shows a guest state dump, with function names from `build/pipos.elf` next to the image. See [QEMU keep-alive](https://github.com/RobCo-Industries/RobCo-Core/blob/8cb002c99194a8bfae24e361c67db55dbc80842d/docs/spec/TESTING.md#qemu-keep-alive).
+While a test VM runs, RobCo-Core's harness sends QEMU a monitor ping every 20 ms. This keeps a rare QEMU stall on `raspi0` and `raspi1ap` from hanging a boot. `ROBCO_QEMU_KEEPALIVE=0` turns it off. When a wait times out, the error also shows a guest state dump, with function names from `build/pipos.elf` next to the image. See [QEMU keep-alive](https://github.com/RobCo-Industries/RobCo-Core/blob/86b1ec35d62729a42d3b0797223030a8cd97fc1b/docs/spec/TESTING.md#qemu-keep-alive).
 
 The helpers live in the SDK, in `sdk/testing/pipos_testing/`, so a ROM project can use them too. `tests/pipos_helpers.py` re-exports them. Each card test builds its own SD card image with mtools in a temporary directory. `make_rom()` builds a `ROM1` file with a title, an icon, a name and a version through `pack` in RobCo-Core's `tools/rimg.py`. Its payload starts with `exit(0)`, so the kernel runs it and returns to the main loop. The broken ROMs start from a valid one and change one field: a bad CRC, a size past the ROM slot, a header without the META flag.
 
@@ -97,13 +98,13 @@ QEMU has no PWM model, so nobody hears a QEMU boot. `make boot-sound` rebuilds w
 
 1. `tests/test_boot_sound_log.py` boots a card with `char_delay_ms = 20`, `line_delay_ms = 200`, `volume = 80`, the beep and `system_sound = yes`, and the sleep test ROM, which makes no sound and waits, on one board, `raspi0` unless `BOARD` names one, and saves the serial log in `build/boot_sound/serial.log`.
 2. `tools/sound_table.py --dump` writes the sound table as `.u8` files and the note as `note.voice` in `build/boot_sound/pcm`.
-3. RobCo-Core's [`tools/audio_preview.py`](https://github.com/RobCo-Industries/RobCo-Core/blob/8cb002c99194a8bfae24e361c67db55dbc80842d/tools/audio_preview.py) reads the log's `ev=audio` markers and writes `build/boot_sound.wav`.
+3. RobCo-Core's [`tools/audio_preview.py`](https://github.com/RobCo-Industries/RobCo-Core/blob/86b1ec35d62729a42d3b0797223030a8cd97fc1b/tools/audio_preview.py) reads the log's `ev=audio` markers and writes `build/boot_sound.wav`.
 
 The file holds the rest ramp, the soft beep, the disk clicks, the boot note with the clicks mixed over it, the quiet second and the scroll's blips. The test waits until no sound has come for 2 s, so the log holds every click.
 
 The target removes the old log and the old file first. If the boot is skipped, for example because QEMU or mtools is missing, it stops with an error and writes no file.
 
-The tool lives in RobCo-Core with its engines and its tests. Its docstring and `--help` say what it reads, how it rounds and what it does not model. The library's [audio preview guide](https://github.com/RobCo-Industries/RobCo-Core/blob/8cb002c99194a8bfae24e361c67db55dbc80842d/docs/guide/PROJECT_LAYOUT.md#audio-preview) says how to run it. A tone in the file assumes the kernel's peak, 127, unless `--tone-peak` says else.
+The tool lives in RobCo-Core with its engines and its tests. Its docstring and `--help` say what it reads, how it rounds and what it does not model. The library's [audio preview guide](https://github.com/RobCo-Industries/RobCo-Core/blob/86b1ec35d62729a42d3b0797223030a8cd97fc1b/docs/guide/PROJECT_LAYOUT.md#audio-preview) says how to run it. A tone in the file assumes the kernel's peak, 127, unless `--tone-peak` says else.
 
 How the file differs from the device:
 
@@ -255,7 +256,7 @@ A development key reaches the kernel only as an event in RobCo-Core's queue of 3
 | `entry` | Reports the registers at entry and the startup block |
 | `calls` | Calls each system call, with good and bad arguments, `sleep_ms` with `0x80000000` and `0xFFFFFFFF`, and sleeps from 1 ms to 50 ms timed with `ticks_ms`. `regs.S` checks r4 to r11, sp and lr across a call. |
 | `fault_<case>` | One fault each, from `fault.c`: `wrkern`, `rdperiph`, `jmpkern`, `undef`, `priv`, `null`. It logs the faulting address first. |
-| `sleep`, `spin` | Never end, with and without `sleep_ms` |
+| `sleep`, `spin` | Never end, with and without `sleep_ms`. With the hang rule on, `spin` restarts the board after `hang_ms`. |
 | `enosys` | Calls each number of `PIP_SYSCALLS` that the kernel does not serve. `test_syscalls.py` writes the served numbers into the ROM's `served_map` and reseals it before the boot. |
 | `sdkcheck` | A ROM project of its own in `tests/roms/sdkcheck/`, built only with `pipos-app.mk` and `libpip.a`. It checks printf through `log`, the string functions, and heap exhaustion and recovery, and prints one `ev=check name=<name> ok=<0\|1>` line per check. |
 | `gfx_*` | The graphics calls, the scenes of the screen goldens, a ROM that never presents, and exit and fault after drawing |
@@ -274,7 +275,7 @@ A development key reaches the kernel only as an event in RobCo-Core's queue of 3
 | `time_*` | The clock with and without an RTC, `power` reboot, halt and screen off and on |
 | `storage_*` | Saves, recovery, files, aliases of the save folder, saves over 64 KiB, a card that goes away, a save kept across two boots |
 | `side_files` | Prints the holotape listing, `dir_list` of four folders and a save's size, for `test_side_files.py` |
-| `holo_*` | Holotape listing, launch, card errors and the state handover. `holo_tapes/tape.c` is the test holotape. |
+| `holo_*` | Holotape listing, launch, card errors and the state handover. `holo_tapes/tape.c` is the test holotape. `holo_hang` launches `holo_tapes/busy.c`, which spins with no call. |
 
 ## Writing a test ROM
 
@@ -365,7 +366,7 @@ For self-checks inside the ROM, include `<pipos/selftest.h>`. `pip_check(name, o
 
 ## Conformance ROM
 
-`conformance/` holds a ROM that runs every system call of the [ABI](https://github.com/RobCo-Industries/RobCo-Core/blob/8cb002c99194a8bfae24e361c67db55dbc80842d/docs/spec/PIPOS_ABI.md) and shows a PASS/FAIL table. It runs in QEMU and on a real Pi. The steps for a real board are in [HARDWARE_VALIDATION.md](HARDWARE_VALIDATION.md).
+`conformance/` holds a ROM that runs every system call of the [ABI](https://github.com/RobCo-Industries/RobCo-Core/blob/86b1ec35d62729a42d3b0797223030a8cd97fc1b/docs/spec/PIPOS_ABI.md) and shows a PASS/FAIL table. It runs in QEMU and on a real Pi. The steps for a real board are in [HARDWARE_VALIDATION.md](HARDWARE_VALIDATION.md).
 
 | File | Is |
 |---|---|
