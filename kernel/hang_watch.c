@@ -125,6 +125,18 @@ void pipos_hang_mark(void)
     irq_restore(irq);
 }
 
+void pipos_hang_stop(void)
+{
+    uint32_t irq;
+
+    if (!started) {
+        return;
+    }
+    irq = irq_save();
+    pipos_hang_disarm(&state);
+    irq_restore(irq);
+}
+
 void pipos_hang_watch(unsigned run)
 {
     uint32_t irq;

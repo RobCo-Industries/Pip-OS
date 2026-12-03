@@ -50,8 +50,9 @@ static int32_t sys_get_battery(const pipos_sys_ctx_t *ctx, uint32_t a0, uint32_t
     return -PIP_ENODEV;
 }
 
-void pipos_halt(void)
+void pipos_halt_show(void)
 {
+    pipos_hang_stop();
     k_printf("@RC stage=" PIPOS_STAGE " ev=halt\n");
     audio_stop();
     /*
@@ -62,8 +63,18 @@ void pipos_halt(void)
     pipos_display_hold_line("");
     pipos_display_hold_line("PIP-OS HALTED. SAFE TO POWER OFF.");
     pipos_gfx_show_console();
+}
+
+void pipos_halt_stop(void)
+{
     uart_flush();
     robco_halt();
+}
+
+void pipos_halt(void)
+{
+    pipos_halt_show();
+    pipos_halt_stop();
 }
 
 static int32_t sys_power(const pipos_sys_ctx_t *ctx, uint32_t op, uint32_t a1, uint32_t a2,
