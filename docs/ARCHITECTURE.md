@@ -30,7 +30,7 @@ The library's own guide is in [RobCo-Core `docs/guide`](https://github.com/RobCo
 
 The firmware loads `PIPOS.IMG` at `0x8000` and enters it. RobCo-Core's start-up code sets the stacks and vectors, detects the board and calls `robco_main()` in `kernel/main.c`.
 
-1. `uart_init(115200)` and the `ev=boot` marker.
+1. `uart_init(115200)`, the `ev=boot` marker and `ev=reset` with the raw reset status.
 2. `start_display()`: `mmu_init()`, `mmu_enable()`, `fb_init(640, 480, 32)`, `console_init()` in green.
 3. `start_heap()`: `k_heap_init()` on the region `robco_heap_slot()` returns.
 4. `start_tick()`: `irq_init()`, `tick_init(PIPOS_TICK_HZ)` at 100 Hz, interrupts on.

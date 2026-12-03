@@ -91,6 +91,9 @@ The controls have run only in QEMU. A real board must still show each row below.
 | The power button | Press it briefly, twice | The picture goes black, then comes back. With `tft_backlight` set to a wired line, the backlight goes off and comes back too. |
 | The power hold | Hold it for the hold time, then let go | The halt line on the panel. Letting go does nothing more. Only a power cycle wakes it. |
 | The power restart | Hold it past `[input] power_restart_ms` | The halt line on the panel, then the device restarts. |
+| The hardware watchdog expires | Set `[watchdog] hardware = on`, boot a ROM, send `panic` on the script channel | The panic screen, then a restart about 16 s later. With `hardware = off` the panic screen stays. |
+| The hardware watchdog stops at a halt | With `hardware = on`, hold the power button to halt and let go, then wait 30 s. Also halt through the `power` call. | The halt screen stays. No restart. |
+| The reset status values | Read `ev=reset rsts=` after a power-on, after `power(0)`, after a watchdog expiry and after a halt and power cycle | Note each value. The spec gives them no meaning yet. |
 | A button held at power-on | Hold the power button, power on, wait 5 s | No halt. The button works after one release. |
 | The volume wheel | Turn it while a tone plays | The level follows with no click. One `ev=control what=master` per look. |
 | A press during a long call | Press the flashlight button briefly while a ROM writes a large save | Note whether the press is missed. The spec allows it. |
