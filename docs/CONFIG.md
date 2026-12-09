@@ -4,7 +4,7 @@ Pip-OS reads `/PIPBOY/PIPOS.CFG` from the SD card at boot. The file is optional.
 
 ## Format
 
-The file is INI text, parsed by RobCo-Core's `ini.h`. The syntax rules are in the [configuration files reference](https://github.com/RobCo-Industries/RobCo-Core/blob/0d77e864c6ee4581fc6a31488b211a7f2f74db25/docs/guide/api/buses.md#configuration-files-inih). Section and key names are case-sensitive. The file may hold at most 4096 bytes.
+The file is INI text, parsed by RobCo-Core's `ini.h`. The syntax rules are in the [configuration files reference](https://github.com/RobCo-Industries/RobCo-Core/blob/99a7d1a3ef36a093913a5264943304c6026e15fa/docs/guide/api/buses.md#configuration-files-inih). Section and key names are case-sensitive. The file may hold at most 4096 bytes.
 
 ```
 [display]
@@ -35,7 +35,7 @@ beep = yes
 | `audio` | `beep` | `yes`, `no`, `true`, `false`, `on`, `off`, `1`, `0`, any case | `yes` | Beep once at power-on |
 | `audio` | `system_sound` | A boolean, as `beep` | `no` | The system sound. At power-on the kernel moves the audio rest level to the midpoint with the library's ramp, then plays the soft beep instead of the square beep if `beep` is on. Card work and typed boot lines then make disk clicks. See [BOOT.md](BOOT.md#the-system-sound) and [the disk click](BOOT.md#the-disk-click). |
 | `audio` | `key_click` | A boolean, as `beep` | `no` | The old name of `system_sound`, still read. When both are in the file, a valid `system_sound` line wins, in either order. |
-| `input` | `long_push_ms` | 300 to 2000 | `600` | The hold time of a long push, in milliseconds. See [Control settings](https://github.com/RobCo-Industries/RobCo-Core/blob/0d77e864c6ee4581fc6a31488b211a7f2f74db25/docs/spec/PIPOS_ABI.md#control-settings). The kernel times the long push of the list push with it. |
+| `input` | `long_push_ms` | 300 to 2000 | `600` | The hold time of a long push, in milliseconds. See [Control settings](https://github.com/RobCo-Industries/RobCo-Core/blob/99a7d1a3ef36a093913a5264943304c6026e15fa/docs/spec/PIPOS_ABI.md#control-settings). The kernel times the long push of the list push with it. |
 | `input` | `power_hold_ms` | 0, or 1000 to 10000 | `3000` | The time the power button stays down before Pip-OS halts, in milliseconds. 0 means the button never halts. Pip-OS uses it for the power button on the control expander, the script channel and the serial console: a press held this long halts, and a shorter one is a click at its release. With 0 every press is a click at its release, however long it lasted, and the key `P` is a click at once. See [API.md](API.md#system-controls). |
 | `input` | `volume_step` | 1 to 25 | `5` | The change of the master for one detent of the volume wheel. See [API.md](API.md#the-volume-wheel). |
 | `input` | `power_restart_ms` | 0, or above `power_hold_ms` up to 30000 | `10000` | The time from the first press of the power button to a restart after its halt. A button released before it leaves the device halted. It is checked against the `power_hold_ms` in use, in either order of the two lines. A value at or below it is a `badvalue` and `10000` comes back. When `10000` is not above `power_hold_ms` either, the value is 0. |
