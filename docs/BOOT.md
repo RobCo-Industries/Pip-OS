@@ -66,7 +66,7 @@ With the default `backend = hdmi` the kernel prints no `ev=display` marker and d
 
 ## The card
 
-The kernel mounts the card with RobCo-Core's `fs_mount_boot()`. Every RobCo stage uses this rule, see [BOOT_PROTOCOL.md](https://github.com/RobCo-Industries/RobCo-Core/blob/0d77e864c6ee4581fc6a31488b211a7f2f74db25/docs/spec/BOOT_PROTOCOL.md#finding-loading-and-entering-the-next-stage). It reads the four primary MBR entries and tries them in this order:
+The kernel mounts the card with RobCo-Core's `fs_mount_boot()`. Every RobCo stage uses this rule, see [BOOT_PROTOCOL.md](https://github.com/RobCo-Industries/RobCo-Core/blob/99a7d1a3ef36a093913a5264943304c6026e15fa/docs/spec/BOOT_PROTOCOL.md#finding-loading-and-entering-the-next-stage). It reads the four primary MBR entries and tries them in this order:
 
 1. Entries with a FAT type byte (`0x01`, `0x04`, `0x06`, `0x0B`, `0x0C`, `0x0E`), in slot order.
 2. Then the other entries, in slot order. Some tools write a wrong type byte, and the mount reads the boot sector anyway.
@@ -314,11 +314,11 @@ The version numbers, `64K RAM SYSTEM` and `38911 BYTES FREE` are fixed presentat
 
 ## ROM check
 
-The kernel loads `/PIPBOY/ROM1.ROM` with RobCo-Core's stage loader into the ROM slot, `0x00400000` to `0x007FFFFF`. The loader accepts only the `ROM1` magic with ABI major 1, and runs the validation steps of [IMAGE_FORMAT.md](https://github.com/RobCo-Industries/RobCo-Core/blob/0d77e864c6ee4581fc6a31488b211a7f2f74db25/docs/spec/IMAGE_FORMAT.md#validation): magic, header version, file size, slot bounds, ABI and CRC.
+The kernel loads `/PIPBOY/ROM1.ROM` with RobCo-Core's stage loader into the ROM slot, `0x00400000` to `0x007FFFFF`. The loader accepts only the `ROM1` magic with ABI major 1, and runs the validation steps of [IMAGE_FORMAT.md](https://github.com/RobCo-Industries/RobCo-Core/blob/99a7d1a3ef36a093913a5264943304c6026e15fa/docs/spec/IMAGE_FORMAT.md#validation): magic, header version, file size, slot bounds, ABI and CRC.
 
 ## Rescue start
 
-The rescue screen gives a person a way out of a Pip-Boy that starts and cannot be used: a ROM that is missing or damaged, or a save or a stored level that makes the ROM unusable. The rules are in the spec's [Rescue start](https://github.com/RobCo-Industries/RobCo-Core/blob/0d77e864c6ee4581fc6a31488b211a7f2f74db25/docs/spec/PIPOS_ABI.md#rescue-start). The pure rules are in `kernel/rescue.c`, with host tests in `tests/host/test_rescue.c`.
+The rescue screen gives a person a way out of a Pip-Boy that starts and cannot be used: a ROM that is missing or damaged, or a save or a stored level that makes the ROM unusable. The rules are in the spec's [Rescue start](https://github.com/RobCo-Industries/RobCo-Core/blob/99a7d1a3ef36a093913a5264943304c6026e15fa/docs/spec/PIPOS_ABI.md#rescue-start). The pure rules are in `kernel/rescue.c`, with host tests in `tests/host/test_rescue.c`.
 
 - The trigger is the push of the list knob, held from power-on until the check of step 11c. It is GPIO 16, a native pin, so a lost expander can never open the screen, and a dead one does not stop it. The kernel reads the pin once when it starts the input, in step 7. The push counts as held when it read down then, the GPIO guard ended with the backend on, no release of the pin came since, and the pin reads down at the check. Only the pin decides: a `key dial_push` line of the script channel neither opens the screen nor counts as a release. A push let go before the check, or pressed only after power-on, does not count.
 - The check waits for the GPIO guard as the first ROM always did, at most twice `INPUT_GPIO_GUARD_MS`. After the card and `PIPOS.CFG` the guard has almost always ended, so a normal boot waits no longer than before. Reading the pin changes nothing, so the dials stay on.
@@ -366,14 +366,14 @@ A turn of the list knob moves the mark `>` and stops at both ends. A push of the
 
 - The screen never writes to the card.
 - Only an event after the screen opens acts on the rows. The events queued before it are taken first: the other controls act on them as usual, but an old turn or push of the list knob moves no mark and chooses no row.
-- Only the list knob acts on the rows. The power button, the flashlight, the volume wheel and the mode selector act as they do with no image: a power click turns the screen off or on, and a hold of `power_hold_ms` halts. The spec's [System controls](https://github.com/RobCo-Industries/RobCo-Core/blob/0d77e864c6ee4581fc6a31488b211a7f2f74db25/docs/spec/PIPOS_ABI.md#system-controls) say they work whatever runs.
+- Only the list knob acts on the rows. The power button, the flashlight, the volume wheel and the mode selector act as they do with no image: a power click turns the screen off or on, and a hold of `power_hold_ms` halts. The spec's [System controls](https://github.com/RobCo-Industries/RobCo-Core/blob/99a7d1a3ef36a093913a5264943304c6026e15fa/docs/spec/PIPOS_ABI.md#system-controls) say they work whatever runs.
 - The screen is a loop of the main context that polls as the main loop does. It arms the hang rule as `kernel` and starts the hardware watchdog when it is on, as the main loop does. Each pass moves the progress stamp and the tick kicks the watchdog, so the screen can stay open for an hour and nothing restarts. Start and Start with defaults put the rule to sleep again until `ev=jump`, since a slow boot text is no hang. The hardware watchdog keeps running: the tick kicks it through the rest of the boot.
 - Pip-OS only sets `PIP_START_DEFAULTS`. A ROM must read it itself at start and then read no save file. The suite's ROM, Deitrix, does not read it yet.
 - No serial byte opens the screen: a rescue screen that a cable could open would be a way in.
 
 ## Running the ROM
 
-After the boot text, the kernel runs a ROM that passed the check. It uses RobCo-Core's [`umode.h`](https://github.com/RobCo-Industries/RobCo-Core/blob/0d77e864c6ee4581fc6a31488b211a7f2f74db25/docs/guide/api/umode.md) with the MMU on.
+After the boot text, the kernel runs a ROM that passed the check. It uses RobCo-Core's [`umode.h`](https://github.com/RobCo-Industries/RobCo-Core/blob/99a7d1a3ef36a093913a5264943304c6026e15fa/docs/guide/api/umode.md) with the MMU on.
 
 1. It writes the startup block, `pipos_startup_t`, at `0x017F0000`, the bottom of the ROM stack. The umode return stub goes right after it, at `0x017F0080`. The heap is not zeroed.
 2. It prints `ev=jump entry=0x00400000` and enters the ROM in USR mode with IRQs on.
@@ -481,7 +481,7 @@ Test builds add `tftdump`, see [TESTING.md](TESTING.md#spi-panel), and `holo`, s
 
 ## Markers
 
-Every marker is one line on the PL011 that starts with `@RC stage=pipos`. The format is in [BOOT_PROTOCOL.md](https://github.com/RobCo-Industries/RobCo-Core/blob/0d77e864c6ee4581fc6a31488b211a7f2f74db25/docs/spec/BOOT_PROTOCOL.md#serial-markers).
+Every marker is one line on the PL011 that starts with `@RC stage=pipos`. The format is in [BOOT_PROTOCOL.md](https://github.com/RobCo-Industries/RobCo-Core/blob/99a7d1a3ef36a093913a5264943304c6026e15fa/docs/spec/BOOT_PROTOCOL.md#serial-markers).
 
 | Event | Keys | Meaning |
 |---|---|---|
@@ -556,7 +556,7 @@ A boot without a card:
 
 ## Memory map
 
-The kernel follows the Pip-Boy chain map of RobCo-Core's [MEMORY_MAP.md](https://github.com/RobCo-Industries/RobCo-Core/blob/0d77e864c6ee4581fc6a31488b211a7f2f74db25/docs/spec/MEMORY_MAP.md#pip-boy-chain).
+The kernel follows the Pip-Boy chain map of RobCo-Core's [MEMORY_MAP.md](https://github.com/RobCo-Industries/RobCo-Core/blob/99a7d1a3ef36a093913a5264943304c6026e15fa/docs/spec/MEMORY_MAP.md#pip-boy-chain).
 
 | Range | Owner | Use today |
 |---|---|---|

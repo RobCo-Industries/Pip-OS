@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Hang recovery. With `[watchdog] hang_ms`, 10000 ms by default, a ROM or the main loop that makes no progress for that long restarts the board, with `ev=hang what=<rom|kernel|tape> ms=<n>` as the last line and no `ev=reboot`. A tape ends instead, also one that spins with no call: `ev=holo_kill reason=hang`, and `holo_launch` and `holo_last_status` return `-PIP_ETIMEDOUT`. Progress is a system call entry or return, a control poll, a main-loop pass or a card block call. The boot is not judged. The `ev=hang` line is best effort with a bound, so a stalled serial port cannot stop the restart. `hang_ms = 0` turns it off. See `docs/BOOT.md` and `tests/test_hang.py`.
 
 ### Changed
+- RobCo-Core moves to `99a7d1a`, the commit of the library's 0.1.0. No library code changes with it.
 - RobCo-Core moves to `0d77e86`. The package check now follows the spec's `NAME.robco` manifest, so a templates package stores its manifest as `template.robco`. No library code changes with it.
 - RobCo-Core moves to `86b1ec3`. Its spec now holds hang recovery and the rescue start. No library code changes with it.
 - `PIPOS.CFG` gains `[input] power_restart_ms`, `[watchdog] hang_ms` and `[watchdog] hardware`. The kernel reads, checks and prints them at the end of the `ev=config` summary. `hang_ms` drives the hang rule. See `docs/CONFIG.md`.
