@@ -225,11 +225,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The old kernel sources in `src/` and `include/`, the old build in `build/` and the old test scripts.
 - The stub system calls, power management and audio code.
 
-## [7.1.0.8] - 2025-11-09
+## Before the rewrite
+
+### 7.1.0.8 - 2025-11-09
 
 Note: this entry overstated the state of the code. Most listed items are stubs. See the Status section in [README.md](README.md#status).
 
-### Added
+#### Added
 - Complete PIP-OS V7.1.0.8 implementation from scratch
 - Matrix-style boot display with cascading characters
 - Boot audio sequence (power-on beep, data stream, relay clicks, ready chime)
@@ -250,19 +252,19 @@ Note: this entry overstated the state of the code. Most listed items are stubs. 
 - Memory layout following development plan specifications
 - Support for three hardware tiers (BCM2835, BCM2836, BCM2837)
 
-### Documentation
+#### Documentation
 - Comprehensive README with PIP-OS overview and architecture
 - API reference for ROM and holotape developers
 - Hardware guide with pin assignments for three Pip-Boy tiers
 - ROM development guide with examples and best practices
 - CHANGELOG for version tracking
 
-### Fixed
+#### Fixed
 - Build system for modern gcc-arm-none-eabi toolchain
 - Makefile paths for ARM toolchain (GCC 13.2.1)
 - Added k_memcmp to kernel libc for ROM verification
 
-### Changed
+#### Changed
 - Updated version from V0.1.0.0 to V7.1.0.8 (matching Fallout canon)
 - Boot messages now display authentic PIP-OS format
   - LOADER V1.1
@@ -272,15 +274,15 @@ Note: this entry overstated the state of the code. Most listed items are stubs. 
 - Main kernel now initializes all subsystems before entering main loop
 - Replaced placeholder boot with proper subsystem initialization
 
-### Technical Details
+#### Technical Details
 - Kernel size: ~40KB (within target specifications)
 - Text section: 7KB
 - BSS: 97KB (stack and buffers)
 - Total ROM space for Deitrix: 64KB at 0x00010000
 
-## [0.1.0.0] - Previous
+### 0.1.0.0 - Previous
 
-### Initial Release
+#### Initial Release
 - Basic kernel implementation
 - UART initialization
 - Mailbox communication
